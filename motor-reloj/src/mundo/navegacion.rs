@@ -2990,8 +2990,48 @@ impl Mundo {
             }
         };
         // `portal` ya es la celda de entrada del borde hacia el bloque
-        // siguiente (la pasable fronteriza mas cercana al agente).
-        Some((portal.0 * 1024 + 512, portal.1 * 1024 + 512))
+        // siguiente (la pasable fronteriza mas cercana al agente). El
+        // portal puede no estar en recta: el muro que separa el bloque
+        // actual del siguiente obliga a rodearlo dentro del bloque de
+        // origen. Sin paso local, el steering insiste contra el muro y
+        // el cuerpo se queda oscilando en el borde (lab_chase).
+        let portal_pos = (portal.0 * 1024 + 512, portal.1 * 1024 + 512);
+        let destino_portal = Pos::new(portal_pos.0, portal_pos.1);
+        let recta_libre = match anclados {
+            Some((celdas, con_radio)) => self.recta_pasa_con(
+                desde,
+                destino_portal,
+                dominios,
+                radio,
+                self.capa_superior(),
+                celdas,
+                con_radio,
+            ),
+            None => {
+                let vacio = FastSet::default();
+                self.recta_pasa_con(
+                    desde,
+                    destino_portal,
+                    dominios,
+                    radio,
+                    self.capa_superior(),
+                    &vacio,
+                    &[],
+                )
+            }
+        };
+        if recta_libre {
+            return Some(portal_pos);
+        }
+        let vacio = FastSet::default();
+        let (celdas, con_radio): (&FastSet<(i32, i32)>, &[(Pos, i32)]) = match anclados {
+            Some((celdas, con_radio)) => (celdas, con_radio),
+            None => (&vacio, &[]),
+        };
+        Some(
+            self.paso_local(desde, destino_portal, dominios, radio, celdas, con_radio)
+                .unwrap_or(portal_pos),
+        )
     }
 
     /// Celda de entrada en `b2` desde `b1`: par de celdas pasables
