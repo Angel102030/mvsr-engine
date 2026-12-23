@@ -57,5 +57,5 @@
     }
   },
   "ayuda": "`tick 3`: el molino azul ya abonó 7 (10 → 17); el huérfano sin bando no abona a nadie y el rojo sigue en 10.",
-  "_comentario": "M106: segundo cliente de `genera` (la primitiva paga capa, segundo cliente, schema/save/docs/tests/validate)."
+  "_comentario": "M106: segundo cliente de `genera` (la primitiva paga capa, segundo cliente, schema/save/docs/tests)."
 }

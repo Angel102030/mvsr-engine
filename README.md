@@ -16,6 +16,15 @@ This repository contains **only the engine**: no renderer, server, networking,
 game CLI or game content. It ships the minimal test corpus in `contenido/labs/`
 and a headless example.
 
+## Heads-up: agents at work
+
+Almost everything here —code, tests and docs— is written and maintained by AI
+agents working in parallel, with a human setting direction and reviewing what
+ships. It is young and moves fast: the data format and APIs still change
+between commits, so expect rough edges, breaking changes and the occasional
+bug. If something breaks, open an issue — and don't build anything on top that
+you can't afford to migrate.
+
 ## Workspace
 
 | crate | role |
@@ -63,7 +72,7 @@ test corpus lives in [`contenido/labs/`](contenido/labs/) and is indexed in
 
 Canonical docs are in Spanish (the project's working language):
 
-- [`docs/VISION.md`](docs/VISION.md) — what the engine is and its design.
+- [`docs/DISENO.md`](docs/DISENO.md) — what the engine is and its design.
 - [`docs/FORMATO-DATOS.md`](docs/FORMATO-DATOS.md) — manifest, maps, tiles,
   rules, items, and save format.
 - [`docs/DOCTRINA-INFRAESTRUCTURA.md`](docs/DOCTRINA-INFRAESTRUCTURA.md) —

@@ -808,7 +808,7 @@ fn cargar_manifiesto_id(
                 for clave in RETIRADAS {
                     if mapa.contains_key(*clave) {
                         anyhow::bail!(
-                            "{id_juego}: clave retirada '{clave}' en {ruta} (purga M106 P0/P2; ver docs/issues/DECISION-PURGA-M106-V.md)"
+                            "{id_juego}: clave retirada '{clave}' en {ruta} (purga M106 P0/P2)"
                         );
                     }
                 }

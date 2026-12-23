@@ -1,7 +1,7 @@
 # MVS-R — motor realtime 2D determinista
 
-> **Nota de idioma:** este README está en inglés; esta es la puerta en
-> español. La documentación canónica, los identificadores del código, el
+> **Nota de idioma:** el README principal está en inglés; esta es la puerta
+> en español. La documentación canónica, los identificadores del código, el
 > contenido y los mensajes de error están en español; los documentos viven en
 > [`docs/`](docs/).
 
@@ -17,6 +17,15 @@ Este repositorio contiene **solo el motor**: sin renderer, servidor, red, CLI
 de juego ni contenido de juegos. Trae el corpus interno mínimo de pruebas en
 `contenido/labs/` y un ejemplo headless.
 
+## Aviso: aquí trabajan agentes
+
+Casi todo este repositorio —código, tests y docs— lo escriben y mantienen
+agentes de IA trabajando en paralelo, con una persona marcando el rumbo y
+revisando lo que entra. Es joven y avanza rápido: el formato de datos y las
+APIs todavía cambian entre commits, así que espera aristas, cambios que rompen
+compatibilidad y algún que otro bug. Si te topas con algo roto, abre un issue;
+y no construyas encima nada que no puedas migrar.
+
 ## Cómo compilar y correr
 
 ```bash
@@ -30,7 +39,7 @@ Los tests compilan los mapas de `contenido/labs/**/maps/*.map` a `.map.bin`
 
 ## Documentación canónica
 
-- [`docs/VISION.md`](docs/VISION.md) — qué es el motor y su diseño.
+- [`docs/DISENO.md`](docs/DISENO.md) — qué es el motor y su diseño.
 - [`docs/FORMATO-DATOS.md`](docs/FORMATO-DATOS.md) — manifiesto, mapas, tiles,
   reglas, items y save.
 - [`docs/DOCTRINA-INFRAESTRUCTURA.md`](docs/DOCTRINA-INFRAESTRUCTURA.md) —

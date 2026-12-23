@@ -1,4 +1,4 @@
-# MVS-R — Visión
+# MVS-R — Diseño
 
 Motor 2D top-down **realtime-first, determinista y basado en datos**: entidades
 en punto fijo sobre una rejilla de terreno, con un vocabulario declarativo de

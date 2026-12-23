@@ -1,7 +1,7 @@
 //! Motor realtime determinista (MVS-R): mundo en punto fijo, tick por pasos y
 //! RNG determinista. Sin E/S ni reloj de pared: el driver decide cuándo
 //! llamar `Mundo::paso()`. La simulación es pura; la presentación vive del
-//! otro lado de la frontera (`docs/VISION.md`).
+//! otro lado de la frontera (`docs/DISENO.md`).
 
 #![forbid(unsafe_code)]
 

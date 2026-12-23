@@ -1,5 +1,5 @@
 /// Unidades fijas por celda (2^10): densidad del núcleo (media celda =
-/// 512, `docs/VISION.md`). Flotantes jamás: deriva entre plataformas.
+/// 512, `docs/DISENO.md`). Flotantes jamás: deriva entre plataformas.
 pub const DENSIDAD: i32 = 1024;
 
 /// Posición en unidades fijas enteras. Rango práctico: ±2.1M celdas por
