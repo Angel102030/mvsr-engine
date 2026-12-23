@@ -1,0 +1,124 @@
+{
+  "id": "lab_cron_mvsr",
+  "name": "Lab: cron con condición (MVS-R)",
+  "version": "0.1.0",
+  "description": "M80.6: reglas periódicas con condición y acciones. `n` sube de 0 a 2 y se detiene (`cuando` se apaga); el reloj incrementa `hora` y al llegar a 23 el wrap la pone en 0 y suma un día. La forma corta `{var, delta}` sigue valiendo.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 13,
+  "mapa": "maps/cron.map",
+  "solidos": "#",
+  "vars": {
+    "n": {
+      "init": 0,
+      "min": 0,
+      "max": 9
+    },
+    "hora": {
+      "init": 22,
+      "min": 0,
+      "max": 23
+    },
+    "dia": {
+      "init": 0,
+      "min": 0,
+      "max": 99
+    }
+  },
+  "cron": [
+    {
+      "cada_ticks": 1,
+      "cuando": {
+        "cond": "var",
+        "var": "n",
+        "lte": 2
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "n",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 1,
+      "var": "hora",
+      "delta": 1
+    },
+    {
+      "cada_ticks": 1,
+      "cuando": {
+        "cond": "var",
+        "var": "hora",
+        "gte": 23
+      },
+      "hacer": [
+        {
+          "action": "set_var",
+          "var": "hora",
+          "value": 0
+        },
+        {
+          "action": "add_var",
+          "var": "dia",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 1,
+      "cuando": {
+        "cond": "var",
+        "var": "n",
+        "lte": 2
+      },
+      "hacer": [
+        {
+          "action": "damage",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 1,
+      "cuando": {
+        "cond": "var",
+        "var": "n",
+        "gte": 3
+      },
+      "hacer": [
+        {
+          "action": "heal",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [
+          220,
+          220,
+          220
+        ],
+        "pos": [
+          1536,
+          1536
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "hp": 10,
+        "hp_max": 10
+      }
+    ]
+  },
+  "ayuda": "Lab de cron: la condición apaga la regla; el reloj hace wrap a medianoche.",
+  "jugador": "jugador"
+}

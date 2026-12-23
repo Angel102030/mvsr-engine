@@ -1,0 +1,31 @@
+{
+  "id": "lab_rts_path",
+  "name": "Lab: RTS pathfinding",
+  "version": "0.1.0",
+  "description": "Unidad azul en un laberinto de una celda: A* determinista la lleva de (1,1) a (8,5) rodeando los muros (M79 C2).",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "unidad",
+  "mapa": "maps/path.map",
+  "solidos": "#",
+  "stocks": {
+    "azul": {}
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "unidad",
+        "bando": "azul",
+        "symbol": "u",
+        "color": [120, 190, 255],
+        "pos": [1536, 1536],
+        "vel": [0, 0],
+        "vel_max": 2048,
+        "agilidad": 1024,
+        "radio": 409
+      }
+    ]
+  },
+  "ayuda": "Lab de pathfinding: la unidad azul recibe una orden MoverA y rodea los muros."
+}

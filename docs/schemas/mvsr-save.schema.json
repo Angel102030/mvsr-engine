@@ -1,0 +1,1053 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Save MVS-R (v1–v65)",
+  "type": "object",
+  "required": [
+    "tipo",
+    "version",
+    "tick",
+    "semilla",
+    "siguiente_id",
+    "rng_estado",
+    "entidades"
+  ],
+  "properties": {
+    "tipo": {
+      "const": "mvsr-save"
+    },
+    "version": {
+      "type": "integer",
+      "enum": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      , 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65],
+      "description": "v1 (Corte 3): entidades + rng. v2 (Corte 4): vel_max/giro/fric/perseguir/nombres. v3 (Corte 6a): hp/radio y proyectiles. v4 (Corte 6c-1): agilidad + rumbo/avanza. v5 (Corte 6c-2): torretas y dueño. v6 (Corte 6c-3): objetivo/lock/perseguir_lock/target. v7 (Corte 7): vars de mundo y de entidad con min/max y hud_vars; aditivo. v8 (Corte 8): `def` por entidad (spawn-def id para Cercano por def-type); aditivo. v9 (Corte 9.2): `anclado` por entidad (el solape no lo empuja); aditivo. v10 (Corte 10): `ruta_indice` + `seguir_ruta` por entidad (camino del manifiesto); aditivo. v11 (Corte 14): `colision` en plantillas de proyectil (`todo` · `solo_objetivo` · `ninguna`); aditivo. v12 (reset containers): `contenedores` por entidad (bolsas nombradas; aditivo). v13 (M79 C1): `bando` por entidad y `stocks_def`/`stocks` por bando; aditivo. v14 (M79 C2): `camino`/`camino_indice` por entidad (pathfinding); aditivo. v15 (M79 C3): `produccion` por entidad (cola de producción); aditivo. v16 (M79 C4): `recoleccion` por entidad (fase nodo/depósito); aditivo. v17 (M79 C6.1): `revision` de agencia; aditivo. v18 (M79 C7.2): `fin` (primer fin observado); aditivo. v19 (M79.1): `noticias`/`seq_noticias` (el `log` sobrevive); aditivo. v20 (M80.3): `fric` en plantillas de proyectil (inercia compartida); aditivo. v21 (M80.4): `memoria` por entidad (objetivo/amenaza/casa; el `perseguir_lock` de v≤20 se migra a `objetivo`); aditivo. v22 (M80.5): `intencion` en la memoria; aditivo. v23 (M80.10): `hp_max` por entidad (tope de curación); aditivo. v24 (M82.1): `ataque` por torreta (instantáneo/proyectil; el `disparar` de v≤23 se migra al cargar). v25 (M82.2): `al_expirar` en plantillas de proyectil (radio/daño al agotar TTL). v26 (M83): `cuando` en torretas (guarda de fuego). v27 (M83.2): `auto` en torretas (fuego automático conmutable); aditivo. v28 (M86.2): `casillas` sparse con override de tile y vars; aditivo. v29 (M91): `drops` sparse por celda; las entidades ya no llevan `es_drop`. v30 (M92.5b): `origen` en torretas (slot/ítem que materializó el arma); aditivo. v31 (M89): `entrada` en `casillas` (índice de estrato de la pila; ausente en v≤30 = cima); aditivo. v32 (M99): `al_impactar` en plantillas de proyectil y `celdas` en los payloads de área (daño a `casilla.vars`; sin hp de celda); aditivo. v33 (M97): `carga` por torreta (0..=1024); aditivo. v34 (M90): `canal` (tipo de daño) en proyectiles en vuelo y en plantillas; aditivo. v35: `cuenta_regresiva`/`al_cero_entidad` en varDef; aditivo. v36 (M106): mueren `produccion`/`recoleccion` por entidad (macros eliminadas); los saves viejos cargan ignorando esos campos; las plantillas de proyectil suman la rampa `vel_inicial`/`acel` (ausentes = sin rampa). v37 (M106 lote 1): `falloff` en las áreas guardadas (plantillas y ataques); aditivo (ausente = daño plano). v38 (M106): `dominios_ataque` (máscara compilada) en ataques y áreas guardadas; aditivo (ausente = daña todo dominio). v39 (M106): la máscara viaja también en los proyectiles en vuelo; aditivo (ausente = sin filtro). v40 (M106 FSM v1): `fsm_ticks` por entidad (ticks en el estado FSM vigente); aditivo (ausente = 0). v41 (M106): `gen_acum` por entidad (acumulador de generación pasiva); aditivo (ausente = 0). v42 (M106): `spawn_al_morir` en las plantillas de proyectil (def que nace donde muere la bala); aditivo (ausente = sin nacimiento). v43 (M106): `al_morir_proyectiles` en las plantillas (split al morir, con rotación en grados); aditivo (ausente = sin split). v44 (M106): `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo (ausente = sin escudo). v45 (M106): `regen_hp_acum` por entidad (resto fraccionario de la autorregen de HP); aditivo (ausente = 0). v46 (M106): `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo (ausentes = sin tiro a punto). v47 (M107): `capa` por entidad y camino `[x,y,capa]`; aditivo (ausente en v≤46 = cima al cargar). v48 (M107 Corte 2): `capa` en drops por celda; aditivo (ausente en v≤47 = cima al cargar). v49 (M107 Corte 3): `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo (ausente en v≤48 = centro de la cima al cargar). v50 (purga M106 D1): sale regen_hp_acum del escritor (solo lectura en saves viejos). v51 (purga M106 D1): salen spawn_al_morir/al_morir_proyectiles del escritor (solo lectura en saves viejos). v52 (purga M106 P2 ruta B): salen escudo/escudo_acum del escritor (la absorcion viaja como var; solo lectura en saves viejos). v53 (purga M106 D6): manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save). v54 (facing/torretas): `rumbo_manual` por entidad y `retorno`/`manual_rumbo`/`manual_ticks`/`ticks_sin_lock` por torreta; aditivo (ausentes = sin manual ni retorno). v55 (transporte): `dentro_de`/`pasajeros`/`embarcando`/`embarque_limite` por entidad; aditivo (ausentes = libre, sin pasajeros ni embarque pendiente). v56 (blanco/daño): `admite_mismo_bando` en ataques, áreas y proyectiles; aditivo (ausente = false, solo hostiles). v57 (designación): `lock_origen` (manual|auto) por torreta; aditivo (ausente en saves viejos = auto/legado). v58 (M113): `designacion` por entidad (blanco manual del actor); `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`. v59 (2026-12-22): `origen` por proyectil en vuelo [x, y] (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo (ausente en saves v≤58 = sin origen guardado). v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo (ausentes en saves v≤59 = sin descanso o sin iniciar). v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego); aditivo (ausente en v≤60 = hereda el arco de fuego). v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta; aditivo (ausentes = sin efectos / política histórica). v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta; aditivo (ausentes = sin costo en ítem). v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad; aditivo (ausentes = cuerpo normal sin campo). v65 (2026-12-23): `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad; aditivo (ausentes = cuerpo normal: colisiona con proyectiles, es blanco y recibe efectos)."
+
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "v17 (M79 C6.1): revisión de agencia vigente al guardar; ausente en v16."
+    },
+    "manifiesto_hash": { "type": "string", "description": "Huella del manifiesto de origen (v53, purga M106 D6); cargar_sobre la verifica contra el manifiesto destino." },
+    "tick": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "semilla": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "siguiente_id": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rng_estado": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "casillas": {
+      "type": "array",
+      "description": "v28 (M86.2): solo celdas tocadas; el tile es un override vivo y las vars son contadores sparse. v31 (M89): `entrada` es el índice de estrato; ausente = cima.",
+      "items": {
+        "type": "object",
+        "required": ["x", "y"],
+        "additionalProperties": false,
+        "properties": {
+          "x": { "type": "integer" },
+          "y": { "type": "integer" },
+          "entrada": { "type": "integer", "minimum": 0, "maximum": 65535 },
+          "tile": { "type": "integer", "minimum": 0, "maximum": 65535 },
+          "vars": {
+            "type": "object",
+            "additionalProperties": { "type": "integer" }
+          }
+        }
+      }
+    },
+    "drops": {
+      "type": "array",
+      "description": "v29 (M91): drops sparse por celda; las pilas van ordenadas por ítem. v46 (M107): `capa` es la planta del drop; ausente en v≤45 = cima.",
+      "items": {
+        "type": "object",
+        "required": ["x", "y", "items"],
+        "additionalProperties": false,
+        "properties": {
+          "x": { "type": "integer" },
+          "y": { "type": "integer" },
+          "capa": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Planta del drop (v46+, M107); ausente en v≤45 = cima al cargar." },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["item", "count"],
+              "additionalProperties": false,
+              "properties": {
+                "item": { "type": "string", "minLength": 1 },
+                "count": { "type": "integer", "minimum": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "noticias": {
+      "type": "array",
+      "description": "v19 (M79.1): anillo de noticias del mundo; el `log` sobrevive a cargar.",
+      "items": {
+        "type": "object",
+        "required": ["seq", "tick", "tipo", "id"],
+        "properties": {
+          "seq": { "type": "integer", "minimum": 0 },
+          "tick": { "type": "integer", "minimum": 0 },
+          "tipo": { "type": "string" },
+          "id": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "seq_noticias": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "v19 (M79.1): secuencia global de noticias."
+    },
+    "fin": {
+      "type": "object",
+      "description": "v18 (M79 C7.2): primer fin observado; ausente en v17 y anteriores.",
+      "required": ["victoria", "mensaje"],
+      "properties": {
+        "victoria": {
+          "type": "boolean"
+        },
+        "mensaje": {
+          "type": "string"
+        }
+      }
+    },
+    "proyectiles": {
+      "type": "array",
+      "description": "Proyectiles en vuelo (Corte 6a). Ausente en v1/v2.",
+      "items": {
+        "type": "object",
+        "required": [
+          "def_id",
+          "x",
+          "y",
+          "vx",
+          "vy",
+          "danio",
+          "ttl",
+          "radio"
+        ],
+        "properties": {
+          "def_id": {
+            "type": "string"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "vx": {
+            "type": "integer"
+          },
+          "vy": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer",
+            "description": "Altura en unidades fijas (v47+, M107 Corte 3): 1024 = una capa entera; el centro de la capa c es c*1024+512. Ausente en v≤46 = centro de la cima al cargar."
+          },
+          "vz": {
+            "type": "integer",
+            "description": "Velocidad vertical por tick (v47+); sin gravedad jamás: se conserva hasta fricción/TTL/impacto. Ausente = 0."
+          },
+          "danio": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "canal": {
+            "type": "string",
+            "description": "Tipo del daño (v34+, M90); ausente = neutro."
+          },
+          "ttl": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "radio": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dueño": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Entidad que lo disparó (v5+)."
+          },
+          "target": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Víctima fijada por la IA al disparar (v6+)."
+          },
+          "dominios_ataque": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Máscara de dominios del arma (v39+, M106); ausente = sin filtro de colisión."
+          },
+          "admite_mismo_bando": {
+            "type": "boolean",
+            "description": "v56: política de bando copiada del ataque al nacer; ausente = false (solo hostiles)."
+          },
+          "destino": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Punto fijo de llegada [x, y] del proyectil en vuelo (v46+, M106); ausente = sin tiro a punto."
+          },
+          "origen": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Punto de nacimiento real [x, y] del proyectil en vuelo (v59+, 2026-12-22): boca del cañón o centro del cuerpo para anclar el fogonazo; ausente en saves v≤58."
+          }
+        }
+      }
+    },
+    "plantillas_proy": {
+      "type": "array",
+      "description": "Plantillas de proyectil del manifiesto (Corte 6a).",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "vel",
+          "ttl",
+          "danio"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "vel": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ttl": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "danio": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Daño de contacto; 0 con `al_expirar` = portador que solo daña en área (v25)."
+          },
+          "canal": {
+            "type": "string",
+            "description": "Tipo del daño (v34+, M90); ausente = neutro."
+          },
+          "radio": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 128
+          },
+          "gfx": {
+            "type": "string"
+          },
+          "guiado": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Cadencia de viraje hacia el target del proyectil (M62 Corte 6b); ausente = balístico."
+          },
+          "colision": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "solo_objetivo",
+              "ninguna"
+            ],
+            "default": "todo",
+            "description": "Colisión declarada (v11+, M62 Corte 14): `todo` (default) choca con cuerpos menos su dueño; `solo_objetivo` solo con su presa (sin presa: transparente); `ninguna` transparente a todos, sin daño."
+          },
+          "fric": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024,
+            "default": 0,
+            "description": "v20 (M80.3): rozamiento del proyectil por tick, fracción 1024; 0 = sin rozamiento."
+          },
+          "vel_inicial": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "v36 (M106): magnitud al nacer para la rampa de velocidad; ausente = sin rampa (nace a `vel`); 0 = nace en reposo y acelera desde el rumbo del disparo (requiere `acel` > 0)."
+          },
+          "vel_z_inicial": {
+            "type": "integer",
+            "description": "v47 (M107 Corte 3): componente vertical al nacer en unidades 1024 de altura por tick; ausente = 0 o derivada del blanco."
+          },
+          "acel": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "v36 (M106): aceleración por tick hacia `vel` tras la guía; 0 = sin rampa."
+          },
+          "al_expirar": {
+            "type": "object",
+            "required": ["radio", "danio"],
+            "description": "v25 (M82.2): daño en área al agotar el TTL; ausente = sin área. v32 (M99): `celdas`.",
+            "anyOf": [
+              { "properties": { "danio": { "minimum": 1 } } },
+              { "required": ["celdas"] }
+            ],
+            "properties": {
+              "radio": { "type": "integer", "minimum": 1 },
+              "danio": { "type": "integer", "minimum": 0 },
+              "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: override de bando del área al expirar; ausente = hereda la política del proyectil que la originó, true/false la sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia (M106): daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales declarados en el area (viajan con el ataque guardado; los activos en entidades no persisten).", "items": {"type": "object", "required": ["id", "duracion_ticks"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "grupo": {"type": "string"}, "grupo_tope": {"type": "integer", "minimum": 1}, "duracion_ticks": {"type": "integer", "minimum": 1}, "cada_ticks": {"type": "integer", "minimum": 1, "default": 20}, "ops": {"type": "array", "items": {"type": "object", "required": ["tipo"], "additionalProperties": false, "properties": {"tipo": {"enum": ["dano", "cura", "add_var"]}, "cantidad": {"type": "integer", "minimum": 0}, "canal": {"type": "string"}, "var": {"type": "string"}, "value": {"type": "integer"}}}}, "modificadores": {"type": "array", "items": {"type": "object", "required": ["stat", "op", "valor"], "additionalProperties": false, "properties": {"stat": {"type": "string"}, "op": {"type": "string"}, "valor": {"type": "integer"}}}}}}}, "celdas": {
+                "type": "object",
+                "required": ["var", "danio"],
+                "additionalProperties": false,
+                "description": "Daño a celdas del radio (v32, M99).",
+                "properties": {
+                  "var": { "type": "string", "minLength": 1 },
+                  "danio": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "al_impactar": {
+            "type": "object",
+            "required": ["var", "danio"],
+            "description": "v32 (M99): daño a la celda sólida que detiene el proyectil.",
+            "properties": {
+              "var": { "type": "string", "minLength": 1 },
+              "danio": { "type": "integer", "minimum": 1 }
+            },
+            "additionalProperties": false
+          },
+
+          "punto_llegada": {
+            "type": "boolean",
+            "default": false,
+            "description": "v46: tiro a punto fijo; el área de `al_expirar` revienta al cruzar el punto congelado."
+          },
+          "dispersion": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "v46 (M106): dispersión del punto de llegada por disparo, radio en unidades 1024; 0 = tiro exacto."
+          },
+          "dispersion_vel": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024,
+            "default": 0,
+            "description": "v46 (M106): dispersión de la magnitud inicial por disparo, fracción 1024; 0 = sin variar."
+          },
+          "dispersion_angulo": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 512,
+            "default": 0,
+            "description": "Medio-cono angular al nacer, 1/1024 de vuelta (Corte 1 shooter); ausente en saves viejos = tiro recto. Las plantillas ya no viajan en el escritor (v53): solo lectura legacy."
+          },
+          "dispersion_escala_var": {
+            "type": "string",
+            "description": "Var de escala de la dispersión de puntería (Corte 2 shooter); ausente = ×1. Solo lectura legacy (v53: las plantillas no viajan)."
+          }
+        }
+      }
+    },
+    "nombres": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Nombre de spawn → id (la usa el steering). Ausente en v1."
+    },
+    "entidades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "x",
+          "y",
+          "vx",
+          "vy"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "capa": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "description": "Capa discreta del cuerpo (v45+, M107); ausente en v≤44 = cima al cargar."
+          },
+          "vx": {
+            "type": "integer"
+          },
+          "vy": {
+            "type": "integer"
+          },
+          "vel_max": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "agilidad": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024,
+            "description": "Corrección de velocidad por tick (antes `giro`; la migración v1–v3 mueve la clave a mano)."
+          },
+          "fric": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1024
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "hp_max": {
+            "type": "integer",
+            "minimum": 0
+          },
+
+
+          "radio": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "perseguir": {
+            "$ref": "#/$defs/objetivo",
+            "description": "Objetivo del steering; fijo string o dinámico tabla (v6+)."
+          },
+          "perseguir_lock": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Lock vigente del steering cercano (v6+); en v21+ se migra a `memoria.objetivo` al cargar."
+          },
+          "memoria": {
+            "type": "object",
+            "description": "v21 (M80.4): memoria del agente (objetivo/amenaza/casa).",
+            "properties": {
+              "objetivo": { "type": "integer", "minimum": 0 },
+              "amenaza": { "type": "integer", "minimum": 0 },
+              "casa": {
+                "type": "array",
+                "items": { "type": "integer" },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "intencion": {
+                "type": "object",
+                "description": "v22 (M80.5): intención vigente; ausente = quieto.",
+                "required": ["intencion"],
+                "properties": {
+                  "intencion": {
+                    "type": "string",
+                    "enum": ["quieto", "perseguir", "huir", "volver"]
+                  },
+                  "de": {
+                    "type": "string",
+                    "enum": ["objetivo", "amenaza"]
+                  }
+                }
+              }
+            }
+          },
+          "rumbo": {
+            "type": "integer"
+          },
+          "rumbo_deseado": {
+            "type": "integer"
+          },
+          "rumbo_manual": {
+            "type": "boolean",
+            "description": "El facing lo fijó una orden Rumbo (manda sobre destino y cobertura de arco). Ausente en saves viejos = falso."
+          },
+          "dentro_de": {
+            "type": "integer",
+            "description": "Transporte (v55): id del vehículo que lo contiene suspendido; ausente = libre."
+          },
+          "pasajeros": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "Transporte (v55): pasajeros embarcados en orden de abordaje."
+          },
+          "embarcando": {
+            "type": "integer",
+            "description": "Embarque pendiente: id del vehículo perseguido; ausente = ninguno."
+          },
+          "embarque_limite": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Tick límite del embarque pendiente (0 = sin tope)."
+          },
+          "giro": {
+            "type": "integer",
+            "description": "Presencia = cuerpo orientado; cadencia de rotación del facing."
+          },
+          "avanza": {
+            "type": "boolean"
+          },
+          "anclado": {
+            "type": "boolean",
+            "description": "Cuerpo anclado: el solape lo empuja al otro cuerpo, no a él (v9+)."
+          },
+          "traspasable": {
+            "type": "boolean",
+            "description": "Cuerpo traspasable (v64): los demás cuerpos lo atraviesan; ausente = false."
+          },
+          "colision_proyectiles": {
+            "type": "boolean",
+            "description": "Los proyectiles chocan con el cuerpo (v65+); ausente = true; false = lo atraviesan."
+          },
+          "sin_blanco": {
+            "type": "boolean",
+            "description": "No es elegible como blanco (v65+); ausente = false."
+          },
+          "sin_efectos": {
+            "type": "boolean",
+            "description": "No recibe efectos temporales (v65+); ausente = false."
+          },
+          "campo": { "$ref": "#/$defs/campo" },
+          "seguir_ruta": {
+            "type": "boolean",
+            "description": "Camina el camino del manifiesto (v10+)."
+          },
+          "ruta_indice": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Waypoint vigente del camino; == len(ruta) termina (v10+)."
+          },
+          "camino": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": { "type": "integer" },
+              "minItems": 2,
+              "maxItems": 3
+            },
+            "description": "Waypoints de una orden MoverA (v14+): [x, y] en v≤44 y [x, y, capa] en v45 (M107); vacío = sin orden."
+          },
+          "camino_indice": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Waypoint vigente del camino MoverA (v14+)."
+          },
+          "torretas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/torretaGuardada"
+            }
+          },
+          "designacion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "v58 (M113): blanco manual designado por el actor; ausente = sin designación (cada torreta usa su selector)."
+          },
+          "vars": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Estado de las vars de la entidad (v7+)."
+          },
+          "vars_def": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/varDef"
+            },
+            "description": "Defs (recorte) de las vars de la entidad (v7+)."
+          },
+          "contenedores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "description": "Bolsas nombradas de la entidad (v12+); `principal` es la bolsa por defecto."
+          },
+          "es_drop": {
+            "type": "boolean",
+            "default": false,
+            "description": "Solo migración v28 (M91): los drops viven en `drops`; el campo se omite en v29 y las entidades con `true` se convierten en el mapa al cargar."
+          },
+          "fsm_ticks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Ticks en el estado FSM vigente (v40+, FSM v1); ausente = 0."
+          },
+          "gen_acum": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Acumulador de la generación pasiva (v41+); ausente = 0."
+          },
+          "def": {
+            "type": "string",
+            "description": "Id del spawn-def del que nació la entidad (v8+); la elección Cercano exige pertenencia de def."
+          },
+          "bando": {
+            "type": "string",
+            "description": "Bando de la entidad (v13+); ausente = sin equipo."
+          }
+        }
+      }
+    },
+    "vars": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Estado de las vars globales declaradas en el manifiesto `vars` (v7+)."
+    },
+    "vars_globales_def": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/varDef"
+      },
+      "description": "Defs (recorte) de las vars globales del manifiesto (v7+)."
+    },
+    "hud_vars": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Variables que el HUD pinta, en el orden declarado (v7+)."
+    },
+    "stocks_def": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/varDef"
+        }
+      },
+      "description": "Defs (recorte) de los stocks por bando (v13+)."
+    },
+    "stocks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        }
+      },
+      "description": "Estado de los stocks por bando (v13+)."
+    }
+  },
+  "$defs": {
+    "objetivo": {
+      "description": "Selector de objetivo (M62 Corte 6c-3). Untagged.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "cercano",
+            "en"
+          ],
+          "properties": {
+            "cercano": {
+              "const": true
+            },
+            "en": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "torretaGuardada": {
+      "description": "Punto de disparo con su estado (v5+); v24 añade el ataque declarativo.",
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "default": [
+            0,
+            0
+          ]
+        },
+        "giro": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024,
+          "default": 0
+        },
+        "arco": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "canon": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "disparar": {
+          "type": "object",
+          "required": [
+            "plantilla",
+            "rango",
+            "cooldown"
+          ],
+          "properties": {
+            "plantilla": {
+              "type": "string"
+            },
+            "rango": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cooldown": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "ataque": {
+          "type": "object",
+          "required": ["id", "tipo", "alcance", "cadencia"],
+          "description": "Ataque declarativo (M82): instantáneo o proyectil. El legacy `disparar` se migra a esto.",
+          "properties": {
+            "id": { "type": "string", "description": "Id de presentación/oferta." },
+            "tipo": { "enum": ["instantaneo", "proyectil"] },
+            "alcance": { "type": "integer", "minimum": 1 },
+            "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: política de bando del ataque/área/proyectil; ausente = false (solo hostiles)."}, "solo_mismo_bando": {"type": "boolean", "description": "v62: solo el mismo bando como blanco (instantáneo sin área); ausente = false."}, "efectos": {"type": "array", "description": "v62: efectos temporales directos del golpe instantáneo (mismo esquema que los del área).", "items": {"type": "object", "required": ["id", "duracion_ticks"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "grupo": {"type": "string"}, "grupo_tope": {"type": "integer", "minimum": 1}, "duracion_ticks": {"type": "integer", "minimum": 1}, "cada_ticks": {"type": "integer", "minimum": 1, "default": 20}, "ops": {"type": "array", "items": {"type": "object", "required": ["tipo"], "additionalProperties": false, "properties": {"tipo": {"enum": ["dano", "cura", "add_var"]}, "cantidad": {"type": "integer", "minimum": 0}, "canal": {"type": "string"}, "var": {"type": "string"}, "value": {"type": "integer"}}}}, "modificadores": {"type": "array", "items": {"type": "object", "required": ["stat", "op", "valor"], "additionalProperties": false, "properties": {"stat": {"type": "string"}, "op": {"type": "string"}, "valor": {"type": "integer"}}}}}}}, "cuesta_item": { "type": "string", "minLength": 1, "description": "v63: ítem consumido al disparar; ausente = sin costo en ítem." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 }, "cadencia": { "type": "integer", "minimum": 1 },
+            "danio": { "type": "integer", "minimum": 0, "description": "Instantáneo; un ataque de proyectil lo guarda en 0 y hereda el de su plantilla." },
+            "colision": { "enum": ["todo", "solo_objetivo", "ninguna"], "description": "Instantáneo (todo/solo_objetivo); el proyectil hereda la de su plantilla." },
+            "proyectil": { "type": "string", "description": "Proyectil: id de `proyectiles`." },
+            "area": {
+              "type": "object",
+              "required": ["radio", "danio"],
+              "additionalProperties": false,
+              "description": "Área instantánea (v30, M92.5).",
+              "anyOf": [
+                { "properties": { "danio": { "minimum": 1 } } },
+                { "required": ["celdas"] }
+              ],
+              "properties": {
+                "radio": { "type": "integer", "minimum": 1 },
+                "danio": { "type": "integer", "minimum": 0 },
+                "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: override de bando del área al expirar; ausente = hereda la política del proyectil que la originó, true/false la sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia (M106): daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales declarados en el area (viajan con el ataque guardado; los activos en entidades no persisten).", "items": {"type": "object", "required": ["id", "duracion_ticks"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "grupo": {"type": "string"}, "grupo_tope": {"type": "integer", "minimum": 1}, "duracion_ticks": {"type": "integer", "minimum": 1}, "cada_ticks": {"type": "integer", "minimum": 1, "default": 20}, "ops": {"type": "array", "items": {"type": "object", "required": ["tipo"], "additionalProperties": false, "properties": {"tipo": {"enum": ["dano", "cura", "add_var"]}, "cantidad": {"type": "integer", "minimum": 0}, "canal": {"type": "string"}, "var": {"type": "string"}, "value": {"type": "integer"}}}}, "modificadores": {"type": "array", "items": {"type": "object", "required": ["stat", "op", "valor"], "additionalProperties": false, "properties": {"stat": {"type": "string"}, "op": {"type": "string"}, "valor": {"type": "integer"}}}}}}}, "celdas": {
+                  "type": "object",
+                  "required": ["var", "danio"],
+                  "additionalProperties": false,
+                  "description": "Daño a celdas del radio (v32, M99).",
+                  "properties": {
+                    "var": { "type": "string", "minLength": 1 },
+                    "danio": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            },
+            "centro": { "enum": ["objetivo", "cuerpo"] },
+            "carga": {
+              "type": "object",
+              "required": ["ticks_lleno"],
+              "additionalProperties": false,
+              "description": "Curva de carga del arma (v33, M97).",
+              "properties": {
+                "ticks_lleno": { "type": "integer", "minimum": 1 },
+                "minimo": { "type": "integer", "minimum": 0, "maximum": 1024, "default": 0 },
+                "danio_max": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        },
+        "objetivo": {
+          "$ref": "#/$defs/objetivo"
+        },
+        "rumbo": {
+          "type": "integer",
+          "default": 0
+        },
+        "cooldown": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "carga": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024,
+          "default": 0,
+          "description": "Carga acumulada 0..=1024 (v33, M97); el ataque la vuelve a 0."
+        },
+        "lock": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lock vigente de la IA (v6+)."
+        },
+        "cuando": {
+          "$ref": "#/$defs/condicionVars",
+          "description": "Guarda de fuego (v26+, M83): política de contenido rehidratada por def."
+        },
+        "auto": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fuego automático encendido (v27+, M83.2)."
+        },
+        "retorno": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Retorno al reposo declarado (ticks sin lock); se rehidrata por def al cargar sobre manifiesto."
+        },
+        "manual_rumbo": {
+          "type": "integer",
+          "description": "Apuntado manual vigente (ángulo 1/1024); ausente = sin manual."
+        },
+        "manual_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Vigencia restante del apuntado manual."
+        },
+        "ticks_sin_lock": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Ticks seguidos sin lock válido (cuenta para el retorno)."
+        },
+        "descanso": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["velocidad"],
+          "description": "v60 (2026-12-22): descanso declarado de la torreta (velocidad 1/1024 vuelta/tick con signo, pausa de barrido); se rehidrata por def al cargar sobre manifiesto. v61: `apertura` opcional (2..=1024) acota el barrido propio sin exceder el arco de fuego.",
+          "properties": {
+            "velocidad": { "type": "integer", "minimum": -1024, "maximum": 1024, "not": { "const": 0 } },
+            "pausa_ticks": { "type": "integer", "minimum": 0, "default": 0 },
+            "apertura": { "type": "integer", "minimum": 2, "maximum": 1024, "description": "v61: ancho propio del barrido de descanso; ausente = hereda el arco de fuego." }
+          }
+        },
+        "descanso_dir": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0,
+          "description": "v60: estado de descanso (0 = fuera/sin iniciar; ±1 = activo: sentido del barrido parcial o signo de velocidad en giro 360)."
+        },
+        "descanso_pausa": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "v60: ticks de pausa restantes en un extremo del barrido."
+        },
+        "origen": {
+          "type": "object",
+          "required": ["contenedor", "item"],
+          "additionalProperties": false,
+          "description": "v30 (M92.5b): slot e ítem que materializaron la torreta; ausente = torreta base.",
+          "properties": {
+            "contenedor": { "type": "string", "minLength": 1 },
+            "item": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "condicionVars": {
+      "description": "Subset de Condition que MVS-R evalúa: var global y composición booleana (v26+, M83).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["cond", "var"],
+          "additionalProperties": false,
+          "anyOf": [
+            { "required": ["gte"] },
+            { "required": ["lte"] }
+          ],
+          "properties": {
+            "cond": { "const": "var" },
+            "var": { "type": "string" },
+            "gte": { "type": "integer" },
+            "lte": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["cond", "list"],
+          "additionalProperties": false,
+          "properties": {
+            "cond": { "enum": ["all", "any"] },
+            "list": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/condicionVars" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["cond", "inner"],
+          "additionalProperties": false,
+          "properties": {
+            "cond": { "const": "not" },
+            "inner": { "$ref": "#/$defs/condicionVars" }
+          }
+        }
+      ]
+    },
+    "campo": {
+      "type": "object",
+      "required": ["radio", "cada_ticks", "efectos"],
+      "additionalProperties": false,
+      "description": "Campo de efecto móvil (v64): cada `cada_ticks` ticks aplica los `efectos` a los cuerpos sin `sin_efectos` dentro de `radio` (unidades 1024) en su misma capa.",
+      "properties": {
+        "radio": { "type": "integer", "minimum": 1 },
+        "cada_ticks": { "type": "integer", "minimum": 1 },
+        "efectos": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "duracion_ticks"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "grupo": { "type": "string" },
+              "grupo_tope": { "type": "integer", "minimum": 1 },
+              "duracion_ticks": { "type": "integer", "minimum": 1 },
+              "cada_ticks": { "type": "integer", "minimum": 1, "default": 20 },
+              "ops": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["tipo"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "tipo": { "enum": ["dano", "cura", "add_var"] },
+                    "cantidad": { "type": "integer", "minimum": 0 },
+                    "canal": { "type": "string" },
+                    "var": { "type": "string" },
+                    "value": { "type": "integer" }
+                  }
+                }
+              },
+              "modificadores": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["stat", "op", "valor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "stat": { "type": "string" },
+                    "op": { "type": "string" },
+                    "valor": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "varDef": {
+      "description": "Definición de var declarada (M62 Corte 7).",
+      "type": "object",
+      "properties": {
+        "init": {
+          "type": "integer",
+          "default": 0
+        },
+        "min": {
+          "type": ["integer", "null"]
+        },
+        "max": {
+          "type": ["integer", "null"]
+        },
+        "cuenta_regresiva": {
+          "type": "boolean",
+          "default": false
+        },
+        "al_cero_entidad": {
+          "description": "Destino al cruzar el mínimo (cuenta regresiva o mutación por efecto/orden/evento, v35+); ausente = se queda en el piso.",
+          "oneOf": [
+            { "type": "object", "required": ["tipo"], "additionalProperties": false,
+              "properties": { "tipo": { "const": "desaparecer" } } },
+            { "type": "object", "required": ["tipo", "tile"], "additionalProperties": false,
+              "properties": { "tipo": { "const": "tile" }, "tile": { "type": "string" } } },
+            { "type": "object", "required": ["tipo", "def"], "additionalProperties": false,
+              "properties": { "tipo": { "const": "convertir" }, "def": { "type": "string" } } }
+          ]
+        }
+      }
+    },
+    "plantillaGuardada": {
+      "description": "Plantilla de proyectil guardada (Corte 6a).",
+      "type": "object",
+      "properties": {
+        "init": {
+          "type": "integer",
+          "default": 0
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

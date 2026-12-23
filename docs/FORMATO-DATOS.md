@@ -1,0 +1,1474 @@
+# Formato de datos de MVS-R
+
+Contrato de autoría de contenido del motor realtime: manifiesto
+`engine: "mvsr"`, mapa binario, tiles/casillas, cron, bandas,
+ambiente/feed, items y saves.
+
+---
+
+## El manifiesto
+
+Manifiesto con discriminante. Nada del núcleo es opcional en contenido
+MVS-R.
+
+- `engine` — **obligatorio**: `"mvsr"`. Un manifiesto sin `engine` o
+  con otro valor es error duro al cargar (es el discriminante).
+- `tick_hz` — Hz maestro por juego (default **20**; se mide, no se
+  decreta). El motor tickea con esto: el driver o el harnés decide
+  cuántos ticks avanzar; el motor jamás lee el reloj de pared.
+- `seed` (u64, default 0) — semilla del mundo (RNG compartido `comun`).
+- `jugador` (opcional) — **el cuerpo que maneja el humano**: el nombre
+  de un spawn de `spawn.entities`. Nombre que no existe = **error duro
+  de carga**; clave ausente = el juego no tiene jugador y los drivers no
+  mueven a nadie. El estado publica `"jugador": <id>` cuando está
+  declarado.
+- `spawn` — lista mínima de entidades para el faro:
+  `{"spawn": {"entities": [{"id": string, "pos": [x, y], "vel": [vx, vy]}]}}`.
+  **Unidades fijas enteras**: 1024 = 1 celda; velocidades en unidades
+  fijas por tick. (`lab_wire` es el faro.)
+- `mapa` (opcional, Corte 4) — ruta relativa a la carpeta del contenido
+  hacia el `.map` ASCII (`### Mapa sólido`). Sin `mapa`, el mundo no
+  tiene paredes. `solidos` (opcional, default "#") enumera los
+  caracteres bloqueantes; fuera del mapa bloquea; filas con ancho
+  desigual = error duro. El chase (`lab_chase`) usa esto. El compilador
+  (`mapa-mvsr`) compila ese texto a un artefacto `maps/<nombre>.map.bin`
+  (`compilar_directorio`); el `.bin` no se commitea. El runtime lee solo
+  el binario y no tiene fallback de texto: si falta, el faro manda
+  compilar. El binario guarda IDs `u16`, un plano de flags y RLE por
+  chunks; `solidos` se compila como flag, no como `char` vivo.
+
+  **Estratos (M89).** El `.map` puede apilar capas separadas por una
+  línea `---`, de abajo arriba. Todas las capas deben tener el mismo
+  ancho y alto; el flag `SOLIDO` y la física salen de la capa superior.
+  Sin separador el mapa sigue siendo una sola capa, igual que antes. El
+  formato admite hasta 16 estratos.
+
+  **Tiles por juego (M86.1).** `tiles` es un catálogo
+  `{ "<id>": { "name"?, "blocks" } }`; `blocks` default `false`.
+  `tile_ids` es el puente de autoría `{ "<carácter>": "<id>" }`. El
+  compilador asigna IDs `u16` por orden lexicográfico del id (empezando
+  en 1) y materializa `blocks` como `FLAG_SOLIDO`. Los drivers de
+  terminal y gráfico usan ese carácter como glifo de presentación (el
+  menor por id, determinista); un id sin glifo cae al bloque de lo
+  sólido o al vacío. No es contrato de acciones ni del save. El catálogo se carga
+  en `Mundo` como contenido; no viaja en el save. `tiles` y `tile_ids`
+  van juntos y no se mezclan con `solidos`. Sin `tiles`, el mapeo global
+  de caracteres y `solidos` conserva exactamente la ruta M85.
+
+  **Dominios de paso (M88.1).** El manifiesto declara el vocabulario una
+  vez: `dominios: ["tierra", "agua", "vuelo"]` (registro cerrado, tope
+  64, nombres en minúsculas/dígitos/`_`). Un tile puede declarar
+  `dominios` en vez de `blocks`: la celda solo pasa a un cuerpo que
+  comparte alguno. Un cuerpo declara `dominios` en su spawn; sin el
+  campo su máscara es 0 (legacy) y solo pisa celdas sin máscara. El
+  loader compila las listas a máscaras `u64` en orden de declaración y
+  el runtime nunca compara strings: un nombre no declarado, una lista
+  vacía o un tile con `blocks` y `dominios` son error de carga. `blocks`
+  queda como fallback de los tiles sin máscara y el `.map.bin` no
+  cambia: lleva un solo `FLAG_SOLIDO`, nunca máscaras por dominio. El A*
+  de `mover`/`MoverA`, la colisión por ejes y `puede_engendrar` usan el
+  mismo predicado del cuerpo (`Mundo::pasa`). La máscara es contenido
+  por def: no viaja en el save y se rehidrata al cargar.
+
+  **Capas Z (M107).** `"capas_z": true` en el manifiesto activa el modo
+  de plantas: los estratos del mapa dejan de ser una pila y pasan a ser
+  plantas simultáneas, cada una con su propio tile por celda. Exige
+  `mapa` y el catálogo `tiles`/`tile_ids` (los sólidos por planta se
+  derivan de `blocks` del catálogo). Sin la clave, todo sigue como
+  hasta M106 (manda la cima). En
+  modo Z: un tile puede declarar `superficie: true` (apoya en su capa y
+  cierra el borde vertical con la inferior; con `blocks` es error de
+  carga) y `conecta_capa: true` (abre el borde vertical con la capa
+  adyacente; el conector nunca puede aterrizar sobre un sólido
+  `blocks`). Ambos campos sin `capas_z` son error de carga. Un cuerpo
+  declara `capa` en su spawn/plantilla (0 = planta baja): ausente
+  nace en la 0 en modo Z y en la cima en modo pila; fuera de la pila o
+  sin `capas_z` es error de carga. `entrada` en casillas/ofertas es la
+  capa en modo Z. El paso, el camino `MoverA`, la vista/LOS (muestreo
+  por planta con chequeo del borde vertical en `Mundo::linea_visible_en`
+  y `linea_de_tiro_en`), el área y los drops se resuelven por planta:
+  nada atraviesa una losa sellada ni baja de piso. Un cuerpo puede
+  declarar `cruza_capas: true` para cruzar bordes no sellados sin
+  conector (el terrestre solo cruza por conectores). Los proyectiles
+  llevan altura continua `z` (1024 = una capa) y velocidad vertical
+  `vz` **sin gravedad**: se conserva hasta fricción, TTL o impacto;
+  una plantilla puede declarar `vel_z_inicial` y un disparo con blanco
+  en otra capa deriva su `vz` del intercepto 3D (la torreta sigue
+  apuntando en XY: no hay pitch). Al cruzar un borde sellado la bala
+  impacta la losa; `al_expirar` y la colisión resuelven en la capa
+  efectiva de su altura. Save v45: `capa` por entidad y
+  camino `[x, y, capa]` (ausente en v≤44 = cima al cargar); v46 añade
+  `capa` a cada drop por celda (ausente en v≤45 = cima al cargar sobre
+  manifiesto; la carga cruda lo deja en 0); v47 añade `z`/`vz` al
+  proyectil en vuelo y `vel_z_inicial` a las plantillas (ausente en
+  v≤46 = centro de la cima, `vz` 0). El estado publica `capa` por entidad (y `mirar cuerpo`) y la lista
+  `proyectiles` con `z`/`vz` solo en este modo; `mirar celda` lee la
+  planta del jugador (Corte 4). En este
+  corte no hay caída de cuerpos ni daño por caída: la capa de un cuerpo
+  persiste aunque pierda apoyo (reserva con trigger en el plan M107).
+
+  **Vista y LOS (M88.2).** Un tile puede declarar `vista` (dominios que
+  ven a través); ausente, hereda `dominios`, y sin máscara manda `blocks`
+  (un sólido legacy no se ve a través). Un cuerpo declara `vista`;
+  ausente, hereda `dominios`; con máscara 0 conserva la percepción legacy
+  por radio. `Mundo::ve(mascara, x, y)` decide una celda y
+  `Mundo::linea_visible` el Bresenham de celdas (el origen no cuenta).
+  `Mundo::linea_de_tiro` exige vista y paso físico (nada sólido): la
+  oferta `atacar` con `colision:"todo"` la consulta y no promete un tiro
+  que el muro corta. La percepción de un cuerpo con máscara filtra
+  candidatos y lock por LOS. El FOV que oscurece la pantalla es del
+  driver (aparcado en `ROADMAP` §7); el save no cambia porque la máscara
+  es contenido por def. **Vista atenuada:** un tile puede declarar
+  `costo_vista` (entero ≥ 0) y un cuerpo `vista_presupuesto` (entero
+  ≥ 0): la línea suma los costes de las celdas cruzadas (excluye el
+  origen, incluye el destino) y vale si la suma no pasa el
+  presupuesto y ninguna celda bloquea por `ve`. Sin
+  `vista_presupuesto` el comportamiento es el
+  binario actual bit a bit; el FOV del driver y la línea de tiro
+  usan el mismo predicado.
+
+  **Casilla con estado (M86.2).** Un tile puede declarar
+  `casilla: { vars: {<var>: {init, min?, max?}}, al_cero?: {var, tile, drops?} }`.
+  Las vars son las mismas `VarDef` del motor. La celda virgen se lee con
+  su `init` y no ocupa registro; la primera escritura crea una ficha
+  sparse. Cuando la var indicada llega a cero, el tile superior cambia a
+  `al_cero.tile`, se recalcula `SOLIDO` y se suelta `drops` una sola vez.
+  La transición usa la validación de `set_tile`: si un cuerpo ocupa la
+  celda (los drops del mapa no cuentan) o el destino bloquea
+  la ruta, no hay swap ni drops; la var queda en 0 y el estado pendiente
+  viaja en el save v32 (el campo nació en v28). No se reintenta solo al desocupar ni al cargar:
+  un nuevo `set`/`add` que vuelva a dejar la var en cero lo intenta.
+  El cambio no reescribe el `.map.bin`: viaja en `save.casillas` (v28; el sobre es v32)
+  como `{x, y, entrada?, tile?, vars}`; `entrada` es el índice de estrato
+  de la pila y su ausencia significa la cima (M89). La acción general `SetTile {x,y,tile}`
+  sustituye también la cima, recalcula `SOLIDO` y reinicia las vars del
+  tile destino; rechaza celda fuera de mapa, tile desconocido, ocupación
+  y bloquear la ruta. La orden `set_tile <x> <y> <tile-id> [entrada]`
+  es su atajo de driver. `entrada` (M89) elige la capa de la pila
+  (índice de estrato; ausente = cima); en una capa inferior no toca
+  `SOLIDO` ni espera a que se desocupe la celda, porque no es la
+  superficie que se pisa. En mapas multi-estrato, `SOLIDO` sigue a la
+  cima: se recalcula con el tile que queda visible, no con “cualquier
+  estrato sólido”.
+
+  **Acciones de celda desde contenido (M87.1).** `cron.hacer` y
+  `eventos.hacer` aceptan `var_celda` y `set_tile` con el **id
+  canónico** del catálogo (no el glifo de `tile_ids`):
+  `{"action":"var_celda","x":1,"y":1,"var":"vida","add":-1}` (exactamente
+  uno de `set`/`add`), `{"action":"set_tile","x":4,"y":1,"tile":"muro"}`
+  y el barrido `{"action":"set_tile","si_tile":"tocon","tile":"arbol"}`.
+  Los tres aceptan `entrada` opcional (M89) para operar una capa
+  concreta; ausente = cima, y una entrada fuera de la pila es error
+  duro de carga.
+  El barrido recorre solo las casillas tocadas, en orden de coordenada,
+  y salta celdas con cuerpos; los drops del mapa no cuentan
+  como cuerpo. El rebrote se compone con ese barrido: no hay campo
+  `rebrote`. Las coords deben caer dentro del mapa, la var debe estar
+  declarada por alguna casilla y ambos tiles deben existir; el faro lo
+  exige al cargar. El cron aplica estas acciones en orden de
+  declaración al inicio del tick (el cron ve el terreno
+  ya cambiado); los eventos las aplican cuando ocurre el hecho.
+
+  **Efecto de terreno (M87.2).** Un tile puede declarar
+  `efecto: {vel_max?, agilidad?, fric?}` con multiplicadores en 1/1024
+  (1024 = neutro; rango 0..=2048). El cuerpo usa
+  `efectivo = base × mult / 1024` mientras su centro ocupa la celda al
+  inicio del tick; `agilidad` y `fric` se recortan a 0..=1024 y la base
+  declarada no se muta (el save la conserva). Sin efecto = neutro; un
+  `efecto` todo en 1024 y `efecto: null` son error de carga. No hay
+  coste por paso ni pesos de A*: el terreno modifica al cuerpo, no el
+  camino. Solo cuenta la cima de la celda (un tile por celda en M86).
+  `vars` por tick no entra en M87.2: queda con trigger de un cliente
+  que lo pida (evita un segundo reloj escondido).
+
+  **Ofertas de celda y herramientas (M87.3).** Un tile puede declarar
+  `ofertas: [{ id, label, requiere?, consume?, accion }]`. Se
+  publican al apuntar una celda al alcance (la celda del avatar o una
+  vecina, Chebyshev ≤ 1); `requiere` es un `Condition`
+  (`has_item`/`var`/`all`/`any`/`not`) y `consume` el coste de bolsa
+  (`{item: cantidad}`). La acción es `var_celda` (sin `x`/`y`) o
+  `set_tile` (sin `x`/`y`) sobre esa celda; una sola acción por oferta
+  mantiene el cobro y el efecto atómicos. `entrada` opcional (M89)
+  elige la capa destino; ausente = cima. La herramienta es requisito
+  y no se consume; los materiales de `consume` sí. El estado publica
+  `ofertas celda <x> <y>` y el id ejecutable es
+  `celda:<x>:<y>:<oferta>`; el panel muestra la sección de la celda
+  cuando el driver pasa el cursor. `validate` cruza ítems, vars, tiles
+  y condiciones.
+
+  **Drops por celda (M91).** `mirar celda` publica
+  `drops: [{item, count}]`; el catálogo publica
+  `tomar:celda:<x>:<y>:<item>` para la celda del actor y sus 8 vecinas.
+  El ítem se agrega en el mapa por celda (ordenado por clave); el
+  `Tomar`/`TomarCelda` validan la capacidad de `principal` y el stack
+  que no cabe queda entero en el suelo. El save v32 guarda solo las
+  celdas tocadas y migra las entidades `es_drop` de v28.
+
+  **Respawns.** `respawns: [{id, ticks}]` declara qué defs de `spawn`
+  re-engendra un cliente al morir el actor de una sesión con esa def:
+  tras `ticks` la entidad renace en su punto de spawn. Es contrato de
+  cliente, no del motor: el `Mundo` no conoce respawn y el save no
+  guarda nada por esto. El faro exige que cada `id` nombre una def de
+  `spawn` y `ticks > 0`.
+
+### Ataques (M82)
+
+Cada torreta declara **qué ataca** con `ataque`; el `disparar` viejo murió
+en M82.1c y solo los saves v≤23 lo migran al cargar:
+
+```json
+"torretas": [
+  { "offset": [0, 0], "giro": 1024,
+    "ataque": { "id": "puno", "tipo": "instantaneo", "alcance": 1024,
+                "cadencia": 20, "danio": 1, "colision": "todo" } },
+  { "offset": [0, 0], "giro": 1024,
+    "ataque": { "id": "arco", "tipo": "proyectil", "alcance": 8192,
+                "cadencia": 10, "proyectil": "flecha" },
+    "objetivo": { "cercano": true, "en": ["lobo"] } }
+]
+```
+
+- `tipo: "instantaneo"` pega en el tick por un rayo/contacto: exige
+  `danio` > 0 (o `efectos` para apoyo sin daño) y `colision` (`todo`
+  bloquea con muros/cuerpos; `solo_objetivo` es transparente a todo lo
+  que no sea la presa). `efectos` aplica efectos temporales directamente
+  al blanco del golpe instantáneo, sin necesidad de `area`;
+  `solo_mismo_bando: true` limita el blanco a aliados (reparación/soporte)
+  y solo se admite en instantáneo sin `area`. `contacto` no es un tipo:
+  es instantáneo con `alcance` de una celda.
+- Un ítem equipado en un slot con `emisor` (M92.5b) usa su
+  `ItemDef.ataque` como torreta: el slot pone los ejes y el ítem el
+  ataque. `Equipar` la materializa, `Desequipar` (o sacar el ítem) la
+  retira; el estado rumbo/cooldown/lock viaja en el save v32.
+- `area` + `centro` (M92.5) añaden un pulso instantáneo en el
+  `objetivo` o en el `cuerpo` que golpea. Exige ambos, `radio` positivo
+  y al menos un canal: `danio` de cuerpos > 0 o `celdas` (M99); solo
+  vale en `instantaneo` (el proyectil lleva su área en
+  `al_expirar`). El `danio` de contacto puede ser 0 y
+  `colision: "ninguna"` deja un pulso sin contacto. Comparte
+  `Mundo::aplicar_area` con `al_expirar`: el dueño y su `bando` quedan
+  fuera y el driver recibe `Effect::Explosion`.
+- Coste de disparo: `cuesta_var`/`cuesta_cantidad` gasta una var de la
+  entidad (maná y similares); `cuesta_item`/`cuesta_item_cantidad` gasta
+  unidades de un ítem declarado en `items` presentes en las bolsas del
+  tirador (orden determinista de `consumir_en_bolsas`, p. ej. flechas).
+  Sin saldo el disparo no sale y la oferta/capacidad queda bloqueada
+  (`sin_coste`); al salir se cobran ambos si están declarados. La
+  capacidad publica cada costo como entrada `CostoDto` (`var` o `item`).
+  Save v63 guarda ambos campos en el ataque por torreta.
+- `tipo: "proyectil"` exige `proyectil` y hereda de esa plantilla
+  `danio`, `radio`, `colision`, `guiado` y `fric`; el `alcance` del
+  ataque es el de la oferta/disparo.
+- `cadencia` es el cooldown compartido manual/auto; mientras corre, la
+  torreta no publica `Atacar` ni la IA dispara.
+- **`carga`** (M97) es la curva opcional del arma:
+  `"carga": {"ticks_lleno": 5, "minimo": 512, "danio_max": 5}`. El
+  cliente sostiene `Cargar` (orden transitoria, como `Enfocar`): `carga`
+  sube 0..=1024 en `ticks_lleno` ticks y soltar la retiene (sin
+  decaimiento). `Atacar` y el disparo libre se bloquean con
+  `sin_carga` mientras `carga < minimo`; al disparar, `carga` vuelve a
+  0 y el daño escala `base + (danio_max - base) * carga / 1024`
+  (instantáneo en el golpe, proyectil en la bala al nacer). `auto` no
+  la inventa: sin `Cargar`, la torreta no sube carga. `estado.torretas`
+  publica `carga`/`cargando`; el cliente pide cargar/soltar (`Cargar`). `cargando` es intención del
+  tick y **no viaja en el save**: al cargar, la `carga` se conserva y el
+  cliente vuelve a mandar `Cargar` si quiere seguir cargando.
+- `cuando` (M83) es la guarda de la torreta: un subset de `Condition`
+  (`var`/`all`/`any`/`not`/`count`, el mismo que `cron` y `fin`). Si no se cumple, el punto apunta pero no dispara y la agencia
+  no publica `Atacar`; la ejecución manual revalida. Ausente = siempre.
+  Ejemplo: `"cuando": { "cond": "var", "var": "energia", "gte": 1 }`.
+  Con `"scope": "propio"` la `var` se lee de la propia entidad (el
+  cuerpo de la torreta o el emisor que la materializa), declarada en
+  sus `vars`; el faro lo exige.
+- `count` (censo del mundo, mismo subset en cron/fin/torretas):
+  `{ "cond": "count", "mob": "...", "bando": "...", "gte": N, "lte": N, "radius": R, "de": {...}, "area": [x,y,w,h], "mas_cerca_de": {...}, "que_de": {...} }`
+  cuenta cuerpos vivos que pasan los filtros `mob`/`bando` y caen en
+  el modo elegido (uno solo: área, bisectriz o radio). `radius` es
+  **euclidiano en unidades de mundo** (1024 por celda). Anclas
+  soportadas: `{"mob": "<def>"}` (primera entidad del def) y
+  `{"self": true}` (el observador: en guardas de torreta, su dueño);
+  sin ancla ni observador el radio no resuelve y la condición da
+  falso. `de` sin `radius` y la bisectriz contra sí misma son error
+  duro de carga, como el mob/bando inexistente. En el `cuando` de una
+  receta de estación el `count` **no** está soportado (se evalúa
+  contra las vars de la estación): error duro.
+- `auto` (M83.2) es el fuego automático de la torreta; default `true`.
+  Apagado no borra `objetivo`/`lock`/`cuando`, solo silencia el auto;
+  el `Atacar` manual sigue disponible. El cliente lo alterna (por
+  ejemplo con la orden `auto [<torreta>] [on|off]`); viaja en save v27.
+- `retorno` (opcional, apagado por defecto): `{ "tras_ticks": N }` en
+  la torreta — al superar N ticks seguidos sin lock válido (solo
+  torretas con `objetivo` y auto; `N=0` retorna en el primer tick sin
+  lock) el cañón vuelve al frente relativo al casco (clamp al arco) o
+  entra a `descanso` si lo declara. Sin `retorno`, una torreta auto sin
+  lock conserva su ángulo relativo al casco (gira con él; Corte 1).
+  La orden `GirarTorreta { torreta, angulo, vigencia }` apunta a mano un
+  punto: mientras dura la vigencia manda sobre lock, retorno y descanso,
+  no autoadquiere ni dispara sola (el disparo es `Disparo`); `vigencia`
+  0 = solo este tick. Manual y contador viajan en el save.
+- `descanso` (opcional, apagado por defecto): `{ "velocidad": V }`,
+  `{ "velocidad": V, "pausa_ticks": N }` o con `"apertura": A`
+  (2..=1024; también en `emisor` de ítems con el mismo eje). `V` va en
+  -1024..=1024, distinta de 0 y con signo = sentido (1/1024 de vuelta
+  por tick). Sin blanco (sin lock, designación ni manual y con `auto`),
+  la apertura efectiva del descanso es `apertura` si se declara, o la
+  del `arco` de fuego si falta; sin `arco` es 1024. Nunca excede el arco
+  de fuego: declarar `apertura` mayor que la del arco (o fuera de
+  2..=1024) es error duro, y el barrido se centra en el `centro` del
+  arco de fuego (en 0 si no hay `arco`). Con apertura completa (1024)
+  gira 360° continuo a `V`; con apertura parcial (2..1023) barre de ida
+  y vuelta entre los dos bordes `centro ± apertura/2` a `|V|`, con
+  `pausa_ticks` ticks quieto en cada extremo (default 0). `pausa_ticks
+  > 0` con apertura efectiva completa es error duro. `retorno.tras_ticks`
+  retrasa la entrada a descanso; sin `retorno` entra en el primer tick
+  sin blanco. Con `descanso`, el descanso sustituye al retorno al frente
+  (empieza desde el ángulo actual, acotado al barrido si quedó fuera);
+  sin `descanso`, `retorno` vuelve al frente como antes. En la entrada
+  no se arrastra el Δ del casco del tick (el ángulo previo puede venir
+  en marco absoluto); ya dentro del descanso, el barrido/giro sigue al
+  casco. El descanso guarda estado activo y pausa restante
+  (`descanso_dir`/`descanso_pausa` en save v60; en giro 360
+  `descanso_dir` lleva el signo de `velocidad` como marca de activo;
+  `apertura` viaja en save v61; `descanso` viaja para replay/standalone
+  y al cargar sobre manifiesto manda la def). No es solo estético: el
+  ángulo de descanso es el punto desde el que la torreta adquiere/alinea
+  el siguiente blanco.
+- Transporte: `Embarcar { vehiculo, vigencia }` persigue al vehículo
+  hasta su radio y suspende a la unidad adentro (sin IA, movimiento,
+  torretas, visión ni daño; conserva identidad/HP/vars) si cabe por
+  volumen y bando; `Desembarcar { vehiculo, pasajero? }` baja a uno o
+  a todos en espiral determinista junto al casco, sin importar la
+  velocidad. Al morir el vehículo manda `transporte_al_morir`; sin
+  sitio de desembarque, el pasajero muere. Anidado prohibido en v1.
+- La oferta se llama `atacar:<ataque>:<torreta>:cuerpo:<id>` y lleva el
+  ataque; el driver clic/F la ejecuta, no inventa un `Disparo`. El
+  `Atacar` manual fija el `lock` de la presa y comparte el `cooldown`.
+- El save v25 guarda `ataque` por torreta y el `al_expirar` de las
+  plantillas; v24 migra el `disparar` de v≤23 al cargar; el contenido ya
+  no lo acepta (`validate` lo marca).
+- El `solo_objetivo` del proyectil ya es transparente a muros/cuerpos
+  (visión D6); `ninguna` es portador/fantasma; con `al_expirar` daña en
+  área al TTL con filtro de dueño/bando.
+- **Daño tipado (M90, contra cuerpos):** un ataque o plantilla puede
+  declarar `canal: "<tipo>"` (nombre libre; ausente = neutro) y un
+  spawn declara `resistencias: {"<tipo>": pct}` en porcentaje entero
+  (100 = neutro, 0 = inmune, >100 = débil; tipo no declarado cae a
+  la llave `default` si existe, y si no, a neutro). El porcentaje se
+  aplica una sola vez al montar el golpe,
+  para instantáneo, proyectil y área; el hecho `Dano` lleva el canal
+  ya resuelto. El save v34 guarda el `canal` del proyectil en vuelo.
+  El mismo `canal` existe en el daño a celdas (`area.celdas`,
+  `al_expirar.celdas`, `al_impactar`): un tile declara
+  `resistencias: {"hacha": 100, "default": 0}` y solo el hacha lo
+  talla; un canal no declarado cae a `default` si existe (la tala
+  de MVST) y si no, a neutro. Sin `canal`, toda celda es neutra. El
+  `damage` directo de cron/eventos y el `damage` de `affect_area`
+  aceptan el mismo `canal` opcional contra cuerpos. En un ataque
+  `proyectil` manda el `canal` de la plantilla, no el del ataque
+  (paralelo a `danio`). El utility puntúa el daño crudo
+  (`danio_potencial`) sin resistencias: es el potencial del arma,
+  no el daño contra una víctima concreta.
+
+- **Capas de absorción (`capas`, reemplaza `absorcion_var`):** un spawn
+  (o un ítem equipado) declara una lista ordenada de
+  `{ "var": "<var>", "canales"?: { "<canal>": [drena, pasa] } }`. El
+  saldo vive en la var de la entidad (debe declararla el spawn para las
+  capas de cuerpo; una var ausente en la víctima = capa vacía). Se
+  evalúan en orden y las resistencias se aplican una sola vez **antes**
+  (M90): la vida (`hp`) queda siempre al final. Regla por canal: canal
+  exacto, luego `"default"`, luego `[100, 0]` (escudo normal 1:1).
+  `drena` y `pasa` son enteros >= 0. Con daño tipado `D`: si
+  `drena == 0`, mientras haya saldo pasa `D*pasa/100` (y `D` si está
+  vacía) sin consumir; si `drena > 0`, `pide = D*drena/100` y
+  `gasta = min(saldo, pide)` (si `pide == 0`, no absorbe), y
+  `sale = D*(pasa*gasta + 100*(pide-gasta)) / (100*pide)` truncado y
+  saturado a i32. Un cuerpo sin `hp` no recibe daño ni drena capas; el
+  único resolver es `Mundo::resolver_golpe` para instantáneo, área,
+  efectos, cron y proyectiles. `pasa > 100` es una amplificación
+  condicional de la capa mientras tenga saldo (p. ej. `[100, 130]`);
+  las resistencias siguen siendo el multiplicador global por canal. Las
+  capas efectivas son las de la def del cuerpo y luego las de los ítems
+  en contenedores de equipo (orden determinista: contenedores
+  ordenados, ítems ordenados; una vez por tipo presente). La forma
+  vieja `absorcion_var: "<var>"` se migra a `capas: [{ "var": "<var>" }]`.
+
+### Targeting/lock (M62 Corte 6c-3)
+
+Steering y puntos de disparo comparten **un solo selector**:
+`"<nombre>"` (fijo por spawn, el de siempre) o
+`{ "cercano": true, "en": ["<nombre>", ...], "radio"?: N }` (dinámico:
+el más cercano de los elegibles; la whitelist `en` es **obligatoria** —
+`cercano` sin `en` o con `en` vacío es error duro del cargador, y
+todo nombre de whitelist que no sea spawn del manifiesto también).
+La whitelist es un todo: lo de afuera es intocable (el cristal y el
+jugador nacen seguros). No hay negrolist. **`radio`** (M80.4, unidades
+1024) es el alcance de percepción: el candidato debe estar dentro; si se
+omite, no hay límite (comportamiento previo).
+
+**Lock** (estado del punto o del cuerpo, viaja en el save):
+- El **punto** retiene a su presa mientras: la víctima **existe** y
+  está **dentro del `ataque.alcance`** (medido desde el nacimiento
+  del cañón). Mató o se marchó = mismo `else`; la torreta no sabe
+  distinguir — suelta y re-evalúa.
+- El **steering** retiene su lock mientras la presa exista; con
+  `radio` declarado, además la suelta al salir del alcance y re-elige
+  (la casa queda en `memoria.casa`, M80.4). Sin `radio`, solo la
+  muerte lo suelta (comportamiento previo).
+- Dos torretas `cercano` del **mismo cuerpo** reparten fuego
+  (la adquisición excluye candidatos en lock por puntos hermanos);
+  entre cuerpos distintos hay pile-on. Desempate por índice de
+  entidad.
+- El proyectil mantiene el lock del punto que lo disparó
+  (`target: u32?` en el save; `None` = disparo por orden) — la
+  puerta del perseguidor de 6b; la trayectoria no lo usa hoy.
+
+`perseguir` acepta las dos formas — `"ogro"` o `{"cercano":true,
+"en":[...]}`; saves v5 la leen bit-idéntica con `Goal::Fijo` (untagged).
+
+### Percepción, reacciones y utility (M80.5)
+
+`percibe: { "en": ["<spawn>", ...], "radio"?: N, "memoria"?: T }` llena
+`memoria.objetivo` con el más cercano de la whitelist dentro del radio
+(unidades 1024; sin radio = sin límite). Requiere `reacciones`; el lock
+se retiene mientras el blanco siga dentro. `memoria` = ticks seguidos
+sin línea de vista (pero dentro del radio) que el agente lo recuerda
+antes de soltarlo; default del motor = 20 (~1 s a 20 Hz). Una especie
+con `memoria` larga insiste más tras perder la vista; la memoria no
+sustituye la navegación (abajo), pero decide cuánto insiste.
+
+`reacciones: [{ "cuando": {...}, "hacer": {...} }]` es la política del
+agente: se evalúa en el tick de think y **la primera que coincide gana**.
+Condiciones: `{"cond":"amenaza"}` (hay un agresor vivo en memoria),
+`{"cond":"objetivo"}`, `{"cond":"lejos","radio":N}` (distancia a la
+casa), `{"cond":"hp_bajo","lte":N}` y `{"cond":"siempre"}`. Intenciones:
+`{"intencion":"quieto"}`, `{"intencion":"perseguir","de":"objetivo" |
+"amenaza"}`, `{"intencion":"huir","de":...}` y `{"intencion":"volver"}`
+(a la casa). `Dano` es un **hecho** que escribe `memoria.amenaza`; la
+reacción lee la memoria (`amenaza`), así la intención persiste. `Huir`
+es el signo del steering, no un `withdraw`. Si la recta al destino de
+`perseguir`/`volver` está cerrada para los dominios del cuerpo, el
+steering sigue el primer paso del A* interno del motor (navegación sin
+campo nuevo; los cuerpos `anclado` con radio > 0 bloquean su celda y
+su burbuja inflada igual que en `camino_hacia`; `huir` no navega). Una
+def con `reacciones` no
+declara `perseguir` (el loader lo rechaza); sin reacciones, el
+`perseguir` estático sigue igual.
+
+`utilidad: { "pesos": {"dano": N, "cercania": N, "vida": N}, "verbo"?: "atacar" | "usar" }`
+activa el utility: `agencia::mejor_oferta` puntúa el catálogo real y el
+consumidor ejecuta la mejor por `ejecutar_oferta` (el mismo camino del
+humano). Rasgos calculables hoy: `dano` (daño potencial de `Atacar`),
+`cercania` (alcance − distancia de `Atacar`) y `vida` (curación de
+`Usar`); una oferta sin rasgo puntúa 0 y no se elige. `verbo` filtra de
+verdad: si está, solo se puntúan ofertas de ese verbo; ausente = todas
+las discretas. Score ≤ 0 = no-op. **No corre dentro de `paso`**: lo
+llama el cliente/IA; los labs son la prueba del consumidor.
+
+`drops: [{ "item": "...", "chance"?: 0..100, "count"?: N }]` (M80.7)
+suelta, al morir el cuerpo, un cuerpo-contenedor `anclado` por ítem
+sorteado (bolsa `principal`, radio 120). El jugador lo toma con `Tomar`;
+no hay recogida automática. El `melee` no es un verbo: es un ataque `instantaneo` con
+`alcance` de una celda (M82); el proyectil corto era el atajo del port. El arma automática de un agente con `reacciones` solo dispara
+cuando su intención es `Perseguir`; una presa que huye o un cuerpo que
+vuelve a casa no dispara.
+
+`recetas: [{ "id": "...", "consume": {"item": N},
+"produce": {"item": N}, "vars": [{"var": "...", "op": "set" | "add",
+"value": N}] }]` (M80.8) convierte un cuerpo en estación de
+elaboración. El catálogo publica `elaborar:cuerpo:<id>:<receta>` solo
+si el actor está a 3 celdas y su bolsa `principal` puede pagar el
+`consume`; el ejecutor re-valida, cobra, produce en la misma bolsa y
+aplica las `vars` globales, todo atómico. Los ítems y vars deben estar
+declarados; `consume`/`produce` con cantidad 0 o receta sin ninguno de
+los dos son error duro. No hay cola/`ticks`: la elaboración es
+instantánea; el build por tiles y el equipo quedan fuera del plan.
+
+### Vars (M62 Corte 7)
+
+La pizarra viva del mundo y de las entidades. **No decide, no
+dispara, no reacciona**: el motor sólo guarda y opera sobre variables
+planas con tope y operadores.
+
+- **Globales en el manifiesto**:
+  `"vars": { "creditos": { "init": 20, "min": 0, "max": 9999 } }` —
+  `init` default 0; `min`/`max` tope opcional. **Escritura por orden**:
+  al aplicar la orden se recorta a `[min, max]` declarado
+  (`max` es tope, jamás anillo; `Add` satura). Var no declarada =
+  orden ignorada; var declarada con `init` fuera de `min`/`max` =
+  **error duro de carga**.
+- **Por entidad en el spawn**:
+  `"vars": { "muni": { "init": 12, "min": 0, "max": 12 } }` — estado de
+  esa instancia; persiste en el save.
+- **Cruza del mínimo de entidad**: `al_cero_entidad` declara qué
+  pasa cuando una var de entidad cruza su `min` de arriba a abajo —
+  `{"tipo":"desaparecer"}`, `{"tipo":"tile","tile":"ceniza"}` o
+  `{"tipo":"convertir","def":"<def>"}` (el convertido nace en la misma
+  posición **heredando el bando** del original; el resto de su estado
+  es el de su def). Exige `min` y solo aplica a vars de entidad (en
+  globales es error duro); los destinos deben existir (tile/def
+  conocidos). Dispara por **cualquier mutación** que cruce el piso:
+  cuenta regresiva automática (`cuenta_regresiva: true`, baja 1 por
+  tick hasta `min`), efecto `add_var`, orden `Var`, `AddVarActor` de
+  evento o `fijar_var_entidad` (con overshoot incluido: se evalúa antes
+  del recorte). `al_cero_entidad` sin `cuenta_regresiva` es válido: la
+  var solo cambia por efectos/órdenes/eventos — es el patrón de **obra
+  activa** (un Constructor baja `obra` con `add_var` hasta 0 y
+  convierte) y el de la fogata que se apaga y deja ceniza.
+- **Operadores**: `set_var` (set) y `add_var` (delta negativo permitido),
+  En la orden:
+  `Orden::Var { destino: Global | Entidad(Id) | Bando(String), nombre, op: Set | Add, valor: i64 }`.
+  Un único lugar recorta (`fijar_var`).
+- **Feed del contenido**: la acción de cron `noticia`
+  (`{"action": "noticia", "tipo": "clima", "valor": 1}`; `valor`
+  default 0) encola una noticia del anillo del mundo (lo que
+  publica `log`) con el tipo declarado por el juego. Los tipos del
+  motor (`muerte`/`aparicion`/`fin_ruta`) conviven con los del
+  contenido; sin acción declarada no hay noticia: el motor no
+  inventa mensajes para el feed.
+- **HUD**: `hud_vars: ["creditos"]` en el manifiesto — la columna que el
+  driver pinta (en orden declarado). Sin `hud_vars`, el HUD no cambia.
+  El rayi pinta `creditos 20/9999`; el terminal **no** pinta HUD.
+- **Save (v7)**: vars globales viajan en el sobre (`vars` +
+  `vars_globales_def` + `hud_vars`); vars de entidad viajan con cada
+  entidad (`vars` + `vars_def`). Unsave viejo (v6) las omite →
+  estado vacío e `init`.
+
+### FSM acotada por def (FSM v1, M106)
+
+Una plantilla puede declarar `"fsm": {"transiciones": [...]}`: lista
+cerrada de aristas entre defs del mismo manifiesto. El estado del
+cuerpo **es** su def vigente — al transicionar, el cuerpo se
+transforma en el sitio a la def `a` (recopia física/torretas/dominios
+de esa def; conserva identidad, posición, velocidad, bando, vars,
+contenedores y camino; HP clampeado al nuevo tope, salvo que la def
+destino declare `hp_al_transformar: lleno`, que restaura 100 % del
+`hp_max` destino — las mejoras de edificio lo usan; las formas conservan
+el daño por defecto). Sin lenguaje de
+condiciones: triggers cerrados y exactos —
+
+- `{"evento": true}`: la manda el cliente con la orden del motor
+  `Transicion { id, a }`, que nombra el destino explícito; solo
+  aplica si la def vigente declara una arista de evento hacia `a`.
+  Sin esa arista, la orden no hace nada. Emisores: el cliente (botón o
+  atajo que manda `Transicion { id, a }` por cada destino declarado).
+  Las aristas se declaran solo con `cuando` y `a`: el origen es la def
+  que declara la lista.
+- `{"timer": N}`: N > 0, ticks desde la entrada al estado (el
+  contador viaja en el save como `fsm_ticks`, v40).
+- `{"dominio": "<nombre>"}`: la celda cima intersecta ese dominio
+  del catálogo del manifiesto.
+
+`a` debe ser spawn/plantilla del manifiesto (error duro si no);
+el origen es la def que declara la lista, sin campo `desde` (P1). Una transición por cuerpo por tick, en orden declarado; las
+automáticas (timer/dominio) se evalúan al inicio del paso. Cliente
+natural: unidades con formas: un avión que alterna vuelo ↔ submarino, aquí
+dos defs con aristas de evento.
+
+### Generación pasiva por cuerpo (M106)
+
+Una plantilla puede declarar `"genera": {"stock": "creditos",
+"cantidad": 8, "cada": 13}`: cada `cada` ticks el cuerpo abona
+`cantidad` al stock `stock` de **su bando** (con el clip `min`/`max`
+de ese stock), sin orden de cliente. `stock` no vacío, `cantidad`
+y `cada` > 0 (error duro de carga si no). Un cuerpo sin bando —o
+cuyo bando no declara ese stock— acumula los ticks pero no abona
+a nadie. El acumulador viaja en el save como `gen_acum` (v41); al
+transicionar por FSM se reinicia. Es un solo stock por def a
+propósito: la cosecha activa (ir, cargar, entregar) sigue siendo
+composición de cliente; esto cubre lo que ingresa solo (generación
+pasiva por tick).
+
+Opcional: `"sobre_tile": "<id de tile>"` — resolución blanda estilo
+poza: el cuerpo solo acumula/abona parado sobre ese tile; fuera de
+él produce cero (se puede construir en cualquier parte, simplemente
+no rinde). Un tile inexistente es error duro de carga.
+
+### Bandos y stocks por bando (M79 C1)
+
+Un manifiesto puede declarar stocks por bando y asignar `bando` a sus
+entidades. No es una segunda pizarra: es la misma idea de `vars` con
+ámbito de equipo.
+
+```json
+"stocks": {
+  "azul": { "chatarra": { "init": 10, "min": 0, "max": 100 } },
+  "rojo": { "chatarra": { "init": 5,  "min": 0, "max": 100 } }
+},
+"spawn": { "entities": [
+  { "id": "jugador", "bando": "azul", "pos": [1024, 1024] }
+] }
+```
+
+- `bando` es un string no vacío; sin él la entidad no tiene equipo.
+- `stocks` declara los bandos; un `bando` de spawn que no exista ahí es
+  error duro de carga. Un bando con `{}` es válido (sin recursos).
+- `init`/`min`/`max` siguen la regla de `vars`; el motor recorta al
+  escribir con `VarDestino::Bando(String)`.
+- El catálogo no ofrece `atacar` contra un aliado del mismo bando; sin
+  bando no hay filtro. El steering `Cercano` aplica la misma regla.
+- La orden `var` sigue siendo global/entidad; los
+  stocks se leen en `estado` y su escritura por comando entra con el
+  RTS (C3).
+- Save v13: `stocks_def`/`stocks` viajan en el sobre y `bando` viaja
+  con cada entidad. Un save v12 carga con defaults (sin equipos).
+
+### Pathfinding y mover-a-punto (M79 C2)
+
+- `Orden::MoverA { id, destino }` resuelve A* 4-vecinos sobre el mapa
+  (coste 1, desempate por `(f, índice)`) y sigue el camino con el
+  steering normal. Sin mapa, va en línea recta.
+- `camino`/`camino_indice` por entidad viajan en save v14; vacío = sin
+  orden. La orden manda sobre `perseguir`/`seguir_ruta` y sobre la
+  reacción `quieto` (que solo suprime el destino autónomo de la IA, no
+  un camino explícito) mientras está activa; al llegar, frena y suelta
+  el camino.
+- Destino sólido/fuera del mapa o sin paso = orden ignorada; el mapa es
+  estático, el recálculo por atasco queda como reserva de C5/C6.
+
+### Producción (M79 C3)
+
+Un def productor declara sus recetas:
+
+```json
+"produce": [
+  { "def": "soldado", "costo": { "chatarra": 10 }, "ticks": 5, "reunion": [1024, 0] }
+]
+```
+
+- El motor **no** tiene orden de producción ni cola por entidad (la
+  limpia M106 los retiró): cada cliente
+  compone el patrón —cobra el coste del **stock del bando** con
+  `Orden::Var` destino bando, espera sus `ticks` y engendra con
+  `Orden::Engendrar` declarando el bando en el punto `reunion`
+  (offset desde el productor). `produce:` queda como dato validado
+  (`RecetaProduccion` en el faro), no como macro del motor.
+- `ticks >= 1`; def producida conocida; coste en un stock declarado;
+  violación = error duro de carga.
+- La cola y el conteo viven en el cliente y **no** viajan en save:
+  un save no restaura producción en curso del cliente (se re-encola
+  emitiendo de nuevo). Sin población/tope todavía: se reevalúa cuando un
+  cliente real lo pida.
+
+### Recolección (M79 C4)
+
+- El motor **no** tiene orden de recolección (limpieza M106): los
+  clientes componen el acarreo con primitivas —`MoverA` al nodo,
+  mover el ítem al depósito (`TransferirItem`/`TomarDrop`) y
+  `Orden::Var` destino bando para abonarlo al stock— y repiten hasta
+  agotar/cancelar. El motor no conoce «obrero» ni «mina».
+- El nodo es un contenedor con `contents`; el depósito es una entidad
+  (su posición, no su bolsa); el stock debe existir en el bando.
+- La fase del acarreo (`ir_nodo`/`ir_deposito`) es estado del
+  cliente, no del motor ni del save; al agotarse el nodo, el cliente
+  deja de componer. Cancelar = otra orden de movimiento basta.
+- El comando `recolectar <id> <nodo> <deposito> <item> <stock>` es una
+  macro **de cliente**, no una orden del motor;
+  el estado no publica `recoleccion` por entidad.
+
+### Oleadas, engendrados y construcción (M62 Corte 8)
+
+La pizarra de **Corte 7** se extiende con esqueleto de spawn dinámico:
+
+- **Spawn determinista** — el `cron` del manifiesto (abajo) acepta
+  `{"tick": N, "hacer": [...]}` como one-shot y la acción
+  `{"action": "spawn_entity", "mob": "<def>", "at": [x, y]}` engendra
+  un def del manifiesto en el centro de la celda `(x,y)`. Es el
+  reemplazo de la vieja agenda `oleadas` (M101): el contenido declara
+  una regla por oleada; el runtime revalida la celda. `at` debe estar
+  dentro del mapa y no ser sólida al cargar; una celda ocupada al
+  disparar se ignora (sin sombras), como antes.
+- **Engendrar runtime**: `Orden::Engendrar { def, pos }` toma una def
+  del manifiesto y la engendra si la celda está libre (no sólida,
+  dentro del mapa, sin solape). **Engendrado anónimo**: no entra en
+  `nombres`; el steering por nombre no corre sobre él, pero su `def`
+  viaja — `Objetivo::Cercano` ahora elige **por def-type** (la
+  whitelist `en` nombra defs, no entidades). Save sigue en v8.
+- **`engendrables`** — la lista de obras del cuerpo (M84). En el TD,
+  el jugador declara `[{ "def": "torre", "var": "creditos", "costo":
+  30 }, { "def": "tanque", "var": "creditos", "costo": 65 }]`; el panel
+  las publica para la celda del cursor y `Enter` ejecuta la oferta
+  `Engendrar` (cobra la var y engendra en el mismo paso). No hay modo
+  construcción ni teclas `1..N` en el driver.
+- **`oleadas_hechas`** — var global **de contenido** (típicamente
+  `init: 0`); el motor ya no la incrementa. Cada regla de oleada
+  termina con `{"action": "add_var", "var": "oleadas_hechas", "value":
+  1}` y sirve de progreso en el HUD o como condición de `fin`.
+- **`recompensa_kill` / `recompensa_oleada`** — créditos que el driver
+  suelta según su propio criterio (cosos muertos, oleada limpiada). El
+  motor NO las consume: son contenido de juego, no física.
+- **Derrota/victoria** — el contenido declara `fin` con condiciones
+  compartidas; el motor las evalúa (`Mundo::fin_declarado`) y publica el
+  efecto/estado. El driver pinta la pantalla, no decide el resultado.
+- **`ruta`** (opcional, Corte 10) — el camino del juego, como
+  `[[x, y], ...]` en el manifiesto (unidades 1024). Un solo camino por
+  juego. Los puntos deben estar dentro del mapa y fuera de celdas
+  sólidas (**error duro de carga** si no); sin `ruta` no hay camino.
+- **`seguir_ruta`** (opcional, Corte 10) — el cuerpo camina el camino
+  del manifiesto (los waypoints se alcanzan por radio `radio + 512`);
+  el índice del waypoint viaja en el save (v10). Sin `ruta` declarada,
+  `seguir_ruta: true` es **error duro de carga**. Cuando el camino
+  termina, el cuerpo se detiene **y se queda anclado**, y dispara el
+  evento `fin_ruta` una sola vez (el TD: el último waypoint es el
+  cristal; la acción declarada sube `filtraciones`).
+- **`cron`** (opcional, Corte 15; regla general M80.6/M101) — acciones por tick deterministas que el `Mundo` aplica al inicio de cada `paso` (el driver no necesita conocerlas). Dos formas: corta `"cron": [{"cada_ticks": 30, "var": "combustible", "delta": -1}]` y regla `{"cada_ticks": N | "tick": T, "cuando"?: {"cond": ...}, "hacer": [...]}`; exactamente una de `cada_ticks` (periódica, N >= 1, tick 0 no dispara) o `tick` (one-shot exacto, incluido 0). Acciones: `set_var` (var global declarada) y `add_var` (global o `"scope": "propio"` sobre la var homónima de la entidad asiento; exige `jugador` y var declarada por alguna entidad), `damage`/`heal` (al **asiento**, el `jugador` declarado; sin él, error de carga), `var_celda`/`set_tile` (desde M87.1; ver §Tiles) y `spawn_entity` (`mob` + `at` en celdas, M101; el resto del vocabulario no está soportado). `cuando` acepta `var`/`all`/`any`/`not` con `gte`/`lte`; en `var`, `"scope": "propio"` lee la var homónima de la entidad asiento (exige `jugador`); el resto es error duro. `Manifiesto::aplicar_cron` sigue como envoltorio idempotente por tick; el `Mundo` también lo aplica si un paso ocurre sin llamada del driver. Sin `cada_ticks >= 1`, con `var`/def no declarada o con un `at` fuera del mapa/sólido = **error duro de carga**.
+- **`ayuda`** (opcional, Corte 16) — el texto que el juego enseña al
+  jugador: el cliente lo muestra como ayuda y `estado` lo publica.
+  Vacío = **error duro de carga**.
+- **`objetivo`** (opcional, Corte 15) — pago por cuerpos derribados: `"objetivo": {"defs": ["ancla"], "var": "botin", "valor": 1}` — el driver cuenta muertes y abona `valor` al contador `var` en el tick siguiente. Def desconocida = **error duro**.
+- **`fin`** (opcional, Corte 15) — fin de partida por `Condition` de `vocabulario`: `"fin": {"victoria": {"cuando": {"cond": "var", "var": "botin", "gte": 3, "lte": 3}, "mensaje": "texto del juego"}, "derrota": {...}}`. MVS-R evalúa `var`/`all`/`any`/`not`/`count` (censo del mundo, ver la guarda de torreta); otra condición es error duro de carga. Var no declarada = **error duro**. Con `"scope": "propio"` la `var` se lee de la entidad asiento (exige `jugador` y var declarada por alguna entidad). El driver observa el fin del motor y pinta la pantalla.
+- **`eventos`** (opcional, reset 2b; hechos M80.4) — reglas de suceso → acciones con el vocabulario compartido. MVS-R evalúa los hechos `fin_ruta`, `dano`, `muerte`, `aparicion` y `disparo` (Corte 2 shooter; el actor es el tirador) con la acción `add_var` global o propia (`"scope": "propio"` suma a la var homónima de la entidad sujeto del hecho) y, desde M87.1, con `var_celda`/`set_tile` (mismas reglas que §Tiles, incluida `entrada`): `"eventos": [{"cuando": {"evento": "muerte"}, "hacer": [{"action": "var_celda", "x": 1, "y": 1, "var": "vida", "set": 0}]}]`. El hecho interno lleva víctima/agresor/cantidad (el `dano` deja `amenaza` en la memoria del superviviente); la regla global solo ve el tipo. El faro valida la var y rechaza eventos/acciones no soportados; no hay fallback silencioso.
+- **Mundo terminado**: el motor evalúa `fin` y entrega `Effect::Fin` / lo publica en `estado`; el driver solo pinta.
+- **Determinismo**: `cron`/`objetivo`/`fin` corren sobre el tick, no sobre reloj de pared — misma seed, mismos inputs = mismo mundo.
+- **`anclado`** (opcional, Corte 9.2) — cuerpo **anclado**: el empuje
+  por solape lo carga el otro cuerpo, no él. Es la base fija del TD:
+  sin esto, la oleada empujaba al cristal a mitades y la base "huía"
+  del ataque (la derrota dependía de una celda que se movía sola). No
+  frena por otros medios — su velocidad sigue siendo del contenido.
+  Viaja en el save (v9).
+- **`traspasable`** (opcional, v64) — eje **físico cuerpo-cuerpo**: los
+  demás cuerpos lo atraviesan. Queda fuera de la separación por solape,
+  de la ocupación de nacimientos y del bloqueo de navegación (aunque
+  esté `anclado`). No decide el impacto de proyectiles, ni targeting,
+  ni daño/efectos; para eso están los ejes siguientes. Viaja en el save.
+- **`colision_proyectiles`** (opcional, v65, default `true`) — eje de
+  **proyectiles**: con `true` chocan con el cuerpo; con `false` lo
+  atraviesan sin impactarlo. Un fantasma que se atraviesa pero recibe
+  flechas es `traspasable: true` + `colision_proyectiles: true`; una
+  nube que las deja pasar es `traspasable: true` + `false`.
+- **`sin_blanco`** (opcional, v65, default `false`) — eje de
+  **targeting**: con `true` no es elegible en búsquedas, ofertas,
+  `Objetivo::Fijo`, persecución ni designación manual (`FijarBlanco` /
+  `elegibilidad_designada` en `sin_objetivo`). Un área o un daño
+  explícito sí le puede pegar si es físico y tiene `hp`.
+- **`sin_efectos`** (opcional, v65, default `false`) — eje de
+  **estados temporales**: con `true`, `aplicar_efecto`, áreas y
+  `campo` no le aplican `EfectoDef`. El daño sigue gobernado por `hp`
+  (`hp: None` no recibe daño; `sin_efectos` no recibe estados).
+- **`campo`** (opcional, v64) — `{"radio": R, "cada_ticks": N,
+  "efectos": [...]}`: campo de efecto móvil pegado al cuerpo. Cada `N`
+  ticks (`tick % N == 0`, determinista) aplica cada `EfectoDef` de
+  `efectos` a los cuerpos sin `sin_efectos` de su capa dentro de `radio`
+  (unidades 1024), excluido él mismo; el dueño del efecto es el cuerpo
+  del campo. Reutiliza la gramática de `efectos` de área (ops
+  `dano`/`cura`/`add_var` y `modificadores`); `radio > 0`,
+  `cada_ticks >= 1` y al menos un efecto son error duro si faltan.
+  El campo sigue al cuerpo (velocidad, ruta, `MoverA`) y viaja en el
+  save; no requiere sprite ni verbo nuevo. Una nube de clima se declara
+  `traspasable: true`, `colision_proyectiles: false`, `sin_blanco: true`
+  y `sin_efectos: true`.
+- **No se construye sobre el camino**: `Orden::Engendrar` que toque el
+  camino (círculo del def contra el segmento) es orden ignorada, y el
+  cliente cobra ni engendra por su cuenta. Las spawns del cron SÍ
+  nacen sobre el portal.
+
+### Items posicionales (M62 Corte 21 / D1)
+
+El motor declara objetos posicionales con un **modelo propio y
+cerrado** (`motor-reloj/src/item.rs`): `ItemDef` con `tags`,
+`modificadores`, `ataque`, `dimensiones`, `uso` y contenedores con
+capacidad/equipo. Un campo desconocido es error de carga.
+
+```json
+"items": {
+  "ancla": {
+    "name": "Ancla vieja",
+    "symbol": "A",
+    "description": "Ancla de hierro oxidada."
+  }
+}
+```
+
+- Campos: `name` obligatorio (string no vacío; un ítem sin nombre es
+  error duro de carga), `symbol` default `%`, `color` y `description`
+  opcionales, `heal` y `give_vars` (los efectos de uso),
+  `_comentario` de autoría. M92.1 suma al modelo:
+  `tags` (array de strings de contenido; los contenedores de equipo filtran
+  por ellas, M92.2), `modificadores` (`{stat, op, valor}`; M92.4),
+  `capas` (capas de absorción que aporta el ítem mientras está equipado;
+  mismo formato que `capas` de spawn, ver Daño tipado), `ataque`
+  (`AtaqueDef` instantáneo/proyectil; el proyectil puede
+  llevar `al_expirar` = AoE; M92.5) y `dimensiones`
+  (`{capacidad: cantidad}`; M92.6). El comportamiento de esos campos
+  entra en sus cortes; en M92.1 solo se cargan y validan. M98 suma
+  `uso`: `{rango, coste, consume_item?, efectos: [{action:"set_tile",
+  tile} | {action:"engendrar", def}]}` (un efecto por uso en M98); el
+  cliente arma
+  `usar:<item>:pos:<x>:<y>` con la celda que
+  apuntó (no se publica una oferta por celda) y el plano/herramienta
+  queda salvo `consume_item: true`.
+- El manifiesto declara el registro cerrado `capacidades` (array de
+  nombres, p. ej. `["masa","volumen"]`) cuando usa `dimensiones`; un
+  nombre usado y no declarado es error de carga (M92.1).
+- `icon`, `effect`, `trap`, `slot`, `damage_type`, `atk_bonus`,
+  `def_bonus`, `capacidad_extra`, `zone` y `produce` **no se aceptan**:
+  el `ItemDef` usa `deny_unknown_fields` y el faro falla. El
+  comportamiento de `tags`/`modificadores`/`ataque`/`dimensiones`
+  entra por cortes (M92.2–M92.6); si un cliente pide otro campo, entra
+  con su hito, no como campo muerto.
+- Un spawn puede **vincular** un ítem: `"item": "ancla"` en el spawn —
+  la carga falla dura si el ítem no está declarado en `items`.
+- Un spawn puede declarar `contenedores` para configurar sus bolsas
+  nombradas (M92.2):
+
+  ```json
+  "contenedores": {
+    "mano": {
+      "max": 1,
+      "acepta": ["herramienta", "arma"],
+      "equipo": true,
+      "contents": { "hacha": 1 }
+    },
+    "mochila": { "capacidad": { "volumen": 8 } }
+  }
+  ```
+
+  `acepta` filtra por `ItemDef.tags` (vacío = cualquiera); `max`
+  limita stacks distintos; `capacidad` suma `dimensiones × cantidad`
+  por cada dimensión del registro `capacidades`; `equipo` marca los
+  contenedores de los que se lee el equipo (M92.3). `emisor` (M92.5b)
+  convierte el slot en arma: el ítem con `ataque` que se equipa allí
+  materializa una torreta con `offset`/`giro`/`arco`/`canon`/
+  `objetivo`/`auto`/`cuando`; exige `equipo: true` y `max: 1` y sin
+  `emisor` el arma guardada no dispara. Un contenedor sin config (o
+  `principal` sin declarar) es libre/ilimitado legacy. El contenido
+  inicial debe caber y ser aceptado por su propio `acepta`; el faro
+  falla si no.
+- Un spawn puede declarar `contents` para llenar su bolsa `principal`:
+  `"contents": {"pocion": 2}`. Es el atajo de
+  `contenedores.principal.contents`; declarar los dos es error. Cada
+  clave debe existir en `items` y la cantidad debe ser > 0.
+- Requisitos (`has_item`), `usar`, recetas y consumo del catálogo miran
+  **todas** las bolsas del actor (`principal` primero, luego
+  alfabético). `Tomar` deposita en `principal`; `TomarCelda` deja el
+  stack entero en el suelo si no cabe (atómico). `transferir_item`
+  valida `acepta`/`max`/`capacidad` sin mutar y falla con
+  `no_acepta`/`lleno`/`sin_capacidad`; el panel solo publica ofertas
+  ejecutables. `Depositar` sobre el propio actor mueve entre bolsas
+  propias (p. ej. principal → mochila) sin verbo nuevo; el equipo sigue
+  por `Equipar`/`Desequipar`. Las recetas validan la producción contra la capacidad
+  **después** de consumir (proyección determinista): si no cabe no se
+  ofrece ni se consume; el recolector lleno corta la macro.
+  `Equipar`/`Desequipar` (M92.3) son transferencias
+  filtradas: el catálogo resuelve el primer contenedor `equipo` que
+  acepta (determinista) y desequipar vuelve a `principal`; no hay
+  estado de equipo aparte.
+- `modificadores` (M92.4) se aplican **solo** desde contenedores
+  `equipo: true`; un stack aporta sus modificadores una vez, sin
+  importar la cantidad. `add` suma y `mult` escala en 1024 (neutro);
+  las sumas van antes que las multiplicaciones y el orden de
+  contenedor/ítem es determinista. `hp_max` y `radio` tienen base y
+  efectivo: la base viaja en el save y el tope de curación/colisión usa
+  el efectivo; desequipar no recorta la vida actual. El `efecto` de un
+  tile se compila a los mismos `Modificador` al cargar y se aplica al
+  cuerpo que lo ocupa. El panel muestra el `hp_max` efectivo.
+- El runtime usa los `give_vars` de un ítem consumido, con recorte por
+  `VarDef`: si la entidad que lo usa declara esa var en sus `vars`,
+  escribe la **propia de la entidad** (con su `al_cero_entidad`); si no,
+  cae a la **global** homónima. El faro exige que cada var de
+  `give_vars` esté declarada en `vars` o en las `vars` de alguna
+  entidad. `usar` solo se publica si `heal` curaría o `give_vars`
+  cambiaría alguna var; consume 1 del primer contenedor determinista.
+  `effect`, `zone` y crafting no.
+- `items` y la config de contenedores son contenido, no estado: viven
+  en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
+  los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
+  estado y viajan en el save (desde v12; hoy v32).
+- El spawn def puede cargarse tanto en `spawn.entities[]` como en
+  `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
+
+### Bandas de IA (M62 Corte 22 / D4)
+
+El mundo calcula la banda de cada cuerpo y con eso su frecuencia de
+think do steering — **sin tocar la física**. Tres bandas:
+
+| Banda | Think | Promoción |
+|---|---|---|
+| `dormido` | 0 Hz — inercia | si la distancia al ancla viva cae bajo `rango_activo` o `rango_ambiente` |
+| `ambiente` | cada `ambiente` ticks | distancia ≤ `rango_ambiente` |
+| `activo` | cada `activo` ticks | distancia ≤ `rango_activo` |
+
+La promoción es por **distancia al ancla viva más cercana**, con **doble
+histéresis**: subir no se castiga, pero bajar exige superar la banda +
+`histeresis` (elimina el flapping en la frontera).
+
+```json
+"bandas": {
+  "ambiente": 4,
+  "activo": 2,
+  "rango_ambiente": 16384,
+  "rango_activo": 8192,
+  "histeresis": 2048,
+  "anclas": ["cristal", "jugador"]
+}
+```
+
+- `ambiente`/`activo` ≥ 1 (integers); `rango_activo` < `rango_ambiente`;
+  `histeresis` ≥ 0 — violación = error duro del faro.
+- Las `anclas` son nombres de spawn/def conocidos **o** etiquetas con
+  prefijo `#tag`:
+  `"anclas": ["#enemigo"]` activa a todo cuerpo cuyo def lleva ese tag
+  (spawn defs también lo aceptan: `"tags": ["enemigo"]`).
+- `#tag` sin ningún def que lo declare = error duro del faro; nombre
+  desconocido = error duro del faro.
+- `bandas: false` o ausencia = sin bandas (think cada tick, comportamiento
+  pre-Corte-22).
+- **Nada viaja en el save**: la banda se recalcula al cargar desde
+  posiciones y anclas; el save v14 añade bando/stocks/camino, no la
+  banda.
+- El steering saltea `dormido` (conserva inercia); `physics`,muros,
+  proyectiles e integración corren siempre.
+- Un cuerpo con `perseguir` fijo por nombre no cae a `dormido`: su
+  suelo es `ambiente`. Sin ese suelo, un perseguidor que nace lejos
+  de su presa jamás despierta (la promoción es por distancia al
+  ancla y el ancla no se acerca sola). El perseguidor `cercano` sí
+  duerme lejos: es territorial por diseño.
+
+### Ambiente visible declarado (driver gráfico)
+
+Bloque opcional de primer nivel `ambiente` que el driver gráfico
+lee directo del manifiesto (el faro no lo conoce; el contrato vive
+en `pantalla::ambiente`):
+
+```json
+"ambiente": {
+  "hora_var": "hora",
+  "clima_var": "clima",
+  "niveles": [
+    { "valor": 0, "lluvia": 0, "oscurecer": 0 },
+    { "valor": 2, "lluvia": 0.8, "oscurecer": 110 }
+  ]
+}
+```
+
+- `hora_var`/`clima_var` nombran vars globales ya declaradas en
+  `vars`; `niveles` mapea el valor de la var de clima a lluvia
+  (0..=1) y oscurecimiento extra del velo (0..=255).
+- Parse estricto: campo desconocido, nivel duplicado o var no
+  declarada = error duro al arrancar el driver. Un typo no deja
+  la partida sin cielo en silencio.
+- Sin bloque: default histórico (`hora`/`clima` por convención,
+  sin niveles, curva de velo del driver). `velo_horas` (24 alfas)
+  reemplaza la curva default si se declara.
+- Es pintura: no cambia el modelo, el cron ni el save. La lluvia
+  y el velo son cosméticos del driver.
+- **Feed visible**: el bloque `feed` declara el color por
+  tipo de noticia (`{"colores": {"clima": [140, 190, 240]}}`, RGB);
+  lo declarado manda sobre los defaults del contrato para
+  `muerte`/`aparicion` y el color general de respaldo. El driver
+  lo pinta como panel flotante arriba a la izquierda sobre el
+  mapa (espejo del feed de ELB), con lo nuevo primero. Mismo
+  parse estricto que `ambiente`; sin bloque, defaults.
+
+### Sprites del contenido (M62, ratificado 2026-11-14)
+
+Opcionalmente, un juego MVS-R puede declarar sprites; lo no declarado
+se renderiza en **glifo ASCII puro** (muro `#`, jugador `@`, ogro `o`,
+jabalí `j`) — el glifo es la capa base del driver gráfico, nunca una
+subclase de fallback degradado. La convención es `gfx/<nombre>.png`
+relativo a la raíz del contenido:
+
+- `sprites` (objeto, opcional) en el manifiesto: pares
+  `nombre -> ruta relativa a la raíz del contenido` (ej.
+  `{"wall": "gfx/wall.png", "floor": "gfx/floor.png"}`). Hoy el driver
+  lee `wall` y `floor` si existen.
+- `gfx` (string, opcional) en cada entrada del `spawn` o `plantillas`:
+  ruta relativa a la raíz del contenido para el sprite del def (ej.
+  `"gfx": "gfx/ogro.png"`). Si falta o el archivo no carga, el def se
+  pinta con su glifo.
+- `gfx_torreta` (string, opcional) en la misma entrada: sprite de la
+  capa de torreta; el driver RTS la dibuja rotada por el rumbo de cada
+  punto de disparo sobre el sprite del cuerpo (sin ella, marca
+  circulare). Y `tiles.<id>.gfx`: sprite de la celda (el driver RTS
+  lo pinta por celda con fallback al color por clase).
+- `symbol` (string de un carácter) + `color` (`[r, g, b]`, 0..255)
+  opcionales y **juntos** en cada entrada de `spawn`/`plantillas`: el
+  glifo y color de presentación cuando no hay sprite. El contenido es la
+  única autoridad; el driver no conoce ids. Declarar uno sin el otro es
+  error duro de carga.
+
+PNG con alfa para cuerpos/fondos transparentes; los tiles se dibujan
+centímetros exactos a la celda (24px hoy).
+- `pack_frontend` (string, opcional, raíz): ruta a un pack de
+  presentación sidecar para clientes que lo usen; presentación pura.
+- `vista_entidades_globales` (bool, opcional, raíz, default `false`):
+  opt-in de vista para clientes: publicar entidades y proyectiles fuera
+  del cuadrado de celdas `radio` (las celdas siguen acotadas por
+  `radio` para interacción/FOV). No cambia el motor ni la simulación.
+
+### Proyectiles (M62 Corte 6a)
+
+Un manifiesto MVS-R puede declarar **plantillas de proyectil**:
+
+```json
+"proyectiles": [
+  { "id": "piedra", "gfx": "gfx/piedra.png", "vel": 4096, "ttl": 120, "danio": 1, "radio": 128 }
+]
+```
+
+**Unidades fijas enteras** (1024 = 1 celda); `vel` en unidades/tick,
+`ttl` en ticks (al 0, el proyectil muere), `danio` por impacto, y
+`radio` en las mismas unidades (default 128). Cada def de spawn puede
+ser blanco: `"hp": int` (ausente = inmortal), `"hp_max": int` (tope de
+`heal`/`curar`; ausente = el `hp` inicial; requiere `hp`),
+`"radio": N`
+(default 409) del golpe cuerpo-cuerpo. El proyectil no lo elige el
+driver: lo referencia el `ataque` de la torreta (M82); la oferta
+`Atacar` lo ejecuta con `lock` y `cooldown` compartidos. `Orden::Disparo`
+sigue siendo la primitiva de vuelo para el motor/IA.
+
+**`guiado` (M62 Corte 6b — perseguidor)**: `"guiado": N` en un def
+de proyectil (1..=1024) convierte la bala en **perseguidor**: vira hacia
+el objetivo fijado por la torreta que la soltó (`target`) a la cadencia
+N por tick (1024 = instantáneo). Desde M106 el guiado y la puntería de
+torreta **anticipan** (predict): apuntan al intercepto predicho
+(posición del blanco + su velocidad × distancia ÷ velocidad tope del
+proyectil) en vez de a su posición actual — solo con proyectiles; un
+ataque instantáneo apunta al centro, sin vuelo que anticipar.
+
+**Apuntado desde el pivote (2026-12-23):** la dirección al intercepto
+(`rumbo_hacia_blanco`) se mide desde el centro del casco, no desde la
+boca del cañón situada con el rumbo del tick anterior: con cañón largo
+y vehículo moviéndose ese desfase sacaba el rumbo deseado del arco
+(`apertura/2`) y bloqueaba el disparo aunque la torreta girase. El
+alcance sigue midiéndose desde la boca; `cobertura_casco` apunta el
+casco al centro del blanco en lugar de clavarlo en el borde del arco.
+
+**Rampa de velocidad (opt-in, M106)**: `"vel_inicial": N` (0..=`vel`) y
+`"acel": K` hacen que el proyectil nazca a N y sume K de magnitud por
+tick hasta topar en `vel` (tras el guiado, antes del rozamiento) — el
+vuelo de un misil que sale lento de la torreta. Con `N: 0` (requiere
+`acel > 0` y `hereda_velocidad: 0`) el proyectil nace en reposo: el tick
+de nacimiento ya avanza su primer paso de `acel` en el rumbo del disparo
+sin duplicarlo en la rampa, y los siguientes suman K por tick hasta
+`vel`. Ausentes: salida plena a `vel`, sin rampa, como siempre.
+
+**`hereda_velocidad` (opt-in, M113 — velocidad relativa del lanzador)**:
+`"hereda_velocidad": K` (0..=1024, default 0) suma al nacer la fracción
+K/1024 de la componente de la velocidad del lanzador **sobre el rumbo
+del disparo**: `ini_ef = ini + K·(v_lanzador·u)/1024`. La dirección no
+cambia, así que `punto_llegada` conserva la recta al destino y la
+predicción de intercepto no se altera; solo cambia la rapidez inicial a
+lo largo del tiro. Se aplica antes de `guiado`/`acel`/`fric`, en los dos
+caminos de nacimiento (torreta y cuerpo sin torretas). Si la componente
+heredada supera la magnitud propia y va contra el disparo, el proyectil
+sale en sentido contrario (el contenido lo evita con `vel_inicial` o una
+fracción menor). `vel` sigue siendo el tope de la rampa `acel`, no un
+clamp duro: nacer por encima por herencia es válido y `fric` lo baja.
+Sin el campo, el proyectil nace con velocidad absoluta (histórico). No
+se agregan curvas de velocidad: `acel` (rampa) y `fric` (decaimiento
+proporcional compartido con los cuerpos) ya expresan los perfiles
+simples.
+
+**`colision` (M62 Corte 14 — los ejes)**: `"colision": "todo" |
+"solo_objetivo" | "ninguna"` — cómo interactúa al impacto, **ortogonal
+a `guiado`**: `todo` (default) choca con todo cuerpo menos su dueño y
+con los muros; `solo_objetivo` solo con su presa — sin presa (o sin
+elegibles), el proyectil **es transparente a todos**, muros incluidos
+(D6 completo, M82.1a); `ninguna` no choca con nada: atraviesa cuerpos y
+muros, y el daño por contacto no se aplica (portador de área al TTL,
+M82.2). Antes la exclusión
+de impacto iba atada a `guiado`+`target`; ahora es declarada (el misil
+del TD lo declara `solo_objetivo`). La exclusión del dueño sigue vigente
+en `todo` y `solo_objetivo` (un cuerpo no se daña a sí mismo). Sin
+`guiado` ni `colision`: balístico — trayectoria fija, impacto con
+cualquiera (el default).
+
+**`al_expirar` (M82.2 — área al TTL)**: `"al_expirar": { "radio": N,
+"danio": M }` hace que el proyectil, al agotar su `ttl`, dañe a cada
+cuerpo cuyo centro cae dentro de `radio` (unidades 1024); el dueño y su
+`bando` quedan fuera. Es independiente de `colision`: el portador
+típico es `"colision": "ninguna"` con `danio: 0`, atraviesa muros y
+cuerpos y revienta donde se agota. El driver recibe
+`Effect::Explosion { centro, radio }`; el radio de colisión del
+proyectil no se confunde con el del área.
+
+**`efectos` (quemado y similares)**: `"efectos": [{ "id": "...", "duracion_ticks":
+N, "cada_ticks": M (default 20), "grupo": "...", "grupo_tope": K, "ops": [...],
+"modificadores": [...] }]` dentro del área (`al_expirar` o el `area` instantánea)
+aplica un efecto temporal a cada cuerpo dañado por esa área; en un
+`ataque` instantáneo sin área, `efectos` se aplica **directamente al
+blanco** del golpe (apoyo/curación como reparar; no se admite en
+proyectil ni combinado con `area`: el faro rechaza ambos). Dura `duracion_ticks` y late cada `cada_ticks` con sus ops
+(`dano` con canal opcional, `cura`, `add_var` sobre la víctima);
+`modificadores` (los mismos de ítems) suman a las stats efectivas
+mientras vive. Apilado: mismo grupo (o mismo id sin grupo)
+reemplaza por tope (default 1) expulsando al más viejo y refresca
+duración y fase. El estado activo en una entidad no viaja en el save
+(transitorio, como el empuje de retroceso); la definición `AtaqueDef.efectos`
+sí se guarda dentro del ataque por torreta en v62. El faro exige
+duración/frecuencia >= 1 y
+cantidades >= 0. Un área o ataque instantáneo con `danio: 0` y solo
+efectos aplica sin daño instantáneo; `add_var` a una var no declarada en
+la víctima es no-op silencioso; un golpe totalmente absorbido por una var
+aun así aplica el efecto (el monto se mide antes de la absorción).
+
+**`punto_llegada` (M106 — tiro a punto fijo)**: `"punto_llegada": true`
+en la plantilla convierte el fuse de `al_expirar`: al nacer, el
+proyectil guarda un **punto fijo de llegada** y el área revienta al
+**cruzarlo**, una sola vez y en el punto; el `ttl` queda como
+respaldo de vida, no como el gatillo. El punto es la posición del
+blanco al disparar (ya predicha al intercepto cuando la torreta
+apunta con lock); sin blanco fijado —disparo por orden a rumbo— es
+el punto del rumbo a **alcance de la torreta**, y sin alcance
+declarado a `vel × ttl` del nacimiento. El guiado hacia entidad no
+corre en este modo (el punto no se mueve). Exige `al_expirar` (el
+faro rechaza el modo sin área).
+
+**`dispersion` (M106)**: radio en unidades 1024 del disco dentro
+del cual el RNG determinista del World desplaza el punto de
+llegada **por disparo** (misma semilla y ordenes = mismos puntos;
+replay y save reproducibles). 0 (default) = tiro exacto al blanco
+congelado. Solo con `punto_llegada`; el faro rechaza la dispersión
+huérfana.
+
+**`dispersion_vel` (M106)**: fracción 1024 de la magnitud inicial
+que el mismo RNG varía **por disparo** (la magnitud efectiva al
+nacer es `ini × (1024 ± azar)/1024`). 0 (default) = sin variar.
+Aplica a cualquier plantilla, con o sin `punto_llegada`.
+
+**`dispersion_angulo` (Corte 1 shooter)**: medio-cono simétrico
+en 1/1024 de vuelta que rota la dirección de salida **por disparo**
+(el error lateral crece con la distancia). 0 (default) = tiro
+recto sin consumir azar. Solo tiro directo: con `punto_llegada` el
+faro lo rechaza (manda el disco de `dispersion`).
+
+**`dispersion_escala_var` (Corte 2 shooter)**: nombre de una var
+de la entidad que dispara; al nacer, su valor/1024 multiplica el
+medio-cono y el disco del punto (la familia de puntería), nunca
+`dispersion_vel`. El faro exige la var en las `vars` del cuerpo
+para torretas base y la cruza contra los ítems de los slots con
+emisor; el disparo sin torreta —o desde una torreta sin ataque—
+(6a, plantilla por nombre) nace en ×1 si la entidad no la
+declara. El juego mueve la var
+(apuntado, calor); el motor no sabe qué significa. Los sorteos
+dependen de lo declarado en la plantilla, nunca del valor de
+la var.
+
+**`falloff` (M106 — caída con la distancia)**: `"falloff": { "piso": P }`
+dentro de `al_expirar` o `AtaqueDef.area` escala el daño linealmente:
+el centro recibe el daño pleno y el borde del `radio` recibe `P` por
+ciento de él (`P` en 0..=100; el faro rechaza fuera de rango). Sin
+`falloff`, el daño es plano como siempre. Aplica a cuerpos y a
+`celdas`; el redondeo es hacia abajo. No hay flags de caída
+adicionales (`NoFalloff`/`FromEdge`/`ExpandTime`): si un cliente los pide,
+entran como extensión de esta misma forma, no como campos paralelos.
+
+**`dominios_ataque` (M106 — permiso de blanco por dominio)**:
+`"dominios_ataque": ["vuelo"]` dentro de un `ataque` (y, para el
+splash, dentro de su `area`/`al_expirar`) declara qué dominios puede
+dañar el arma. Los nombres pertenecen al registro `dominios` del
+manifiesto (un nombre no declarado es error de carga) y el faro los
+compila a máscara: el runtime nunca compara strings. Un blanco es
+elegible si **su** máscara de dominios de cuerpo comparte un bit con
+la declarada — la identidad de dominio del blanco es su propia
+máscara. El mismo predicado gobierna
+el targeting con lock, la oferta `Atacar` (nunca promete un blanco
+que el arma no puede dañar) y el filtro del área. Sin el campo, el
+ataque daña cualquier dominio, como siempre. No hay `canAttack*`
+booleans ni dimensión Z: aire/mar son dominios, no alturas. El área
+instantánea sin máscara propia hereda la del arma; la bala lleva la
+del arma al nacer y su colisión salta los cuerpos fuera de dominio
+(los atraviesa sin dañarlos). Al cargar un save sobre un manifiesto
+nuevo, la máscara se rehidrata desde la def fresca.
+
+**Designación del actor y orden `FijarBlanco` (2026-12-20 — M113)**:
+el blanco manual vive en la **entidad** (`Entidad.designacion:
+Option<Id>`), no por torreta; la orden `FijarBlanco { id, objetivo?:
+Id }` (soltar con `objetivo: null/ausente`) lo fija o suelta. Mientras
+existe, todas las torretas con ataque lo validan cada tick (blanco vivo,
+rango, arco, visión/LOS, bando y dominio) y apuntan a su intercepto;
+las inválidas no adquieren otro blanco ni disparan solas. La designación
+**persiste** si el blanco queda temporalmente fuera de rango/LOS; se
+limpia si el blanco muere/desaparece, si el jugador la suelta, si
+`marcar_controlador` toma el actor o si una orden explícita de ataque de
+oferta la reemplaza. `Torreta.lock` sigue siendo el blanco runtime
+(designado o auto) y viaja en save v58 junto con `designacion`; el
+escritor v58 ya no emite `lock_origen`, que solo se lee de v57 para
+migrar el primer lock manual a `designacion`. Con designación activa el
+gatillo sigue siendo `Disparo`/`DisparoDirigido`: ambos apuntan al
+blanco designado (el rumbo libre se ignora) y se ignoran si la torreta
+seleccionada no lo tiene válido; para `punto_llegada` el destino es la
+posición del blanco al disparar (con `dispersion`), y el misil hereda
+`target`. Sin designación, `DisparoDirigido` conserva el tiro libre por
+vector/distancia. El bloque `propio` publica `designacion: {objetivo,
+valido, razon?, torretas_validas}` (motivos en orden de precedencia:
+`sin_armas`, `sin_objetivo`, `fuera_de_alcance`, `fuera_de_arco`,
+`sin_vision`, `mismo_bando`, `fuera_de_dominio`; gana el primero que
+aplique a alguna torreta con ataque) y cada capacidad de disparo publica `alcance`
+(unidades 1024) para que el FE capa el retículo sin recalcular reglas.
+La orden entra a la whitelist de `validar_ordenes`/
+`validar_ordenes_bando` (`id_de_orden`). El misil es contenido sobre
+`guiado` + `target` (colisión `solo_objetivo` o `todo`), sin campo de
+misil en el motor.
+
+**`admite_mismo_bando` (2026-12-20 — política de bando del filtro)**:
+`"admite_mismo_bando": true` en un `ataque` (y opcional en su
+`area` o en el `al_expirar` de la plantilla) permite que el blanco y
+el daño incluyan al mismo bando (fuego amigo). Default `false`: solo
+hostiles. Se excluye solo cuando ambos cuerpos declaran el mismo bando;
+sin bando no hay relación que excluir (semántica histórica); el `dueño`
+sigue inmune aparte. El mismo `admite_bando_ataque` gobierna catálogo
+`Atacar`, selector automático de torreta, colisión directa de
+proyectil, daño instantáneo y área. En `ImpactoArea` es opcional:
+ausente hereda la política del ataque/proyectil que la originó; un
+valor explícito la sobrescribe. El proyectil lleva la política del
+ataque al nacer (save v56) y el área al expirar usa la suya o la del
+proyectil. Default `false` normaliza también el daño directo: una bala
+directa atraviesa al aliado salvo que su ataque declare `true`. Al
+cargar un save sobre un manifiesto nuevo, la política se rehidrata
+desde la def fresca.
+
+**`solo_mismo_bando` (2026-12-23 — apoyo aliado)**: `"solo_mismo_bando":
+true` en un `ataque` instantáneo sin `area` limita el blanco al mismo
+bando (reparación/soporte aliado), excluyendo hostiles y neutros; toma
+precedencia sobre `admite_mismo_bando`. `AtaqueDef::admite_bando`
+centraliza la regla para catálogo, selector automático, designación y
+la orden `atacar` del cliente (que además filtra las unidades que no
+pueden tener ese blanco). Viaja en el save v62 con `efectos`.
+
+**`celdas` (M99 — daño a casillas)**: `"celdas": { "var": "vida",
+"danio": N }` dentro de `al_expirar` o `AtaqueDef.area` resta `N` a la
+var de `casilla` de cada celda cuyo centro cae en el radio (la misma
+geometría que los cuerpos; una celda sin esa var se salta). Al llegar a
+cero manda el `al_cero` del tile: cambio de tile, `SOLIDO` y drops. No
+hay `hp` de celda ni tipos de daño: es la var de M86.2. El `danio` de
+cuerpos puede ser 0 si el área solo golpea celdas.
+
+**`al_impactar` (M99 — disparo directo al muro)**: `"al_impactar":
+{ "var": "vida", "danio": N }` daña la celda sólida que detiene el
+proyectil. Solo tiene sentido con `"colision": "todo"` (los otros ejes
+son transparentes a muros) y no dispara cuando el impacto de un cuerpo o
+el fuse del TTL ya resolvieron la bala en el mismo tick. Es el canal del
+disparo directo; la explosión usa `al_expirar.celdas`.
+
+**Disparo libre (M99/M100 — cliente de `al_impactar`)**: el jugador
+puede disparar a una **celda** o a un **punto exacto**, no solo a un
+cuerpo. La acción es una sola, `DispararEnPunto`, con id
+`disparar:<ataque>:<torreta>:px:<x>:<y>` en unidades 1024; el comando
+`disparar <x> <y>` es un atajo que arma un punto en el centro de la
+celda, y `disparar punto <x> <y>` manda el punto exacto (un cliente usa el cursor). La oferta se arma como `usar` dirigido
+(M98), sin fila por celda ni por punto en el catálogo; el ejecutor
+revalida torreta, ataque, cooldown, guarda, mapa y `alcance`. Solo
+ataques de proyectil; el proyectil sale con el rumbo exacto al destino
+y **sin lock**, así que puede impactar un muro, un árbol o lo primero
+que encuentre.
+
+**`affect_area` (M92.5 — pulso desde el asiento)**: la acción
+compartida `{"action":"affect_area","dx":D,"dy":D,"radius":R,
+"effects":[{"effect":"damage","amount":N}]}` se compila para `cron` y
+`eventos` como un pulso de daño centrado en el asiento (`jugador`) más
+`(dx,dy)`. `dx`/`dy`/`radius` vienen en celdas del vocabulario
+compartido y el faro los pasa a unidades 1024; `effects` debe ser
+exactamente un `damage` positivo (estímulos/otras capas quedan fuera).
+Sin `jugador` es error de carga; el asiento no se daña a sí mismo ni a
+su bando y el driver recibe `Effect::Explosion`. Es el mismo primitivo
+que `al_expirar` y `AtaqueDef.area`, no un sistema aparte.
+
+**`fric` (M80.3 — inercia compartida)**: `"fric": N` (0..=1024) aplica
+al proyectil el **mismo rozamiento por tick que a un cuerpo**
+(`aplicar_friccion`); el proyectil frena y puede quedarse corto.
+Ausente = 0 y el vuelo previo no cambia. `guiado` es la agilidad del
+proyectil (su cadencia de viraje): no hay un segundo eje `agilidad`.
+La rotación de cuerpo/sprite (`rumbo`/`giro`) no entra en este corte:
+su primer consumidor es el driver de proyectiles, diferido; la
+trayectoria ya vira con `guiado`.
+
+### Cuerpo del spawn (Corte 4)
+
+Cada entidad del `spawn` y de `plantillas` puede declarar además:
+
+| campo | tipo | defecto | semántica |
+|---|---|---|---|
+| `vel_max` | int ≥ 0 | 0 (= sin límite) | magnitud máxima de velocidad en unidades 1024 |
+| `vel_min` | int ≥ 0 | 0 (= puede frenar) | piso de la velocidad deseada **sobre el rumbo**, solo con `avanza` (combate aéreo Z0); el faro rechaza `vel_min` sin `avanza`, negativo o `> vel_max`; `== vel_max` es velocidad fija |
+| `giro` | int 0..1024 | ausente = sin orientación | cadencia de rotación del facing en unidades de ángulo/tick (1024 = instantánea); presencia = cuerpo orientado; el faro rechaza valores fuera de 0..=1024 |
+| `agilidad` | int 0..1024 | 1024 | corrección de velocidad por tick hacia la deseada (1024 = instantánea; menos = rumbo suave con sobrepaso); el faro rechaza valores fuera de 0..=1024 |
+| `avanza` | bool | false | solo avanza/retrocede sobre su rumbo (carro, caza); requiere `giro` y `vel_max > 0` |
+| `desviacion_max` | int 0..512 | 0 | cono casco-vs-avance en 1/1024 de vuelta, solo con `avanza`: dentro del cono la velocidad es libre hacia el destino; fuera cae por proyección sobre el rumbo. 0 = sin cono (manda el steering `avanza`/giro); el faro lo rechaza sin `avanza` o fuera de rango |
+| `giro_en_sitio` | bool | true | con `avanza`: puede girar sin avanzar (pivotar parado) cuando el steering lo pide; false = no pivota y gira en marcha con tope dinámico de radio; el faro rechaza `false` sin `avanza` |
+| `vel_giro` | int 0..=vel_max, ausente | — | con `avanza`: umbral de velocidad (unidades 1024/tick) por encima del cual prefiere conservar la velocidad actual y girar en marcha fuera del cono frontal en vez de frenar y pivotar; ausente = sin preferencia; el faro lo rechaza sin `avanza` o fuera de rango |
+| `giro_por_velocidad` | array de `[vel_mag, factor]`, ≥2 puntos, ausente | — | con `avanza`: curva opt-in que multiplica la cadencia `giro` según la magnitud actual de `vel` (`factor` 0..=1024; interpolación lineal entera entre puntos, clamp en extremos). Velocidades estrictamente crecientes en 0..=vel_max; el faro rechaza la curva sin `avanza`, con menos de 2 puntos, velocidades fuera de rango o no crecientes, o factor fuera de 0..=1024. Ausente = factor 1024 constante (comportamiento histórico) |
+| `volumen` | int ≥ 0 | 1 | volumen que consume esta unidad al embarcar en un vehículo (transporte); el límite vive en el vehículo |
+| `capacidad_volumen` | int ≥ 0 | 0 | capacidad de volumen para pasajeros suspendidos (0 = no transporta); un vehículo no puede embarcar (sin anidar en v1) |
+| `radio_embarque` | int ≥ 0 | 2048 | radio en que se consuma un embarque pendiente (más ambos radios) |
+| `masa` | int ≥ 1 | 1 | masa para el reparto del empuje por solape: en un par, la parte que mueve cada cuerpo es proporcional a la masa del otro (masas iguales = mitad/mitad; `anclado` recibe 0); el faro rechaza ≤ 0 |
+| `traspasable` | bool | false | físico cuerpo-cuerpo: los demás cuerpos lo atraviesan (sin separación/empuje, ocupación de nacimientos ni bloqueo de navegación) |
+| `colision_proyectiles` | bool | true | los proyectiles chocan con el cuerpo; false = lo atraviesan |
+| `sin_blanco` | bool | false | no es elegible como objetivo (búsquedas, ofertas, `Fijo`, persecución, designación) |
+| `sin_efectos` | bool | false | no recibe efectos temporales (`EfectoDef`); el daño lo decide `hp` |
+| `campo` | object | — | campo de efecto móvil `{radio, cada_ticks, efectos}`; aplica a cuerpos sin `sin_efectos` de su capa dentro del radio |
+| `hp_al_transformar` | `conservar` \| `lleno` | `conservar` | HP que toma el cuerpo al transformarse en el sitio a esta def (morph P1/D5): `conservar` clampa el HP actual al nuevo tope; `lleno` restaura el 100 % del `hp_max` destino. Ausente = conservar; sin `hp` (inmortal) sigue inmortal |
+| `transporte_al_morir` | `eyectar` \| `matar` | `eyectar` | suerte de los pasajeros al morir el vehículo: salen vivos junto al casco o mueren adentro |
+| `fric` | int 0..1024 | 0 | fricción por tick, fracción 1024 |
+| `perseguir` | string o `objetivo` | — | objetivo del steering (ver sección abajo); Fijo por nombre de spawn o dinámico por whitelist |
+| `enfocar` | object | — | modo de puntería (M96): `{ "vel_max": 0..1024 }`, multiplicador en 1/1024 mientras el cliente mantiene `Enfocar`; 1024 = neutro (rechazo) y exige `vel_max` base > 0 |
+
+`giro` significó agilidad hasta el Corte 6c-1; el nombre lo toma la orientación. El JSON del contenido habla de `agilidad`.
+
+**Facing persistente:** el casco conserva el último rumbo deseado al terminar una ruta (`MoverA`) o perder el destino/objetivo; no vuelve a un `rumbo_deseado` viejo (p. ej. el 0 del este). Mientras no haya `Rumbo` manual, el destino/cobertura actualiza `rumbo_deseado`; `Orden::Rumbo` sigue siendo el que lo fija a mano y `Velocidad` lo libera. El FE dibuja el `rumbo` autoritativo de `EntidadVistaDto` para los sprites con `rota_con: "casco"` y no infiere el facing de la velocidad.
+
+**`avanza` y giro:** un cuerpo `avanza` que puede frenar (`vel_min == 0`) y no tiene `Rumbo` manual:
+- **Detenido** (magnitud de velocidad `<= 8`): si el destino queda a más de 16/1024 (~5.6°) del morro y `giro_en_sitio` es true, gira en el sitio (velocidad deseada 0) hasta alinearse y arranca.
+- **En movimiento/inercia**: si el destino está dentro del cono frontal de 128/1024 (~45°), sigue avanzando sobre su rumbo mientras gira (arco) y frena la velocidad deseada de forma proporcional al error (100% alineado, 50% al borde del cono; nunca cero).
+- **Fuera del cono:** si `vel_rapida` (`vel_giro` presente y `vel_mag > vel_giro`) o `giro_en_sitio: false`, no pivota: gira en marcha conservando su velocidad actual (en modo rápido) o con la velocidad proyectada (sin pivote). Con `giro_en_sitio: true` y sin `vel_rapida`, frena y gira en sitio hasta alinearse.
+- **Tope dinámico de radio:** con `vel_min == 0` y sin `Rumbo` manual, mientras `error > 16/1024` (también dentro del cono) se aplica `v <= dist * giro_efectivo / 326` (radio de giro <= mitad de la distancia); evita que la inercia con `agilidad` baja y `giro` alto orbite un destino cercano. Con `giro <= 0` o cadencia efectiva 0 no hay tope ni pivote.
+- **Autoridad de giro por velocidad (`giro_por_velocidad`):** la cadencia efectiva del casco es `giro * factor(vel_mag) / 1024`, donde `factor` sale de la curva opt-in (`[velocidad, factor]`, interpolación lineal entera, clamp en los extremos; ausente = 1024 constante). Se evalúa con la magnitud de `vel` vigente al entrar al tick (antes de la corrección asintótica de velocidad del mismo tick) y aplica al giro del casco por `Rumbo` manual y por steering/IA; la misma cadencia efectiva alimenta la decisión de pivote y el tope dinámico de radio. Si base y factor son positivos pero el redondeo da 0, se usa 1 para no congelar el giro; factor 0 por diseño apaga el giro a esa velocidad (con `giro_en_sitio: true` en reposo y factor 0 el cuerpo no pivota y avanza sobre su morro). Un caza puede declarar un pico en su velocidad de esquina (p. ej. `[[512, 512], [1280, 1024], [2048, 512]]`), un barco una rampa de 0 al crucero; un coche o tanque, una caída con la velocidad.
+- Con `vel_min > 0` (aéreos) nunca puede parar y siempre gira en marcha.
+- `Rumbo` manual manda sobre el destino (sin frenado proporcional ni tope) y `desviacion_max` conserva su cono de velocidad libre.
+- `giro_en_sitio` (default true), `vel_giro` (ausente = sin umbral) y `giro_por_velocidad` (ausente = factor 1024) son campos de def rehidratados al cargar; no viajan en el save. Con `giro_en_sitio: false` tampoco vira parado (velocidad <= 8) cuando el facing llega por `Rumbo` manual: primero tiene que estar en marcha.
+- `masa` (default 1) reparte el empuje por solape en proporcion inversa: masas iguales conservan mitad/mitad, `anclado` sigue recibiendo 0. Campo de def rehidratado al cargar; no viaja en el save.
+
+**`vel_min` + `Avance` continuo (combate aéreo Z0)**: con `vel_min > 0`
+el cuerpo `avanza` **no puede frenar**: la velocidad deseada sobre el
+rumbo nunca baja del piso (recortado a la `vel_max` vigente) — en la
+rama de destino la IA pasa de largo sobre su objetivo en vez de
+detenerse encima, con `Avance` el piso aplica a la magnitud en la
+dirección pedida, y sin orden en el tick la deseada es `+vel_min`
+(ralentí). `Orden::Avance { id, nivel }`: `nivel` es esa velocidad
+deseada sobre el rumbo en unidades 1024/tick (negativo = reversa),
+clampada a ±`vel_max` por el steering; es transitorio como el viejo
+booleano (se re-manda cada tick). Sin `vel_min`, la ausencia de orden
+frena a cero como siempre. Es campo de def rehidratado al cargar (como
+`enfocar`): no cambia el save. Cliente ancla: `lab_aereo_mvsr`.
+
+**`enfocar` (M96 — modo de puntería)**: el cuerpo declara el coste
+(`{ "vel_max": 512 }` = 512/1024 de la velocidad máxima) y el cliente
+manda `Enfocar { id, activo }` cada tick: sin la orden, el modo se
+apaga (un cliente puede exponerlo como `enfocar on|off` o botón mantenido). La
+intención `on` se conserva hasta `off`/`nuevo`/`cargar` (se re-manda en
+cada `tick`, como `vel`); `estado`/`mirar cuerpo` publican `enfocando`
+desde el `tick` que la aplica. No viaja en el save (el def se rehidrata
+al cargar) y no es una oferta del catálogo: es una intención continua
+como mover o apuntar.
+
+`"engendrables": [{ "def": "torre", "var": "creditos", "costo": 30 }]`
+(M84) declara las **obras** que el cuerpo puede engendrar: la agencia
+publica una oferta `Engendrar` con posición (`engendrar:<def>:pos:x:y`),
+valida que la var global alcance, que la celda no sea sólida/ocupada y
+que no caiga sobre el camino, y aplica `Var` (resta `costo`) +
+`Engendrar` en el mismo paso. `def` debe existir en `spawn`/`plantillas`
+y `var` en `vars` (el faro lo exige); `costo` default 0. El id estable y
+el target `pos:x:y` permiten al panel/driver elegir la celda; un
+cliente puede exponer `engendrar <def> <x> <y>` como atajo de ese mismo
+camino.
+
+`"name": "Lobo"` (opcional, M81) es **presentación**: el panel de
+ofertas y los drivers lo muestran en vez del id (`lobo_01`). No cambia
+el comportamiento; ausente = id. Vale en `spawn` y en `plantillas`. Los
+ítems ya tienen `name`; las recetas se humanizan (`asar_carne` → «Asar
+carne»).
+
+El steering es un **cambio asintótico de velocidad**, no teletransporte de
+rumbo: cada tick se acerca a la velocidad deseada con una fracción
+`agilidad/1024` (y jamás queda congelada por el redondeo). Sin RNG ni
+flotantes: dos corridas idénticas producen el mismo estado. No hay `acc`
+separada: `agilidad` es el único knob de acercamiento a la velocidad
+deseada (acelera y frena con la misma constante); sin `agilidad`, la
+corrección es instantánea. `giro` es otro knob distinto: la cadencia
+constante de giro del casco, no la aceleración. El contacto con paredes frena al eje (slide):
+fuera del mapa bloquea; cruzar una celda sólida a cualquier velocidad
+bloquea exactamente en el borde.
+- **Carga y raíz de contenido.** El faro lee `labs/<id>/manifest.json`
+  bajo la raíz de contenido que recibe (`faro::cargar(raiz, id)`); el
+  contenido del repo vive en `contenido/labs/`.
+- **Schemas (contrato de autoría).**
+  `docs/schemas/mvsr-manifest.schema.json` y
+  `docs/schemas/mvsr-save.schema.json`. El cargador es la ley viva:
+  exige `engine: "mvsr"`, `id` igual al pedido, `spawn` válido,
+  `tick_hz > 0` (default 20), `name`/`version`/`description` no
+  vacíos. Los tests del motor sujetan que el schema y el faro no
+  divergan.
+
+### Save MVS-R (v1–v62)
+
+Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
+con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
+**estado crudo del RNG**. Cualquier cambio de esquema sube `version` (v33 = `carga`
+por torreta, M97; v34 = `canal` de daño en vuelo, M90; v35 =
+`cuenta_regresiva`/`al_cero_entidad` en varDef; aditivo; v37 = `falloff`
+en las áreas guardadas, M106 lote 1; aditivo; v38 = `dominios_ataque`
+(máscara) en ataques y áreas, M106; aditivo; v39 = la máscara viaja en
+los proyectiles en vuelo, M106; aditivo; v40 = `fsm_ticks` por entidad
+(FSM v1), M106; aditivo; v41 = `gen_acum` por entidad
+(acumulador de generación pasiva), M106; aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil (M106); aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados), M106; aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante), M106; aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP), M106; aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto), M106; aditivo; v47 = `capa` por entidad y camino `[x,y,capa]`, M107; aditivo, ausente en v≤46 = cima; v48 = `capa` en drops por celda, M107 Corte 2; aditivo, ausente en v≤47 = cima al cargar sobre manifiesto; v49 = `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas, M107 Corte 3; aditivo, ausente en v≤48 = centro de la cima; v50 = purga M106 D1: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20, M113) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal))). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
+los ticks anteriores al save no se repiten y el save manda en estado**.
+
+**Versiones del save:** **v1** (M62 Corte 3): entidades
+`{id,x,y,vx,vy}` + rng/tick/semilla. **v2** (M62 Corte 4): entidades
+ganan `vel_max`/`giro`/`fric`/`perseguir` y el save gana la tabla
+`nombres` (nombre de spawn → id) que el steering necesita tras
+recargar. **v3** (M62 Corte 6a): entidades ganan `hp`/`radio`; el save
+gana `proyectiles` (los de vuelo). **v4** (M62 Corte 6c-1): `giro` se
+renombra a `agilidad` (rumbo/facing en entidades); migración
+explícita v1–v3 en `from_str`. **v5** (M62 Corte 6c-2): entidades
+ganan `torretas`; proyectiles ganan `dueño`; esquema aditivo sin
+migración. **v6** (M62 Corte 6c-3): entidades ganan `perseguir_lock`,
+las torretas su `objetivo` y `lock`, proyectiles su `target`;
+esquema aditivo sin migración. **v7** (M62 Corte 7): vars de mundo
+(`vars`, `vars_globales_def`, `hud_vars`) y vars de entidad (`vars`,
+`vars_def`); esquema aditivo sin migración. **v8** (M62 Corte 8):
+`def` por entidad (id del spawn-def del que nació); la elección
+Cercano usa pertenencia de def, no nombre único. **v9** (M62 Corte
+9.2): `anclado` por entidad (el solape no lo empuja); esquema aditivo
+sin migración. **v10** (M62 Corte 10): `ruta_indice` + `seguir_ruta`
+por entidad (waypoint vigente del camino); esquema aditivo sin
+migración. **v11** (M62 Corte 14): `colision` en las plantillas de
+proyectil (`todo` · `solo_objetivo` · `ninguna`); el estado de un
+proyectil en vuelo viaja como se disparó. Esquema aditivo sin
+migración. **v12** (reset containers): `contenedores` por entidad
+(bolsas nombradas; esquema aditivo). **v13** (M79 C1): `bando` por
+entidad y `stocks_def`/`stocks` por bando; esquema aditivo. **v14**
+(M79 C2): `camino`/`camino_indice` por entidad (pathfinding); esquema
+aditivo. **v15** (M79 C3): `produccion` por entidad (cola de
+producción); esquema aditivo. **v16** (M79 C4): `recoleccion` por
+entidad (fase nodo/depósito); esquema aditivo. **v17** (M79 C6.1):
+`revision` de agencia en el sobre; al cargar se re-ancla la foto para
+que la recarga no cuente como mutación; esquema aditivo. **v18** (M79
+C7.2): `fin` (el primer fin observado) viaja en el sobre — una partida
+ganada no se reescribe al recargar; esquema aditivo. **v19** (M79.1):
+`noticias`/`seq_noticias` (el `log`); esquema aditivo. **v20** (M80.3):
+`fric` en las plantillas de proyectil (inercia compartida con el
+cuerpo); esquema aditivo. **v21** (M80.4): `memoria` por entidad
+(`objetivo`/`amenaza`/`casa`); el `perseguir_lock` de v≤20 se migra a
+`memoria.objetivo` y la casa cae a la posición guardada. **v22**
+(M80.5): `memoria.intencion`; aditivo. **v23** (M80.10): `hp_max` por entidad
+(tope de `heal`/`curar`; en viejos saves se rehidrata del def); aditivo.
+**v24** (M82.1): `ataque` por torreta (instantáneo/proyectil); el
+`disparar` de v≤23 se migra al cargar/rehidrata del manifiesto; aditivo.
+**v25** (M82.2): `al_expirar` en las plantillas de proyectil
+(radio/daño al agotar TTL); aditivo. **v26** (M83): `cuando` en la
+torreta (guarda de fuego). **v27** (M83.2): `auto` en la torreta (fuego
+automático conmutable); aditivo. **v28** (M86.2): `casillas` sparse con
+override de tile y vars de celda; el `.map.bin` sigue siendo estático.
+`tile` se omite cuando no hay override y `tile:null` es rechazo duro (el
+schema solo admite entero u omisión). **v29** (M91): `drops` sparse por
+celda (`{x, y, items: [{item, count}]}`); las entidades ya no llevan
+`es_drop` (los saves v28 con `es_drop:true` migran al mapa al cargar y la
+entidad se retira del censo). **v30** (M92.5b): `origen`
+(`{contenedor, item}`) en las torretas de arma; ausente = torreta base.
+**v31** (M89): `casillas` gana `entrada` (índice de estrato de la
+pila; 0 = fondo); `entrada` ausente en v≤30 se migra a la cima. Cada
+capa tiene su ficha y sus contadores; `set_tile`/`al_cero` de la cima
+siguen mandando en `SOLIDO`, y una capa inferior no espera a que la
+celda se desocupe. **v32** (M99): `al_impactar` en las plantillas de
+proyectil y `celdas` dentro de los payloads de área (`al_expirar` y
+`AtaqueDef.area`); ambos opcionales y aditivos. **v33** (M97): `carga`
+por torreta; aditivo. **v34** (M90): `canal` de daño en vuelo y
+plantillas; aditivo. **v35**: `cuenta_regresiva`/`al_cero_entidad` en
+`varDef`; aditivo. **v36** (M106): mueren `produccion`/`recoleccion`
+(los saves viejos cargan ignorando esos campos) y las plantillas suman
+la rampa `vel_inicial`/`acel`; aditivo. **v37** (M106): `falloff` en
+áreas guardadas; aditivo. **v38** (M106): `dominios_ataque` compilada
+en ataques/áreas; aditivo. **v39** (M106): la máscara viaja en
+proyectiles en vuelo; aditivo. **v40** (M106): `fsm_ticks`; aditivo.
+**v41** (M106): `gen_acum`; aditivo. **v42** (M106): `spawn_al_morir`;
+aditivo. **v43** (M106): `al_morir_proyectiles`; aditivo. **v44**
+(M106): `escudo`/`escudo_acum`; aditivo. **v45** (M107): `capa` por
+entidad y camino `[x,y,capa]`; aditivo. **v46** (M107 Corte 2): `capa`
+en drops por celda; aditivo. **v47** (M107 Corte 3): `z`/`vz` en
+proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo.
+`cargar()` acepta 1–47 (con defaults; lo no declarado es inmortal/
+radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
+versión es error duro — nada migra en silencio.
+

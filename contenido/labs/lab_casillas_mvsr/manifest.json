@@ -1,0 +1,54 @@
+{
+  "id": "lab_casillas_mvsr",
+  "name": "Lab: casillas con estado",
+  "version": "0.1.0",
+  "description": "Un árbol guarda vida como var sparse; al llegar a cero cambia a tocón, deja de bloquear y suelta una rama. El estado viaja en save v28.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/casillas.map",
+  "tiles": {
+    "floor": {
+      "name": "Piso",
+      "blocks": false
+    },
+    "stump": {
+      "name": "Tocón",
+      "blocks": false
+    },
+    "tree": {
+      "name": "Árbol",
+      "blocks": true,
+      "casilla": {
+        "vars": {
+          "vida": { "init": 2, "min": 0, "max": 2 }
+        },
+        "al_cero": {
+          "var": "vida",
+          "tile": "stump",
+          "drops": [
+            { "item": "rama", "chance": 100, "count": 1 }
+          ]
+        }
+      }
+    },
+    "wall": {
+      "name": "Pared",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    ".": "floor",
+    "T": "tree",
+    "#": "wall"
+  },
+  "items": {
+    "rama": {
+      "name": "Rama"
+    }
+  },
+  "spawn": {
+    "entities": []
+  },
+  "ayuda": "Escribe var_celda 2 2 vida add -1 dos veces: el árbol pasa a tocón y suelta una rama."
+}

@@ -1,0 +1,318 @@
+{
+  "id": "lab_transporte_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: transporte de tropas (MVS-R)",
+  "description": "Banco de la primitiva de transporte: un camion con capacidad de volumen 10 (los pasajeros quedan suspendidos dentro, sin blanco ni movimiento); 11 soldados de volumen 1 y 1 pesado de volumen 3 no caben todos, un tanque de volumen 25 nunca cabe. El harness transporte_lab embarca, conduce y desembarca midiendo ms/tick.",
+  "tick_hz": 30,
+  "seed": 13,
+  "mapa": "maps/transporte.map",
+  "tiles": {
+    "prado": {
+      "name": "Prado"
+    },
+    "camino": {
+      "name": "Camino",
+      "efecto": {
+        "vel_max": 1536,
+        "agilidad": 1024,
+        "fric": 1024
+      }
+    },
+    "bosque": {
+      "name": "Bosque",
+      "costo_vista": 3,
+      "efecto": {
+        "vel_max": 768,
+        "agilidad": 1024
+      }
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    ".": "prado",
+    "=": "camino",
+    "b": "bosque",
+    "#": "muro"
+  },
+  "stocks": {
+    "azul": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    },
+    "rojo": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    }
+  },
+  "plantillas": [
+    {
+      "id": "soldado_azul",
+      "bando": "azul",
+      "name": "Soldado",
+      "symbol": "s",
+      "color": [
+        90,
+        170,
+        255
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "vel_max": 256,
+      "agilidad": 1024,
+      "giro": 1024,
+      "radio": 300,
+      "hp": 10,
+      "volumen": 1
+    },
+    {
+      "id": "pesado",
+      "bando": "azul",
+      "name": "Soldado",
+      "symbol": "s",
+      "color": [
+        90,
+        170,
+        255
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "vel_max": 256,
+      "agilidad": 1024,
+      "giro": 1024,
+      "radio": 300,
+      "hp": 10,
+      "volumen": 3
+    },
+    {
+      "id": "tanque",
+      "bando": "azul",
+      "name": "Tanque (no cabe)",
+      "symbol": "T",
+      "color": [
+        120,
+        130,
+        90
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "vel_max": 256,
+      "agilidad": 1024,
+      "radio": 500,
+      "hp": 50,
+      "volumen": 25
+    }
+  ],
+  "jugador": "jugador",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "bando": "azul",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [
+          255,
+          220,
+          120
+        ],
+        "pos": [
+          20992,
+          61952
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 256,
+        "agilidad": 1024,
+        "radio": 300,
+        "hp": 10
+      },
+      {
+        "id": "camion",
+        "bando": "azul",
+        "name": "Camion de tropas",
+        "symbol": "C",
+        "color": [
+          74,
+          222,
+          128
+        ],
+        "pos": [
+          31232,
+          61952
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 256,
+        "agilidad": 1024,
+        "giro": 1024,
+        "radio": 500,
+        "hp": 20,
+        "volumen": 25,
+        "capacidad_volumen": 10,
+        "radio_embarque": 2048,
+        "transporte_al_morir": "eyectar"
+      }
+    ]
+  },
+  "vars": {
+    "desplegado": {
+      "init": 0,
+      "min": 0,
+      "max": 1
+    }
+  },
+  "cron": [
+    {
+      "cada_ticks": 1,
+      "cuando": {
+        "cond": "var",
+        "var": "desplegado",
+        "lte": 0
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "desplegado",
+          "value": 1
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            28,
+            60
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            32,
+            60
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            30,
+            58
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            30,
+            62
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            28,
+            59
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            32,
+            59
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            28,
+            61
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            32,
+            61
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            29,
+            58
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            31,
+            62
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            28,
+            58
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "pesado",
+          "at": [
+            34,
+            60
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "tanque",
+          "at": [
+            40,
+            60
+          ]
+        }
+      ]
+    }
+  ],
+  "ayuda": "Lab de transporte: medir con el test ignorado transporte_lab en tests/escala.rs (release)."
+}

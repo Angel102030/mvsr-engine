@@ -1,0 +1,517 @@
+{
+  "id": "lab_aereo_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: combate aéreo Z0 (pilotos bot contra bot)",
+  "description": "Dogfight top-down en una sola capa: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en dos capas (pre-lock por whitelist e intercepto físico en vuelo). Corte 0 de combate-aereo-z0. MVS-R.",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "humano_azul",
+  "mapa": "maps/cielo.map",
+  "dominios": [
+    "tierra",
+    "vuelo"
+  ],
+  "tiles": {
+    "cielo_abierto": {
+      "name": "Cielo abierto",
+      "dominios": [
+        "tierra",
+        "vuelo"
+      ]
+    }
+  },
+  "tile_ids": {
+    ".": "cielo_abierto"
+  },
+  "proyectiles": [
+    {
+      "id": "bala",
+      "vel": 6144,
+      "ttl": 36,
+      "danio": 1,
+      "radio": 96,
+      "colision": "todo",
+      "dispersion_angulo": 26,
+      "dispersion_escala_var": "precision"
+    },
+    {
+      "id": "misil",
+      "vel": 6144,
+      "vel_inicial": 1024,
+      "acel": 192,
+      "ttl": 260,
+      "danio": 20,
+      "radio": 160,
+      "guiado": 160,
+      "colision": "todo"
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "humano_azul",
+        "name": "Caza humano (azul)",
+        "pos": [
+          4608,
+          8704
+        ],
+        "hp": 30,
+        "bando": "azul",
+        "radio": 256,
+        "vel_max": 2048,
+        "vel_min": 512,
+        "giro": 40,
+        "agilidad": 256,
+        "avanza": true,
+        "giro_por_velocidad": [
+          [512, 512],
+          [1280, 1024],
+          [2048, 512]
+        ],
+        "dominios": [
+          "vuelo"
+        ],
+        "vars": {
+          "precision": {
+            "init": 1024,
+            "min": 1024,
+            "max": 4096,
+            "cuenta_regresiva": true
+          }
+        },
+        "engendrables": [
+          {
+            "def": "señuelo_azul",
+            "var": "cargas",
+            "costo": 1
+          }
+        ],
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 512,
+            "arco": {
+              "centro": 0,
+              "apertura": 180
+            },
+            "auto": false,
+            "ataque": {
+              "id": "bala",
+              "tipo": "proyectil",
+              "alcance": 12288,
+              "cadencia": 3,
+              "proyectil": "bala"
+            }
+          },
+          {
+            "offset": [
+              256,
+              0
+            ],
+            "giro": 512,
+            "canon": 0,
+            "auto": false,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "caza_rojo",
+                "señuelo_rojo"
+              ]
+            },
+            "ataque": {
+              "id": "misil",
+              "tipo": "proyectil",
+              "alcance": 24576,
+              "cadencia": 200,
+              "proyectil": "misil",
+              "dominios_ataque": [
+                "vuelo"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "caza_azul",
+        "name": "Caza bot azul",
+        "pos": [
+          4608,
+          20992
+        ],
+        "hp": 30,
+        "bando": "azul",
+        "radio": 256,
+        "vel_max": 2048,
+        "vel_min": 512,
+        "giro": 40,
+        "agilidad": 256,
+        "avanza": true,
+        "giro_por_velocidad": [
+          [512, 512],
+          [1280, 1024],
+          [2048, 512]
+        ],
+        "dominios": [
+          "vuelo"
+        ],
+        "vars": {
+          "precision": {
+            "init": 1024,
+            "min": 1024,
+            "max": 4096,
+            "cuenta_regresiva": true
+          }
+        },
+        "engendrables": [
+          {
+            "def": "señuelo_azul",
+            "var": "cargas",
+            "costo": 1
+          }
+        ],
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 512,
+            "arco": {
+              "centro": 0,
+              "apertura": 180
+            },
+            "auto": false,
+            "ataque": {
+              "id": "bala",
+              "tipo": "proyectil",
+              "alcance": 12288,
+              "cadencia": 3,
+              "proyectil": "bala"
+            }
+          },
+          {
+            "offset": [
+              256,
+              0
+            ],
+            "giro": 512,
+            "canon": 0,
+            "auto": false,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "caza_rojo",
+                "señuelo_rojo"
+              ]
+            },
+            "ataque": {
+              "id": "misil",
+              "tipo": "proyectil",
+              "alcance": 24576,
+              "cadencia": 200,
+              "proyectil": "misil",
+              "dominios_ataque": [
+                "vuelo"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "caza_rojo",
+        "name": "Caza bot rojo",
+        "pos": [
+          60928,
+          20992
+        ],
+        "hp": 30,
+        "bando": "rojo",
+        "radio": 256,
+        "vel_max": 2048,
+        "vel_min": 512,
+        "giro": 40,
+        "agilidad": 256,
+        "avanza": true,
+        "giro_por_velocidad": [
+          [512, 512],
+          [1280, 1024],
+          [2048, 512]
+        ],
+        "dominios": [
+          "vuelo"
+        ],
+        "vars": {
+          "precision": {
+            "init": 1024,
+            "min": 1024,
+            "max": 4096,
+            "cuenta_regresiva": true
+          }
+        },
+        "engendrables": [
+          {
+            "def": "señuelo_rojo",
+            "var": "cargas",
+            "costo": 1
+          }
+        ],
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 512,
+            "arco": {
+              "centro": 0,
+              "apertura": 180
+            },
+            "auto": false,
+            "ataque": {
+              "id": "bala",
+              "tipo": "proyectil",
+              "alcance": 12288,
+              "cadencia": 3,
+              "proyectil": "bala"
+            }
+          },
+          {
+            "offset": [
+              256,
+              0
+            ],
+            "giro": 512,
+            "canon": 0,
+            "auto": false,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "caza_azul",
+                "señuelo_azul"
+              ]
+            },
+            "ataque": {
+              "id": "misil",
+              "tipo": "proyectil",
+              "alcance": 24576,
+              "cadencia": 200,
+              "proyectil": "misil",
+              "dominios_ataque": [
+                "vuelo"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "aa_azul",
+        "name": "AA azul",
+        "pos": [
+          6656,
+          37376
+        ],
+        "hp": 60,
+        "bando": "azul",
+        "radio": 512,
+        "anclado": true,
+        "dominios": [
+          "tierra"
+        ],
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 256,
+            "auto": true,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "caza_rojo",
+                "señuelo_rojo"
+              ]
+            },
+            "ataque": {
+              "id": "misil",
+              "tipo": "proyectil",
+              "alcance": 30720,
+              "cadencia": 300,
+              "proyectil": "misil",
+              "dominios_ataque": [
+                "vuelo"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "aa_rojo",
+        "name": "AA rojo",
+        "pos": [
+          58880,
+          37376
+        ],
+        "hp": 60,
+        "bando": "rojo",
+        "radio": 512,
+        "anclado": true,
+        "dominios": [
+          "tierra"
+        ],
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 256,
+            "auto": true,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "caza_azul",
+                "humano_azul",
+                "señuelo_azul"
+              ]
+            },
+            "ataque": {
+              "id": "misil",
+              "tipo": "proyectil",
+              "alcance": 30720,
+              "cadencia": 300,
+              "proyectil": "misil",
+              "dominios_ataque": [
+                "vuelo"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "plantillas": [
+    {
+      "id": "señuelo_azul",
+      "name": "Señuelo azul",
+      "pos": [
+        0,
+        0
+      ],
+      "hp": 6,
+      "bando": "azul",
+      "radio": 768,
+      "dominios": [
+        "vuelo"
+      ],
+      "vars": {
+        "vida": {
+          "init": 80,
+          "min": 0,
+          "max": 80,
+          "cuenta_regresiva": true,
+          "al_cero_entidad": {
+            "tipo": "desaparecer"
+          }
+        }
+      }
+    },
+    {
+      "id": "señuelo_rojo",
+      "name": "Señuelo rojo",
+      "pos": [
+        0,
+        0
+      ],
+      "hp": 6,
+      "bando": "rojo",
+      "radio": 768,
+      "dominios": [
+        "vuelo"
+      ],
+      "vars": {
+        "vida": {
+          "init": 80,
+          "min": 0,
+          "max": 80,
+          "cuenta_regresiva": true,
+          "al_cero_entidad": {
+            "tipo": "desaparecer"
+          }
+        }
+      }
+    }
+  ],
+  "vars": {
+    "cargas": {
+      "init": 3,
+      "min": 0,
+      "max": 3
+    }
+  },
+  "cron": [
+    {
+      "cada_ticks": 100,
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "cargas",
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "eventos": [
+    {
+      "cuando": {
+        "evento": "disparo"
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "precision",
+          "value": 256,
+          "scope": "propio"
+        }
+      ]
+    }
+  ],
+  "respawns": [
+    {
+      "id": "caza_azul",
+      "ticks": 200
+    },
+    {
+      "id": "caza_rojo",
+      "ticks": 200
+    },
+    {
+      "id": "humano_azul",
+      "ticks": 200
+    }
+  ],
+  "ayuda": "Lab bot contra bot: los pilotos vuelan en Z0 con giro y acelerador continuo, disparan el cañón de nariz y el misil guiado, y sueltan señuelos para desviar misiles entrantes. Sin capas de altitud: una sola capa, separada por dominio de vuelo.",
+  "stocks": {
+    "azul": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    },
+    "rojo": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    }
+  }
+}

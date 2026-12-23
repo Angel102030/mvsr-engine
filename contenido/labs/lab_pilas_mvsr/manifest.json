@@ -1,0 +1,82 @@
+{
+  "id": "lab_pilas_mvsr",
+  "name": "Lab: pilas por entrada",
+  "version": "0.1.0",
+  "description": "Un árbol vive en la capa 0 bajo un mirador en la cima: podarlo con una oferta `var_celda` que apunta a `entrada: 0` lo convierte en tocón sin tocar la cima, y replantarlo con `set_tile` por capa lo devuelve. Prueba el estado por entrada y el save v31.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/pilas.map",
+  "jugador": "jugador",
+  "tiles": {
+    "tierra": {
+      "name": "Tierra"
+    },
+    "arbol": {
+      "name": "Árbol",
+      "blocks": true,
+      "casilla": {
+        "vars": {
+          "vida": { "init": 2, "min": 0, "max": 2 }
+        },
+        "al_cero": {
+          "var": "vida",
+          "tile": "tocon"
+        }
+      }
+    },
+    "tocon": {
+      "name": "Tocón"
+    },
+    "piso": {
+      "name": "Piso"
+    },
+    "mirador": {
+      "name": "Mirador",
+      "ofertas": [
+        {
+          "id": "podar",
+          "label": "Podar el árbol de abajo",
+          "accion": {
+            "action": "var_celda",
+            "var": "vida",
+            "add": -1,
+            "entrada": 0
+          }
+        },
+        {
+          "id": "replantar",
+          "label": "Replantar el árbol de abajo",
+          "accion": {
+            "action": "set_tile",
+            "tile": "arbol",
+            "entrada": 0
+          }
+        }
+      ]
+    }
+  },
+  "tile_ids": {
+    ",": "tierra",
+    "A": "arbol",
+    ".": "piso",
+    "M": "mirador"
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [220, 220, 220],
+        "pos": [2560, 2560],
+        "vel": [0, 0],
+        "vel_max": 1024,
+        "agilidad": 1024,
+        "hp": 10,
+        "radio": 300
+      }
+    ]
+  },
+  "ayuda": "El árbol vive en la capa 0 y el mirador en la cima. `podar` baja su vida con `entrada: 0`; al llegar a 0 la base se vuelve tocón sin tocar la cima. `replantar` repone el árbol solo en la base. `mirar celda 2 2` publica `entradas`."
+}

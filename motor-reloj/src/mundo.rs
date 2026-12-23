@@ -1,0 +1,5037 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// Hasher rápido para mapas locales calientes del tick (los `HashMap`
+/// públicos siguen con el hasher estándar para no romper la API).
+#[derive(Default)]
+struct FastHasher(u64);
+
+impl FastHasher {
+    #[inline]
+    fn add(&mut self, w: u64) {
+        self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(0x517cc1b727220a95);
+    }
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            self.add(u64::from_le_bytes(c.try_into().unwrap()));
+        }
+        let rem = chunks.remainder();
+        if !rem.is_empty() {
+            let mut buf = [0u8; 8];
+            buf[..rem.len()].copy_from_slice(rem);
+            self.add(u64::from_le_bytes(buf));
+        }
+    }
+    #[inline]
+    fn write_u8(&mut self, i: u8) { self.add(i as u64); }
+    #[inline]
+    fn write_u16(&mut self, i: u16) { self.add(i as u64); }
+    #[inline]
+    fn write_u32(&mut self, i: u32) { self.add(i as u64); }
+    #[inline]
+    fn write_u64(&mut self, i: u64) { self.add(i); }
+    #[inline]
+    fn write_usize(&mut self, i: usize) { self.add(i as u64); }
+    #[inline]
+    fn write_i8(&mut self, i: i8) { self.add(i as i64 as u64); }
+    #[inline]
+    fn write_i16(&mut self, i: i16) { self.add(i as i64 as u64); }
+    #[inline]
+    fn write_i32(&mut self, i: i32) { self.add(i as i64 as u64); }
+    #[inline]
+    fn write_i64(&mut self, i: i64) { self.add(i as u64); }
+    #[inline]
+    fn write_isize(&mut self, i: isize) { self.add(i as i64 as u64); }
+}
+
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+type FastSet<T> = HashSet<T, BuildHasherDefault<FastHasher>>;
+
+use crate::item::{EfectoUso, ItemDef, Modificador, Op, Stat, UsoDef};
+use comun::Rng;
+use serde::{Deserialize, Serialize};
+use vocabulario::events::{Condition, Evento};
+
+use crate::mapa::Mapa;
+use crate::pos::Pos;
+use crate::rumbo;
+use crate::tile::TileCatalog;
+
+mod navegacion;
+mod percepcion;
+mod combate;
+mod interaccion;
+mod paso;
+use navegacion::*;
+use percepcion::*;
+use combate::*;
+use interaccion::*;
+
+/// Identificador estable dentro del mundo; nunca un índice (los índices
+/// mueren en `swap_remove` y viajes).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+pub struct Id(pub u32);
+
+/// Tipo de entrega de un ataque (M82): instantáneo (rayo/contacto) o
+/// proyectil (cuerpo viajero). `contacto` no es un tipo: es instantáneo
+/// con alcance de una celda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoAtaque {
+    #[default]
+    Instantaneo,
+    Proyectil,
+}
+
+/// Centro de un área instantánea (M92.5): el objetivo impactado o el
+/// cuerpo que golpea (cleave/nova). Se exige explícito cuando hay área.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CentroArea {
+    #[default]
+    Objetivo,
+    Cuerpo,
+}
+
+/// Motivo por el que el blanco designado no sirve para una torreta
+/// concreta (M113). `token()` es el código estable que publica `propio`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotivoDesignacion {
+    SinObjetivo,
+    FueraDeAlcance,
+    FueraDeArco,
+    SinVision,
+    MismoBando,
+    FueraDeDominio,
+    SinArmas,
+}
+
+impl MotivoDesignacion {
+    /// Precedencia publicada cuando ninguna torreta admite el blanco
+    /// (M113); menor gana. El orden es contrato de `propio.designacion`.
+    pub(crate) fn precedencia(self) -> u8 {
+        match self {
+            Self::SinArmas => 0,
+            Self::SinObjetivo => 1,
+            Self::FueraDeAlcance => 2,
+            Self::FueraDeArco => 3,
+            Self::SinVision => 4,
+            Self::MismoBando => 5,
+            Self::FueraDeDominio => 6,
+        }
+    }
+
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::SinObjetivo => "sin_objetivo",
+            Self::FueraDeAlcance => "fuera_de_alcance",
+            Self::FueraDeArco => "fuera_de_arco",
+            Self::SinVision => "sin_vision",
+            Self::MismoBando => "mismo_bando",
+            Self::FueraDeDominio => "fuera_de_dominio",
+            Self::SinArmas => "sin_armas",
+        }
+    }
+}
+
+/// Ataque declarado por una torreta (M82). El instantáneo trae su daño
+/// y colisión; el proyectil los hereda de la `ProyectilDef` que
+/// referencia (`datos`). El `id` es presentación/oferta, no un verbo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AtaqueDef {
+    pub id: String,
+    pub tipo: TipoAtaque,
+    /// Alcance de la oferta y del disparo (unidades 1024).
+    pub alcance: i32,
+    /// Ticks entre disparos (cooldown compartido manual/auto).
+    pub cadencia: u32,
+    /// Daño del instantáneo; el proyectil usa el de su def.
+    #[serde(default)]
+    pub danio: i32,
+    /// Tipo del daño (M90); ausente = sin tipo (neutro). Nombre libre
+    /// del contenido; el motor no lleva registro cerrado de tipos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canal: Option<String>,
+    /// Colisión del instantáneo; el proyectil usa la de su def.
+    #[serde(default)]
+    pub colision: Colision,
+    /// Id de la plantilla de proyectil; obligatorio si `tipo` es proyectil.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proyectil: Option<String>,
+    /// Área instantánea al impactar (M92.5); solo para `instantaneo`.
+    /// El proyectil lleva la suya en `ProyectilDef.al_expirar`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<ImpactoArea>,
+    /// Centro del área instantánea; obligatorio si `area` (el faro lo
+    /// exige, no hay default silencioso).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centro: Option<CentroArea>,
+    /// Curva de carga del arma (M97): mantener `Cargar` sube `carga`;
+    /// soltar dispara con el daño escalado y la oferta se gatea por
+    /// `minimo`. Sin `carga`, el ataque se comporta como antes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carga: Option<CargaDef>,
+    /// Dominios que este ataque puede dañar (M106): máscara compilada
+    /// por el faro desde los nombres declarados en el manifiesto
+    /// (`dominios_ataque`); el runtime solo lleva bits. El blanco es
+    /// elegible si su propia máscara de dominios intersecta esta.
+    /// Ausente = ataca cualquier dominio (histórico).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dominios_ataque: Option<u64>,
+    /// Admite el mismo bando como blanco y víctima (fuego amigo). Default
+    /// `false`: solo hostiles; ausente en contenido histórico = `false`.
+    /// No afecta al `dueño` (inmunidad aparte).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub admite_mismo_bando: bool,
+    /// Solo el mismo bando como blanco (reparación/soporte aliado): `true`
+    /// excluye hostiles y neutros y toma precedencia sobre
+    /// `admite_mismo_bando`. Solo se admite en ataques instantáneos sin
+    /// `area` (el área conserva su propia política). Default `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub solo_mismo_bando: bool,
+    /// Efectos temporales aplicados directamente al blanco del golpe
+    /// instantáneo (sin área): curación, daño en el tiempo... Ausente =
+    /// sin efectos. El proyectil lleva los suyos en `al_expirar`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efectos: Vec<EfectoDef>,
+    /// Retroceso al tirador (miliceldas/tick de impulso sumado a su
+    /// velocidad al disparar): positivo empuja CONTRA el rumbo (la
+    /// patada clasica), negativo A FAVOR (te catapulta hacia la mira).
+    /// El faro lo acota a ±2048 (brincos de ≤2 celdas por tick).
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub empuje_tirador: i32,
+    /// Costo de disparo en una var de la entidad (maná y similares):
+    /// sin saldo suficiente el disparo no sale; al salir se descuenta.
+    /// Ausente = gratis. El faro exige que la var exista en la def.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuesta_var: Option<String>,
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub cuesta_cantidad: i32,
+    /// Ítem que este ataque consume al disparar (munición): el tirador
+    /// debe llevar `cuesta_item_cantidad` en sus bolsas; el faro exige
+    /// que el ítem exista en `items`. Ausente = sin costo en ítem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuesta_item: Option<String>,
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub cuesta_item_cantidad: i32,
+}
+
+fn es_cero(v: &i32) -> bool {
+    *v == 0
+}
+
+/// Curva de carga declarada por el ataque (M97): `ticks_lleno` ticks
+/// para llegar a 1024, `minimo` para que `Atacar` sea ejecutable y
+/// `danio_max` para escalar el daño al soltar. La fórmula vive en
+/// `AtaqueDef::danio_con_carga`; el motor no conoce armas concretas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CargaDef {
+    /// Ticks con `Cargar activo` para llegar a 1024 (>= 1).
+    pub ticks_lleno: u32,
+    /// Carga mínima para disparar (0..=1024); default 0.
+    #[serde(default)]
+    pub minimo: i32,
+    /// Daño máximo al 100% de carga; ausente = la carga solo gatea.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub danio_max: Option<i32>,
+}
+
+impl AtaqueDef {
+    /// Daño/colisión de contacto: el instantáneo los declara; el
+    /// proyectil los hereda de su plantilla. Sin plantilla,
+    /// `(0, Ninguna)`.
+    pub fn datos(&self, mundo: &Mundo) -> (i32, Colision) {
+        match self.tipo {
+            TipoAtaque::Instantaneo => (self.danio, self.colision),
+            TipoAtaque::Proyectil => self
+                .proyectil
+                .as_ref()
+                .and_then(|id| mundo.plantillas_proy().iter().find(|p| &p.id == id))
+                .map(|p| (p.danio, p.colision))
+                .unwrap_or((0, Colision::Ninguna)),
+        }
+    }
+
+    /// Daño que la oferta promete: el de contacto si la colisión lo
+    /// permite, el del área instantánea (M92.5) o el del área al
+    /// expirar (M82.2). Un portador `ninguna` con área sí daña, aunque
+    /// no por contacto.
+    pub fn danio_efectivo(&self, mundo: &Mundo) -> i32 {
+        let (danio, colision) = self.datos(mundo);
+        let contacto = if colision == Colision::Ninguna {
+            0
+        } else {
+            danio
+        };
+        contacto
+            .max(self.area_instantanea().map_or(0, |area| area.danio))
+            .max(self.area(mundo).map_or(0, |area| area.danio))
+    }
+
+    /// Daño que el arma puede llegar a hacer con la carga llena (M97):
+    /// base o `danio_max`, lo que sea mayor. El utility puntúa esto, no
+    /// solo el daño base.
+    pub fn danio_potencial(&self, mundo: &Mundo) -> i32 {
+        self.danio_efectivo(mundo).max(
+            self.carga
+                .as_ref()
+                .and_then(|carga| carga.danio_max)
+                .unwrap_or(0),
+        )
+    }
+
+    /// ¿El ataque puede cambiar algo? Además del daño a cuerpos, el
+    /// canal de celdas (M99) cuenta aunque `danio` de cuerpos sea 0: un
+    /// área de solo celdas sigue siendo una oferta útil.
+    pub fn dana_algo(&self, mundo: &Mundo) -> bool {
+        self.danio_potencial(mundo) > 0
+            || !self.efectos.is_empty()
+            || self
+                .area_instantanea()
+                .is_some_and(|area| area.celdas.is_some() || !area.efectos.is_empty())
+            || self
+                .area(mundo)
+                .is_some_and(|area| area.celdas.is_some() || !area.efectos.is_empty())
+    }
+
+    /// Carga mínima para ejecutar la oferta (M97); 0 sin curva.
+    pub fn carga_minima(&self) -> i32 {
+        self.carga
+            .as_ref()
+            .map_or(0, |carga| carga.minimo.clamp(0, 1024))
+    }
+
+    /// Daño con la carga actual: `base + (danio_max - base) * carga /
+    /// 1024`. Una sola fórmula para instantáneo y proyectil; sin
+    /// `danio_max`, la carga solo gatea.
+    pub fn danio_con_carga(&self, carga: i32, base: i32) -> i32 {
+        let Some(carga_def) = &self.carga else {
+            return base;
+        };
+        let Some(max) = carga_def.danio_max else {
+            return base;
+        };
+        let carga = carga.clamp(0, 1024) as i64;
+        base + ((max - base) as i64 * carga / 1024) as i32
+    }
+
+    /// Área instantánea del ataque (M92.5), separada del `al_expirar`
+    /// del proyectil.
+    pub fn area_instantanea(&self) -> Option<ImpactoArea> {
+        if self.tipo != TipoAtaque::Instantaneo {
+            return None;
+        }
+        self.area.clone()
+    }
+
+    /// ¿Este ataque admite a un cuerpo del bando `objetivo` como blanco?
+    /// `solo_mismo_bando` limita a aliados; el resto conserva
+    /// `admite_mismo_bando` (hostiles por defecto).
+    pub fn admite_bando(
+        &self,
+        bando_origen: Option<&str>,
+        bando_objetivo: Option<&str>,
+    ) -> bool {
+        admite_bando_ataque(
+            self.solo_mismo_bando,
+            self.admite_mismo_bando,
+            bando_origen,
+            bando_objetivo,
+        )
+    }
+
+    /// Área al expirar, si el proyectil la declara (M82.2).
+    pub fn area(&self, mundo: &Mundo) -> Option<ImpactoArea> {
+        if self.tipo != TipoAtaque::Proyectil {
+            return None;
+        }
+        self.proyectil
+            .as_ref()
+            .and_then(|id| mundo.plantillas_proy().iter().find(|p| &p.id == id))
+            .and_then(|p| p.al_expirar.clone())
+    }
+}
+
+impl Torreta {
+    /// Ataque efectivo: el declarado (M82). Sin ataque, el punto no
+    /// dispara (el `disparar` legacy murió en M82.1c).
+    pub fn ataque_efectivo(&self) -> Option<AtaqueDef> {
+        self.ataque.clone()
+    }
+}
+
+/// Origen de una torreta materializada por un ítem equipado (M92.5b):
+/// el slot y el ítem que la aportan. `None` en la torreta = torreta
+/// base del cuerpo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrigenTorreta {
+    pub contenedor: String,
+    pub item: String,
+}
+
+/// Comportamiento de reposo de una torreta cuando no tiene blanco: sin
+/// `descanso` queda quieta en el frente/centro del arco; con `velocidad`
+/// gira 360° si la apertura efectiva es completa, o barre de ida y vuelta
+/// entre sus bordes si es parcial. `apertura` acota el barrido sin tocar
+/// el arco de fuego (nunca lo excede); ausente = hereda el `arco`.
+/// `pausa_ticks` solo aplica al barrido parcial.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DescansoDef {
+    /// 1/1024 de vuelta por tick; signo = sentido (negativo invierte).
+    pub velocidad: i32,
+    #[serde(default, skip_serializing_if = "pausa_es_cero")]
+    pub pausa_ticks: u32,
+    /// Ancho propio del barrido (2..=1024), centrado en el `arco` de
+    /// fuego y sin excederlo; ausente = hereda la apertura del `arco`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apertura: Option<i32>,
+}
+
+fn pausa_es_cero(pausa: &u32) -> bool {
+    *pausa == 0
+}
+
+/// Punto de disparo anclado al cuerpo (M62 Corte 6c-2). La def viene
+/// del spawn del contenido; el estado (rumbo del cañón, cooldown)
+/// viaja en el save. Sin `torretas` no hay disparo automático — el
+/// disparador simple es un punto con `offset: [0, 0]` (una sola forma
+/// por concepto; los gemelos alternantes son dos puntos, no un modo).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Torreta {
+    /// Offset relativo al casco (unidades 1024); rota con el rumbo del cuerpo.
+    pub offset: (i32, i32),
+    /// Cadencia de rotación del cañón (ángulo/tick); 0 = fijo al casco.
+    pub giro: i32,
+    /// Sector de fuego relativo al casco `(centro, apertura)`; gira con
+    /// él. `None` = arco completo (360°).
+    pub arco: Option<(i32, i32)>,
+    /// Distancia de nacimiento sobre el rumbo del cañón (cañón largo);
+    /// default 0 = nace en el punto.
+    pub canon: i32,
+    /// Ataque declarado (M82): instantáneo o proyectil, con su alcance
+    /// y cadencia. Sin ataque, el punto no dispara.
+    pub ataque: Option<AtaqueDef>,
+    /// Selector de objetivo del punto (M62 Corte 6c-3); ausente = el
+    /// punto no apunta por sí mismo (disparo manual solamente).
+    pub objetivo: Option<Objetivo>,
+    /// Facing absoluto del cañón (1/1024 de vuelta). Inicia en el
+    /// centro del arco (o en 0 sin arco): el cargador fija el estado
+    /// inicial, el motor no lo adivina.
+    pub rumbo: i32,
+    /// Cooldown restante en ticks; decae cada tick, dispare o no.
+    pub cooldown: u32,
+    /// Carga acumulada 0..=1024 (M97); persiste en el save y vuelve a
+    /// 0 al disparar. Solo tiene sentido si el ataque declara `carga`.
+    pub carga: i32,
+    /// Intención transitoria del tick: el driver manda `Cargar`; sin
+    /// la orden, vuelve a false. No viaja en el save.
+    pub cargando: bool,
+    /// Lock vigente del punto sobre su víctima (`None` si no hay o no
+    /// toca disparar); viaja en el save para que una recarga no olvide
+    /// la presa. Lo fija el selector automático o, si hay designación
+    /// del actor, el blanco designado (validado cada tick).
+    pub lock: Option<Id>,
+    /// Guarda de contenido (M83): si no se cumple, el punto apunta pero
+    /// no dispara y la agencia no publica `Atacar`. Mismo vocabulario
+    /// `var`/`all`/`any`/`not` que `cron`/`fin` (solo vars globales).
+    /// `None` = siempre.
+    pub cuando: Option<Condition>,
+    /// Fuego automático encendido (M83.2); default true (compat). El
+    /// manual sigue disponible con el auto apagado.
+    pub auto: bool,
+    /// `None` = torreta base del cuerpo; `Some` = la materializó un
+    /// ítem equipado y muere con él (M92.5b).
+    pub origen: Option<OrigenTorreta>,
+    /// Retorno al reposo (contenido por def): ticks seguidos sin lock
+    /// válido tras los cuales el cañón vuelve al frente relativo al
+    /// casco (`centro` del arco o 0) o entra a `descanso` si lo declara.
+    /// `None` = sin retorno: sin lock conserva su ángulo relativo al
+    /// casco (o aplica `descanso` si lo declara). El apuntado manual
+    /// manda sobre lock, retorno y descanso mientras `manual_ticks` > 0.
+    pub retorno: Option<u32>,
+    /// Apuntado manual vigente (ángulo absoluto 1/1024): manda sobre
+    /// el lock automático y el retorno mientras `manual_ticks` > 0;
+    /// en manual la torreta no autoadquiere ni dispara sola.
+    pub manual_rumbo: Option<i32>,
+    /// Ticks restantes del apuntado manual (incluido el corriente);
+    /// 0 = transitorio de un tick ya consumido.
+    pub manual_ticks: u32,
+    /// Ticks seguidos sin lock válido (cuenta para `retorno`).
+    pub ticks_sin_lock: u32,
+    /// Comportamiento de descanso; `None` = quieta en el reposo.
+    pub descanso: Option<DescansoDef>,
+    /// Estado de descanso: 0 = fuera de descanso; ±1 = barrido activo
+    /// (en giro 360, signo de `velocidad` como marca de activo).
+    pub descanso_dir: i8,
+    /// Ticks de pausa restantes en un extremo del barrido.
+    pub descanso_pausa: u32,
+}
+
+/// Banda de IA por cuerpo (Corte 22 / D4): decide cadencia de think
+/// del steering. Física siempre corre — la banda nunca pausa muros,
+/// proyectiles ni integración. `Dormido` = 0 Hz (inercia).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Banda {
+    #[default]
+    Dormido,
+    Ambiente,
+    Activo,
+}
+
+/// Dónde vive un cuerpo: libre en el mundo o suspendido dentro de un
+/// vehículo (`DentroDe`). El pasajero sigue en el arena con su id,
+/// pero fuera de los índices activos (hash espacial, movimiento, IA,
+/// torretas, visión y daño) hasta que desembarca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Ubicacion {
+    #[default]
+    Libre,
+    DentroDe(Id),
+}
+
+/// Qué pasa con los pasajeros cuando el vehículo muere (contenido por
+/// def): eyectarlos vivos junto al casco o matarlos adentro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransporteAlMorir {
+    #[default]
+    Eyectar,
+    Matar,
+}
+
+impl Banda {
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Dormido => "dormido",
+            Self::Ambiente => "ambiente",
+            Self::Activo => "activo",
+        }
+    }
+}
+
+/// El bloque `bandas` del manifiesto (Corte 22): promoción por
+/// distancia al ancla viva más cercana, con doble histéresis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BandasConfig {
+    /// Think cada N ticks (Ambiente); ≥ 1.
+    pub ambiente: u32,
+    /// Think cada N ticks (Activo); ≥ 1.
+    pub activo: u32,
+    /// Distancia al ancla para subir a Ambiente (unidades 1024).
+    pub rango_ambiente: i64,
+    /// Distancia al ancla para subir a Activo; menor que el anterior.
+    pub rango_activo: i64,
+    /// Margen de degradación; evita el flapping.
+    pub histeresis: i64,
+    /// Anclas: nombres de spawn/def, o etiquetas `#tag`.
+    pub anclas: Vec<String>,
+}
+
+/// Memoria del agente (M80.4): el estado que comparten percepción y
+/// decisión. Es un solo lugar para las referencias que un comportamiento
+/// necesita recordar; los números siguen en `vars`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Memoria {
+    /// Objetivo vigente del steering/políticas (antes `perseguir_lock`).
+    pub objetivo: Option<Id>,
+    /// Último agresor observado (hecho `dano`).
+    pub amenaza: Option<Id>,
+    /// Lugar de origen del cuerpo (leash/regreso); se fija al nacer.
+    pub casa: Option<Pos>,
+    /// Intención vigente de la tabla de reacciones (M80.5).
+    pub intencion: Intencion,
+    /// Ticks seguidos sin ver al objetivo con LOS pero dentro del radio
+    /// (histéresis de retención en `paso_interno`): se resetea al verlo.
+    /// No viaja en el save; al cargar arranca en 0.
+    pub ticks_sin_ver: u32,
+}
+
+/// Modo de puntería declarado por el cuerpo (M96): multiplicadores en
+/// 1/1024 mientras el driver mantiene `Enfocar`; 1024 = neutro (el faro
+/// lo rechaza) y 0 = penalización máxima (el clamp de stats deja 1
+/// unidad/tick, no inmóvil). Primer corte: solo `vel_max`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnfocarDef {
+    pub vel_max: i32,
+}
+
+impl EnfocarDef {
+    /// Todo en 1024 no hace nada: el faro rechaza un `enfocar` neutro.
+    pub fn es_neutro(&self) -> bool {
+        self.vel_max == 1024
+    }
+}
+
+/// Una entidad con su definición de cuerpo (def del contenido, M62 Corte 4).
+/// El cuerpo no trae cerebro: las órdenes llegan por el borde y el
+/// steering (`perseguir`) es una política de datos declarada en la def.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entidad {
+    pub id: Id,
+    pub pos: Pos,
+    /// Capa discreta del cuerpo (M107): planta en la que está parado.
+    /// En juegos sin `capas_z` es siempre la cima legacy; el XY sigue
+    /// continuo en unidades 1024 dentro de su capa.
+    pub capa: u16,
+    /// Puede cruzar capas por bordes no sellados sin conector
+    /// (M107 Corte 3): rasgo de la def vigente, contenido por def.
+    pub cruza_capas: bool,
+    pub vel: (i32, i32),
+    /// Velocidad máxima en magnitud; 0 = sin límite (semántica de Corte 3).
+    pub vel_max: i32,
+    /// Piso de velocidad sobre el rumbo (combate aéreo Z0); 0 = puede
+    /// frenar a cero. Solo aplica a cuerpos `avanza`.
+    pub vel_min: i32,
+    /// Modo de puntería declarado (M96); `None` = el cuerpo no enfoca.
+    pub enfocar: Option<EnfocarDef>,
+    /// Intención transitoria del tick (M96): el driver la re-manda; no
+    /// viaja en el save.
+    pub enfocando: bool,
+    /// Corrección de velocidad por tick hacia la deseada, en unidades
+    /// 1024 (1024 = corrección instantánea; menos = rumbo suave con
+    /// sobrepaso — el jabalí embiste y se pasa de largo). Antes `giro`.
+    pub agilidad: i32,
+    /// Decaimiento de velocidad por tick, fracción 1024 (0 = sin rozamiento).
+    pub fric: i32,
+    /// Nombre del objetivo de persecución declarado por la def
+    /// (`"ogre"` fijo) o whitelist dinámica (`{ cercano: ... }`); el
+    /// estado propio del `cercano` vive en `memoria.objetivo`.
+    pub perseguir: Option<Objetivo>,
+    /// Memoria del agente (M80.4): objetivo, amenaza y casa. Reemplaza
+    /// al `perseguir_lock` suelto; el `Fijo` no tiene estado (re-resuelve
+    /// el nombre) y no escribe el slot.
+    pub memoria: Memoria,
+    /// Percepción por radio (M80.5); llena `memoria.objetivo`.
+    pub percepcion: Option<Percepcion>,
+    /// Tabla de reacciones (M80.5): la política del agente. Vacía = sin
+    /// reacciones (se usa el `perseguir` estático si existe).
+    pub reacciones: Vec<Reaccion>,
+    /// Utility sobre ofertas (M80.5); `None` = el agente no puntúa.
+    pub utilidad: Option<Utilidad>,
+    /// Botín de la muerte (M80.7); contenido, se rehidrata por `def`.
+    pub drops: Vec<Drop>,
+    /// Efectos temporales activos (quemado y similares): laten en la
+    /// fase 0 del paso y expiran por ticks. No viajan en el save.
+    pub efectos: Vec<EfectoActivo>,
+    /// Recetas de la estación (M80.8); contenido, se rehidrata por `def`.
+    pub recetas: Vec<RecetaEstacion>,
+    /// Obras que puede engendrar (M84); contenido, se rehidrata por
+    /// `def` y no viaja en el save.
+    pub engendrables: Vec<Engendrable>,
+    /// Estado de las vars de la entidad (M62 Corte 7; clave declarada
+    /// en el spawn); no hay ningún otro lugar donde exista.
+    pub vars: HashMap<String, i64>,
+    /// Definiciones (recorte) de las vars declaradas en el spawn.
+    pub vars_def: HashMap<String, VarDef>,
+    /// Ticks desde la entrada al estado FSM vigente (0 sin FSM);
+    /// viaja en el save (v40+) para que un timer no se reinicie al
+    /// recargar.
+    pub fsm_ticks: u32,
+    /// Acumulador de la generación pasiva (v41+): ticks desde el
+    /// último abono de stock; viaja en el save.
+    pub gen_acum: u32,
+    /// Id del spawn-def del que nació la entidad (M62 Corte 8); el
+    /// steering/election de `Cercano` exige pertenencia de def, no
+    /// nombre único (los engendrados por cron/`Engendrar` son
+    /// anónimas para el mapa de nombres pero SÍ comparten def).
+    /// `None` = nacida de una versión anterior o sin def registrada;
+    /// la elección cae entonces al match por nombre (compatibilidad).
+    pub def: Option<String>,
+    /// Bando del contenido (M79 C1); `None` = sin equipo.
+    pub bando: Option<String>,
+    /// Banda de IA vigente (Corte 22 / D4). Runtime: se re-deriva por
+    /// distancia al ancla cada paso; no viaja en el save.
+    pub banda: Banda,
+    /// HP del cuerpo (M62 Corte 6a). `None` = inmortal.
+    pub hp: Option<i32>,
+    /// Tope de HP (M80.10): `None` = sin tope (compat v22). El spawn
+    /// sin tope explícito usa su `hp` inicial como tope; `heal`/`curar`
+    /// no pasan de aquí.
+    pub hp_max: Option<i32>,
+    /// Resistencias por tipo (M90), de la def del cuerpo. Contenido
+    /// por def: se rehidrata al cargar, no viaja en el save.
+    pub resistencias: HashMap<String, i32>,
+    /// Radio físico en unidades 1024 (M62 Corte 6a); por defecto 409 (≈0.4 celda).
+    pub radio: i32,
+    /// Masa para el reparto del empuje por solape (contenido por def,
+    /// default 1; se rehidrata al cargar). No viaja en el save.
+    pub masa: i32,
+    /// Facing actual (M62 6c-1): unidades de 1/1024 de vuelta, 0 = +x,
+    /// crece hacia +y. Muerto si `giro` es `None` (cuerpo sin orientación).
+    pub rumbo: i32,
+    /// Facing deseado; el steering gira `rumbo` hacia él a cadencia
+    /// `giro` y lo actualiza con el destino/cobertura vigentes cuando
+    /// no hay `Rumbo` manual; `Orden::Rumbo` fija el manual persistente.
+    pub rumbo_deseado: i32,
+    /// El facing lo fijó `Orden::Rumbo` y manda sobre el destino y la
+    /// cobertura de arco hasta nueva orden (`Velocidad` lo libera).
+    /// Viaja en el save para que el roundtrip sea bit-exacto.
+    pub rumbo_manual: bool,
+    /// Desviación máxima casco-vs-avance en 1/1024 de vuelta
+    /// (contenido por def, se rehidrata al cargar como `vel_min`):
+    /// 0 = sin cono (manda el steering `avanza`/giro); >0 = la
+    /// velocidad es libre dentro de ese cono y fuera de él cae por
+    /// proyección. Solo aplica a `avanza`.
+    pub desviacion_max: i32,
+    /// Puede pivotar parado cuando el steering `avanza` lo pide
+    /// (contenido por def, default true): se rehidrata al cargar.
+    pub giro_en_sitio: bool,
+    /// Umbral de velocidad para preferir giro en marcha sobre pivote
+    /// (contenido por def; `None` = sin umbral).
+    pub vel_giro: Option<i32>,
+    /// Curva opt-in `(vel_mag, factor 0..=1024)` que multiplica la
+    /// cadencia `giro` según la velocidad actual del casco (contenido
+    /// por def, se rehidrata al cargar; vacía = factor 1024).
+    pub giro_por_velocidad: Vec<(i32, i32)>,
+    /// Ubicación en el mundo: libre o suspendido dentro de un
+    /// vehículo (transporte). Viaja en el save.
+    pub ubicacion: Ubicacion,
+    /// Pasajeros embarcados en orden de abordaje (solo vehículos con
+    /// capacidad); viaja en el save.
+    pub pasajeros: Vec<Id>,
+    /// Volumen que ocupa al embarcar (contenido por def, copia al nacer).
+    pub volumen: i32,
+    /// Capacidad de volumen del contenedor de transporte (0 = no transporta).
+    pub capacidad_volumen: i32,
+    /// Radio en que se consuma un embarque pendiente (unidades 1024
+    /// desde el centro del vehículo, más ambos radios).
+    pub radio_embarque: i32,
+    /// Política al morir el vehículo con pasajeros adentro.
+    pub transporte_al_morir: TransporteAlMorir,
+    /// Embarque pendiente: vehículo al que persigue esta unidad
+    /// hasta entrar en su radio o vencer la vigencia.
+    pub embarcando: Option<Id>,
+    /// Tick límite del embarque pendiente (0 = sin tope).
+    pub embarque_limite: u64,
+    /// Última distancia² al vehículo en el embarque pendiente
+    /// (detección de no-progreso); runtime, no viaja en el save.
+    pub embarque_ultima_dist2: i64,
+    /// Ticks seguidos sin acercarse al vehículo (aborta a los 90).
+    pub embarque_sin_progreso: u32,
+    /// Cadencia de rotación del facing en unidades de ángulo/tick;
+    /// `None` = cuerpo sin orientación (el `rumbo` no existe para él).
+    /// Antes este campo se llamaba `giro` y era la agilidad.
+    pub giro: Option<i32>,
+    /// Solo avanza/retrocede sobre su rumbo (carro, caza); requiere
+    /// `giro` y `vel_max > 0` — el faro valida la def. Los deslizantes
+    /// usan `Orden::Velocidad`; este cuerpo acelera con `Orden::Avance`.
+    pub avanza: bool,
+    /// Anclado: el solape lo empuja al otro cuerpo, no a él (base fija
+    /// del TD). No frena por otros medios: su velocidad es del contenido.
+    pub anclado: bool,
+    /// Traspasable: los demás cuerpos lo atraviesan (sin separación,
+    /// empuje, ocupación de nacimientos ni bloqueo de navegación).
+    /// Contenido por def.
+    pub traspasable: bool,
+    /// Los proyectiles chocan con el cuerpo (default true); false = lo
+    /// atraviesan. Eje independiente de `traspasable`.
+    pub colision_proyectiles: bool,
+    /// No es elegible como blanco de búsquedas/ataques/designación.
+    pub sin_blanco: bool,
+    /// No recibe `EfectoDef` (estados temporales); el daño lo decide
+    /// `hp`. Eje independiente de `traspasable` y `sin_blanco`.
+    pub sin_efectos: bool,
+    /// Campo de efecto móvil que emite el cuerpo (contenido por def).
+    pub campo: Option<CampoDef>,
+    /// Camina el camino declarado en el manifiesto (Corte 10). El
+    /// estado por cuerpo es `ruta_indice` (el waypoint vigente).
+    pub seguir_ruta: bool,
+    /// Máscara de dominios de paso (M88); 0 = legacy. Contenido por def:
+    /// se rehidrata al cargar, no viaja en el save.
+    pub dominios: u64,
+    /// Máscara de dominios de vista (M88.2); 0 = hereda `dominios`.
+    pub vista: u64,
+    /// Presupuesto de vista (visión atenuada), de la def del cuerpo.
+    /// Contenido por def: se rehidrata al cargar, no viaja en el save.
+    pub vista_presupuesto: Option<i32>,
+    /// Waypoint vigente del camino declarado (índice en `ruta`; == len = terminado).
+    pub ruta_indice: u32,
+    /// Camino de una orden `MoverA` (M79 C2): waypoints ya resueltos por
+    /// A*; `camino_indice` es el vigente. Vacío = sin orden de movimiento.
+    /// Cada waypoint lleva su capa (M107): al alcanzarlo en XY, el cuerpo
+    /// cambia de capa ahí (solo en conectores, por construcción del A*).
+    pub camino: Vec<PosCapa>,
+    pub camino_indice: u32,
+    /// Puntos de disparo anclados al casco (M62 Corte 6c-2); el estado
+    /// de cada punto (rumbo del cañón, cooldown) viaja en el save.
+    pub torretas: Vec<Torreta>,
+    /// Blanco manual designado por el actor (M113): manda el apuntado y
+    /// el destino de todas las torretas con ataque mientras viva; cada
+    /// torreta lo valida por tick. `None` = cada torreta usa su selector
+    /// automático. Viaja en save v58.
+    pub designacion: Option<Id>,
+    /// Bolsas nombradas de la entidad (reset containers). `principal`
+    /// es la bolsa por defecto; las demás son contenedores nombrados.
+    pub contenedores: HashMap<String, HashMap<String, u32>>,
+    /// Config de los contenedores declarados (M92.2), rehidratada por
+    /// `def`; los nombres sin config son contenedores libres legacy.
+    pub contenedores_def: HashMap<String, ContenedorDef>,
+}
+
+impl Entidad {
+    /// Suma del ítem en todos los contenedores: el actor tiene una sola
+    /// alacena para requisitos, `usar` y consumo de recetas (M92.2); la
+    /// ubicación física solo importa para equipo/capacidad.
+    pub fn tiene_item(&self, item: &str, count: u32) -> bool {
+        count == 0
+            || self
+                .contenedores
+                .values()
+                .filter_map(|bolsa| bolsa.get(item))
+                .fold(0u32, |total, cantidad| total.saturating_add(*cantidad))
+                >= count
+    }
+
+    /// Nombres de contenedor en orden determinista: `principal` primero,
+    /// luego alfabético. Incluye los declarados vacíos (un slot existe
+    /// aunque no tenga nada). Dos corridas idénticas consumen del mismo
+    /// lado.
+    pub fn contenedores_ordenados(&self) -> Vec<String> {
+        let mut nombres: Vec<String> = self
+            .contenedores
+            .keys()
+            .chain(self.contenedores_def.keys())
+            .cloned()
+            .collect();
+        nombres.sort_unstable();
+        nombres.dedup();
+        if let Some(posicion) = nombres.iter().position(|nombre| nombre == "principal") {
+            let principal = nombres.remove(posicion);
+            nombres.insert(0, principal);
+        }
+        nombres
+    }
+
+    /// Primer contenedor (en orden determinista) con al menos una unidad.
+    pub fn contenedor_con_item(&self, item: &str) -> Option<String> {
+        self.contenedores_ordenados().into_iter().find(|nombre| {
+            self.contenedores
+                .get(nombre)
+                .and_then(|bolsa| bolsa.get(item))
+                .is_some_and(|cantidad| *cantidad > 0)
+        })
+    }
+
+    /// ¿El contenedor está marcado como equipo? (M92.3).
+    pub fn es_equipo(&self, contenedor: &str) -> bool {
+        self.contenedores_def
+            .get(contenedor)
+            .is_some_and(|def| def.equipo)
+    }
+
+    /// Primer contenedor **sin** marca de equipo con una unidad del
+    /// ítem: el origen natural de `Equipar`.
+    pub fn contenedor_comun_con_item(&self, item: &str) -> Option<String> {
+        self.contenedores_ordenados().into_iter().find(|nombre| {
+            !self.es_equipo(nombre)
+                && self
+                    .contenedores
+                    .get(nombre)
+                    .and_then(|bolsa| bolsa.get(item))
+                    .is_some_and(|cantidad| *cantidad > 0)
+        })
+    }
+}
+
+/// Cuándo dispara una regla del cron (M101): cada N ticks o una sola
+/// vez en el tick exacto. El tick es del mundo; no hay reloj de pared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CadenciaCron {
+    Cada(u64),
+    Tick(u64),
+}
+
+/// Una regla del cron del manifiesto. `cuando` se evalúa sobre las vars
+/// del inicio del paso; las acciones se aplican en orden de
+/// declaración. El runtime no viaja en el save.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CronEntry {
+    pub cadencia: CadenciaCron,
+    pub cuando: Option<vocabulario::events::Condition>,
+    pub acciones: Vec<CronAccion>,
+}
+
+/// Acción compilada del cron. `Dano`/`Curar` apuntan al asiento; las
+/// vars van a la pizarra global; las de celda y el spawn ya vienen
+/// compilados por el faro. `Engendrar` usa el punto exacto en unidades
+/// 1024 y el runtime revalida la celda.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CronAccion {
+    SetVar {
+        var: String,
+        value: i64,
+    },
+    AddVar {
+        var: String,
+        value: i64,
+    },
+    /// Como `AddVar` pero sobre la var de la entidad asiento (el
+    /// jugador): regeneración de maná y similares por contenido.
+    AddVarAsiento {
+        var: String,
+        value: i64,
+    },
+    Dano {
+        cantidad: u32,
+        canal: Option<String>,
+    },
+    Curar {
+        cantidad: u32,
+    },
+    Celda(AccionCelda),
+    Area(AccionArea),
+    Engendrar {
+        def: String,
+        pos: Pos,
+    },
+    /// Encola una noticia del feed con tipo (y valor) declarados
+    /// por el contenido: el feed no es solo del motor, el juego
+    /// anuncia lo suyo (clima, noche, hitos).
+    Noticia {
+        tipo: String,
+        valor: i64,
+    },
+}
+
+/// Destino declarado de una entidad cuya var cruza el mínimo (por
+/// cuenta regresiva, efecto `add_var`, orden `Var` o acción de evento;
+/// espejo del `al_cero` de casillas): el motor no decide qué pasa al
+/// cruzar, el contenido lo declara por var.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum AlCeroEntidad {
+    /// La entidad desaparece sin más.
+    Desaparecer,
+    /// La entidad desaparece y su celda cima pasa a este tile
+    /// (p. ej. la fogata apagada deja ceniza).
+    Tile { tile: String },
+    /// La entidad se reemplaza por un cuerpo de este def en su
+    /// misma posición, heredando el bando del original.
+    Convertir { def: String },
+}
+
+/// Política de HP al transformarse en el sitio a la def que la declara
+/// (morph P1/D5, `transformar_en_sitio`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HpAlTransformar {
+    /// Conserva el HP actual, recortado al nuevo `hp_max` (default histórico).
+    #[default]
+    Conservar,
+    /// Restaura la vida al tope efectivo (100 % `hp_max`); p. ej. mejora de
+    /// edificio en sitio. Sin `hp` (inmortal) sigue inmortal.
+    Lleno,
+}
+
+/// Definición de una var declarada en el manifiesto/spawn (M62 Corte
+/// 7): metadatos de recorte. `init` garantizado dentro de
+/// `[min, max]` por el cargador del contenido.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VarDef {
+    pub init: i64,
+    pub min: Option<i64>,
+    pub max: Option<i64>,
+    /// Cuenta regresiva por tick (solo vars de entidad): baja 1 por
+    /// paso hasta el mínimo, donde dispara `al_cero_entidad`. Es el
+    /// reloj de la fogata nueva (tiempo de prendido) y de cualquier
+    /// contador de entidad que el juego declare. Ausente/false: la var
+    /// solo cambia por efectos/órdenes/eventos.
+    #[serde(default)]
+    pub cuenta_regresiva: bool,
+    /// Qué le pasa a la entidad cuando esta var cruza el mínimo (de
+    /// arriba a abajo), ya sea por cuenta regresiva o por una mutación
+    /// de efecto/orden/evento. Sin declarar: se queda en el piso.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub al_cero_entidad: Option<AlCeroEntidad>,
+}
+
+impl VarDef {
+    /// La casilla declara sus vars con el `VarDef` compartido de
+    /// `vocabulario` (D7): al operarlas en el runtime se convierten
+    /// a la forma i64 del reloj. Sin cuenta regresiva: ese es
+    /// significado de entidad (el faro lo rechaza en casillas).
+    pub fn desde_vocabulario(def: &vocabulario::VarDef) -> Self {
+        Self {
+            init: def.init as i64,
+            min: def.limite.min.map(|v| v as i64),
+            max: def.limite.max.map(|v| v as i64),
+            cuenta_regresiva: false,
+            al_cero_entidad: None,
+        }
+    }
+}
+
+/// Destino de una orden `Var`: la pizarra del mundo o la de una
+/// entidad concreta (M62 Corte 7).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum VarDestino {
+    Global,
+    Entidad(Id),
+    Bando(String),
+    /// La casilla; `entrada` elige la capa de la pila (M89), ausente =
+    /// cima.
+    Casilla {
+        x: i32,
+        y: i32,
+        #[serde(default)]
+        entrada: Option<u16>,
+    },
+}
+
+/// Estado sparse de una celda tocada. `tile` conserva el override vivo;
+/// `vars` solo existe cuando el contenido escribió un contador.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CasillaRuntime {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile: Option<u16>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub vars: BTreeMap<String, i64>,
+}
+
+/// Operadores de una var: set remplaza, add suma (delta negativo
+/// permitido) (M62 Corte 7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VarOp {
+    Set,
+    Add,
+}
+
+/// Selector de objetivo (M62 Corte 6c-3). Lo usan el steering
+/// (`perseguir`) y cada punto de disparo; untagged en JSON: el
+/// string es la forma clásica `"ogre"` (fijo por nombre de spawn),
+/// la tabla es la dinámica. La whitelist `en` es obligatoria cuando
+/// `cercano`; el cargador la exige (`cercano` sin `en` o con `en`
+/// vacío es error duro).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Objetivo {
+    /// Fijo: siempre el mismo spawn por nombre.
+    Fijo(String),
+    /// Dinámico: el más cercano de la whitelist (medido desde el
+    /// punto o el cuerpo).
+    Cercano {
+        cercano: bool,
+        en: Vec<String>,
+        /// Radio de percepción en unidades 1024 (M80.4). `None` = sin
+        /// límite (el lock se retiene hasta la muerte, como antes);
+        /// `Some` = el objetivo se suelta al salir del radio.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        radio: Option<i32>,
+        /// Ticks que retiene al objetivo sin LOS dentro del radio
+        /// (misma histéresis declarada que `Percepcion::memoria`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        memoria: Option<u32>,
+    },
+}
+
+/// Ranura de memoria que una intención usa como blanco (M80.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ranura {
+    #[default]
+    Objetivo,
+    Amenaza,
+}
+
+/// Intención vigente del agente (M80.5). El motor solo sabe ejecutar
+/// estas cuatro; la ficción y la prioridad las pone la tabla de
+/// reacciones del contenido. No hay verbos de juego: `Huir` es el signo
+/// opuesto del mismo steering, no un `withdraw`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "intencion", rename_all = "snake_case")]
+pub enum Intencion {
+    #[default]
+    Quieto,
+    Perseguir {
+        #[serde(default)]
+        de: Ranura,
+    },
+    Huir {
+        #[serde(default)]
+        de: Ranura,
+    },
+    Volver,
+}
+
+/// Condición de una reacción (M80.5): se evalúa en el tick de think,
+/// en orden. `Objetivo` mira la percepción (`memoria.objetivo`);
+/// `Dano` consume el aviso del último daño; `Lejos` mide la casa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "cond", rename_all = "snake_case")]
+pub enum CondicionReaccion {
+    Amenaza {
+        /// Radio de la amenaza (unidades 1024); `None` = sin límite.
+        #[serde(default)]
+        radio: Option<i32>,
+    },
+    Objetivo,
+    /// Objetivo presente a distancia ≤ radio (unidades 1024) del
+    /// cuerpo: la parada a tiro de las reacciones (el soldado se
+    /// planta a disparar en vez de besar al blanco).
+    ObjetivoCerca {
+        radio: i32,
+    },
+    Lejos {
+        radio: i32,
+    },
+    HpBajo {
+        lte: i32,
+    },
+    Siempre,
+}
+
+/// Una reacción evento/condición → intención. La primera que coincide
+/// gana; la tabla es la política completa del agente.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reaccion {
+    pub cuando: CondicionReaccion,
+    pub hacer: Intencion,
+}
+
+/// Botín de una muerte (M80.7): un ítem con probabilidad y cantidad.
+/// Al morir el cuerpo se sueltan en el mapa de drops de la celda; el
+/// jugador los toma con la oferta `Tomar` (M91).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Drop {
+    pub item: String,
+    #[serde(default = "cien")]
+    pub chance: u8,
+    #[serde(default = "uno")]
+    pub count: u32,
+}
+
+/// Pila de un ítem en la celda del mapa de drops (M91). El mismo ítem
+/// se agrega; la pila de una celda se ordena por ítem para que dos
+/// corridas y el save sean idénticos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemStack {
+    pub item: String,
+    pub count: u32,
+}
+
+/// Suma un ítem a la pila de la celda. `count == 0` no toca; el mismo
+/// ítem se agrega y la pila queda ordenada por clave.
+pub(crate) fn agregar_stack(
+    drops: &mut BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
+    x: i32,
+    y: i32,
+    capa: u16,
+    item: &str,
+    count: u32,
+) {
+    if count == 0 {
+        return;
+    }
+    let pila = drops.entry((x, y, capa)).or_default();
+    if let Some(stack) = pila.iter_mut().find(|stack| stack.item == item) {
+        stack.count = stack.count.saturating_add(count);
+    } else {
+        pila.push(ItemStack {
+            item: item.to_string(),
+            count,
+        });
+        pila.sort_by(|a, b| a.item.cmp(&b.item));
+    }
+}
+
+/// Consume un coste de un mapa de bolsas en orden determinista
+/// (`principal` primero); lo usan el runtime y la proyección de recetas.
+pub(crate) fn consumir_en_bolsas<'a>(
+    bolsas: &mut HashMap<String, HashMap<String, u32>>,
+    consume: impl IntoIterator<Item = (&'a String, &'a u32)>,
+) {
+    let mut nombres: Vec<String> = bolsas.keys().cloned().collect();
+    nombres.sort_unstable();
+    if let Some(posicion) = nombres.iter().position(|nombre| nombre == "principal") {
+        let principal = nombres.remove(posicion);
+        nombres.insert(0, principal);
+    }
+    for (item, cantidad) in consume {
+        let mut restante = *cantidad;
+        for nombre in &nombres {
+            if restante == 0 {
+                break;
+            }
+            let Some(bolsa) = bolsas.get_mut(nombre) else {
+                continue;
+            };
+            let tiene = bolsa.get(item).copied().unwrap_or(0);
+            if tiene == 0 {
+                continue;
+            }
+            let quita = tiene.min(restante);
+            let queda = tiene - quita;
+            if queda == 0 {
+                bolsa.remove(item);
+            } else {
+                bolsa.insert(item.clone(), queda);
+            }
+            restante -= quita;
+        }
+    }
+    bolsas.retain(|_, bolsa| !bolsa.is_empty());
+}
+
+fn cien() -> u8 {
+    100
+}
+
+fn uno() -> u32 {
+    1
+}
+
+/// Cambio de var que aplica una receta de estación (M80.8). Por
+/// default es global; con `entidad` va a la var propia de la
+/// estación misma (p. ej. encender la fogata pone `prende` en la
+/// hoguera, no en el mundo).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CambioVar {
+    pub var: String,
+    pub op: VarOp,
+    pub value: i64,
+    #[serde(default)]
+    pub entidad: bool,
+}
+
+/// Receta de una estación (M80.8): consume ítems de la bolsa del actor
+/// y produce ítems en ella. Instantánea; las `vars` globales se aplican
+/// al ejecutar (p. ej. `frio = 0` al calor de la hoguera). No es un
+/// verbo del contenido: es una capacidad de la estación.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecetaEstacion {
+    pub id: String,
+    #[serde(default)]
+    pub consume: HashMap<String, u32>,
+    #[serde(default)]
+    pub produce: HashMap<String, u32>,
+    #[serde(default)]
+    pub vars: Vec<CambioVar>,
+    /// Guarda contra las vars de la propia estación (p. ej.
+    /// `prende >= 1` para calentarse solo con la fogata encendida):
+    /// sin cumplirla la receta no se publica ni se ejecuta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuando: Option<vocabulario::events::Condition>,
+}
+
+/// Percepción por radio (M80.5): llena `memoria.objetivo` con el más
+/// cercano de la whitelist dentro del radio. Un cuerpo con máscara de
+/// vista (M88.2) exige LOS; la máscara 0 conserva el radio legacy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Percepcion {
+    pub en: Vec<String>,
+    #[serde(default)]
+    pub radio: Option<i32>,
+    /// Ticks que retiene al objetivo sin LOS pero dentro del radio
+    /// (histéresis declarada por especie). `None` = default del engine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memoria: Option<u32>,
+}
+
+/// Pesos del utility (M80.5) sobre las ofertas de `agencia`. Los rasgos
+/// son los que el contrato de ofertas puede calcular hoy; el peso firma
+/// la preferencia (negativo invierte). Sin rasgos declarados, el agente
+/// no usa utility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Pesos {
+    #[serde(default)]
+    pub dano: i32,
+    #[serde(default)]
+    pub cercania: i32,
+    /// Curación que aporta un `Usar` (M102); 0 = no la valora.
+    #[serde(default)]
+    pub vida: i32,
+}
+
+/// Configuración del utility de un agente (M80.5): puntúa las ofertas
+/// del catálogo (el mismo que usa el humano) y el consumidor ejecuta la
+/// mejor. `verbo` filtra por verbo de oferta; ausente = todos.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Utilidad {
+    #[serde(default)]
+    pub pesos: Pesos,
+    #[serde(default)]
+    pub verbo: Option<String>,
+}
+
+/// Centinela de capa en órdenes/destinos (M107): «la capa que toca»
+/// (la del cuerpo en `MoverA`; el default de modo al engendrar). Nunca
+/// es una capa real: el resolvedor del `Mundo` la sustituye siempre.
+pub const CAPA_ACTUAL: u16 = u16::MAX;
+
+/// Posición con capa (M107): punto XY en unidades 1024 más la planta
+/// discreta en que vive. `Pos` se queda XY puro a propósito —207
+/// call-sites de geometría no necesitan capa— y este envoltorio solo
+/// cruza los bordes donde la capa es parte del dato: destinos de
+/// `MoverA`, waypoints de camino y el save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PosCapa {
+    /// Plano para que la forma serde anterior (`{x, y}`) siga siendo la
+    /// forma por defecto: el replay y el cable del servidor no cambian
+    /// de contrato fuera del modo Z.
+    #[serde(flatten)]
+    pub pos: Pos,
+    /// Planta destino (0 = inferior). `CAPA_ACTUAL` en órdenes viejas
+    /// y en `From<Pos>`: el `Mundo` la resuelve al aplicarlas. Solo se
+    /// serializa cuando es una capa real, nunca el centinela.
+    #[serde(default = "capa_actual", skip_serializing_if = "es_capa_actual")]
+    pub capa: u16,
+}
+
+fn capa_actual() -> u16 {
+    CAPA_ACTUAL
+}
+
+fn es_capa_actual(capa: &u16) -> bool {
+    *capa == CAPA_ACTUAL
+}
+
+impl PosCapa {
+    pub const fn new(pos: Pos, capa: u16) -> Self {
+        Self { pos, capa }
+    }
+
+    pub const fn desde_celda(x: i32, y: i32, capa: u16) -> Self {
+        Self {
+            pos: Pos::new(x * 1024 + 512, y * 1024 + 512),
+            capa,
+        }
+    }
+}
+
+impl From<Pos> for PosCapa {
+    fn from(pos: Pos) -> Self {
+        Self {
+            pos,
+            capa: CAPA_ACTUAL,
+        }
+    }
+}
+
+/// Orden externa de un tick (input, script o red): el mundo no las inventa.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Orden {
+    /// Fija la velocidad (unidades fijas por tick).
+    Velocidad { id: Id, vel: (i32, i32) },
+    /// Fija el facing deseado (ángulo en 1/1024 de vuelta); el steering
+    /// gira el rumbo hacia él a cadencia `giro`. Ignorada en cuerpos
+    /// sin orientación.
+    Rumbo { id: Id, angulo: i32 },
+    /// Apunta manualmente una torreta a un ángulo absoluto (1/1024 de
+    /// vuelta): mientras dure la vigencia manda sobre el lock
+    /// automático y sobre el retorno al reposo, y la torreta no
+    /// autoadquiere blancos. `vigencia` en ticks incluido el
+    /// corriente; 0 = solo este tick (reenviar como `Avance`).
+    /// El disparo sigue siendo `Disparo`/`DisparoDirigido`.
+    GirarTorreta {
+        id: Id,
+        torreta: usize,
+        angulo: i32,
+        vigencia: u32,
+    },
+    /// Fija o suelta el blanco manual del actor (`objetivo: None` =
+    /// soltar). No dispara: el gatillo sigue siendo `Disparo`. El
+    /// blanco se valida cada tick por torreta (rango, dominio, bando,
+    /// visión y arco); persiste mientras viva y se suelta si muere, si
+    /// se pide soltar, o si otra orden explícita del actor la reemplaza.
+    FijarBlanco {
+        id: Id,
+        #[serde(default)]
+        objetivo: Option<Id>,
+    },
+    /// Persigue al vehículo hasta entrar en su radio de embarque y
+    /// sube si el volumen cabe (validado al abordar: mismo bando,
+    /// capacidad libre, sin anidar). `vigencia` en ticks (0 = sin
+    /// tope; `Velocidad`/`MoverA` cancelan la persecución).
+    Embarcar {
+        id: Id,
+        vehiculo: Id,
+        vigencia: u32,
+    },
+    /// Baja a los pasajeros del vehículo (uno si `pasajero` viene,
+    /// todos en orden de abordaje si no): aparecen en espiral
+    /// determinista alrededor del casco; sin sitio, aplica la
+    /// política de muerte del vehículo. La velocidad no importa.
+    Desembarcar {
+        vehiculo: Id,
+        pasajero: Option<Id>,
+    },
+    /// Acelerador del tick para cuerpos `avanza`: velocidad deseada
+    /// sobre su rumbo en unidades 1024/tick (negativo = reversa),
+    /// clampada a ±`vel_max` por el steering. Transitorio — hay que
+    /// pisarlo cada tick (el driver re-manda órdenes cada tick, como
+    /// WASD manda Velocidad); sin orden este tick el cuerpo frena,
+    /// salvo que su def declare `vel_min > 0` (ralentí al piso).
+    Avance { id: Id, nivel: i32 },
+    /// Modo de puntería del tick (M96): el driver lo re-manda; sin orden
+    /// este tick `enfocando` vuelve a false. No viaja en el save. El
+    /// coste lo declara el contenido (`enfocar.vel_max`). Para que una
+    /// `Velocidad` del mismo tick use la stat efectiva, esta orden va
+    /// antes que ella (el driver ya lo hace).
+    Enfocar { id: Id, activo: bool },
+    /// Carga de arma del tick (M97): el driver la re-manda mientras
+    /// mantiene el disparo; sin orden, `cargando` vuelve a false pero
+    /// `carga` persiste. Solo aplica a torretas con ataque `carga`.
+    Cargar {
+        id: Id,
+        torreta: usize,
+        activo: bool,
+    },
+    /// Teletransporte exacto (spawn, swap de mapa, corrección de red).
+    Situar { id: Id, pos: Pos },
+    /// Avanza la FSM del cuerpo (FSM v1) a la def `a` nombrada por
+    /// el cliente: solo aplica si la def vigente declara una
+    /// arista `Evento` hacia `a`. Sin FSM o sin esa arista, la
+    /// orden no hace nada (morph único P1/D5).
+    Transicion { id: Id, a: String },
+    /// Intención de moverse a un punto (M79 C2): el motor resuelve un
+    /// camino determinista y lo sigue hasta llegar/cancelar. Sin mapa
+    /// va en línea recta. El destino lleva capa (M107): en modo Z el
+    /// camino puede subir/bajar por conectores; `CAPA_ACTUAL`
+    /// (un `Pos` pelado) = la capa en que el cuerpo ya está.
+    MoverA { id: Id, destino: PosCapa },
+    /// Dispara una plantilla de proyectil declarada en el manifiesto.
+    /// Con `torreta` válido (y el cuerpo teniéndola): nace en el punto
+    /// (+ `canon` sobre el rumbo del cañón) y sale con el rumbo del
+    /// cañón — `rumbo` vectorial se ignora, el cañón manda. Sin
+    /// torretas: camino 6a (nace en el cuerpo con el `rumbo` dado).
+    /// Con torretas pero índice inválido: orden ignorada.
+    Disparo {
+        id: Id,
+        def: String,
+        rumbo: (i32, i32),
+        torreta: usize,
+    },
+    /// Disparo con dirección explícita (M99): igual que `Disparo`, pero
+    /// el `rumbo` de la orden manda sobre el cañón aunque la IA de la
+    /// torreta lo haya re-apuntado este tick. Lo usa el disparo libre a
+    /// celda; el `Disparo` histórico conserva la regla del cañón.
+    DisparoDirigido {
+        id: Id,
+        def: String,
+        rumbo: (i32, i32),
+        torreta: usize,
+    },
+    /// La pizarra de vars (M62 Corte 7): set almacena, `Add` suma
+    /// (delta negativo permitido); recorte a `[min, max]` declarado;
+    /// nombre no declarado = orden ignorada (no se inventa estado).
+    Var {
+        destino: VarDestino,
+        nombre: String,
+        op: VarOp,
+        valor: i64,
+    },
+    /// Usa un ítem con `uso` sobre una celda elegida por el cliente
+    /// (M98). Valida rango, coste y efectos antes de cobrar; el target
+    /// no lo publica el catálogo (como `Engendrar` en M84).
+    UsarEnCelda {
+        id: Id,
+        item: String,
+        x: i32,
+        y: i32,
+    },
+    /// Reemplaza el tile de una entrada (cima si `entrada` falta). El ID
+    /// debe existir en el catálogo; en la cima la celda no puede estar
+    /// ocupada ni atravesar la ruta declarada con un tile bloqueante.
+    SetTile {
+        x: i32,
+        y: i32,
+        tile: u16,
+        #[serde(default)]
+        entrada: Option<u16>,
+    },
+    /// Engendra una def del contenido en una posición (M62 Corte 8).
+    /// Invisible para steering por-nombre (anónima); válida solo si
+    /// spawn-def conocido y celda libre — si no, orden ignorada.
+    Engendrar {
+        def: String,
+        pos: Pos,
+        /// Bando del cuerpo engendrado; `None` = el de la plantilla.
+        /// Lo usa la producción compuesta por el cliente (servidor/
+        /// bots): el motor no cola ni cobra nada aquí.
+        #[serde(default)]
+        bando: Option<String>,
+        /// Planta de nacimiento (M107 Corte 4); ausente = la de la plantilla.
+        #[serde(default)]
+        capa: Option<u16>,
+    },
+    /// Mueve ítems entre bolsas nombradas (Containers 2). Atómica: si
+    /// el origen no tiene la cantidad, no se mueve nada.
+    TransferirItem {
+        desde: Id,
+        desde_contenedor: String,
+        hacia: Id,
+        hacia_contenedor: String,
+        item: String,
+        cantidad: u32,
+    },
+    /// Toma un stack del mapa de drops de una celda (M91). El actor
+    /// debe tener la celda a Chebyshev 1; el paso cobra la revisión y
+    /// re-ancla la foto como cualquier orden.
+    TomarDrop {
+        actor: Id,
+        x: i32,
+        y: i32,
+        item: String,
+    },
+    /// Consume un ítem de la bolsa `principal` y aplica su `give_vars`
+    /// con el recorte de las vars de la entidad (Containers 2).
+    UsarItem { id: Id, item: String },
+}
+
+/// Colisión del proyectil, **ortogonal** al guiado y al objetivo
+/// (M62 Corte 14): cómo interactúa al impactar. `todo` (default) choca
+/// con todo cuerpo menos su dueño; `solo_objetivo` solo con su presa
+/// (sin presa: transparente a todos); `ninguna` no choca con nada —
+/// atraviesa cuerpos y muros; el daño no se aplica.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Colision {
+    #[default]
+    Todo,
+    SoloObjetivo,
+    Ninguna,
+}
+
+/// Obra que un cuerpo puede engendrar a cambio de una var global
+/// (M84): el contenido declara def, moneda y coste; la agencia la
+/// publica como oferta con posición y el motor aplica `Var` +
+/// `Engendrar`. La etiqueta del panel no es campo del motor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Engendrable {
+    pub def: String,
+    /// Var global que paga (debe estar declarada en `vars`).
+    pub var: String,
+    /// Coste por unidad; 0 = gratis.
+    #[serde(default)]
+    pub costo: i64,
+}
+
+/// Config declarada de un contenedor (M92.2): el núcleo (`acepta`,
+/// stacks, capacidad, equipo) es el `ContenedorDef` de `vocabulario`
+/// (D7, una gramática para ambos motores, accesible por `Deref`);
+/// `emisor` es la extensión local del reloj. El estado (los ítems)
+/// vive en `Entidad.contenedores`; esto es contenido por `def` y el
+/// save lo rehidrata, no lo guarda.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContenedorDef {
+    pub comun: vocabulario::ContenedorDef,
+    /// Si existe, un ítem con `ataque` en este slot se vuelve una
+    /// torreta con esta config (M92.5b). Exige `equipo` y `max: 1`.
+    pub emisor: Option<EmisorDef>,
+}
+
+impl Default for ContenedorDef {
+    fn default() -> Self {
+        Self {
+            comun: vocabulario::ContenedorDef::default(),
+            emisor: None,
+        }
+    }
+}
+
+impl std::ops::Deref for ContenedorDef {
+    type Target = vocabulario::ContenedorDef;
+
+    fn deref(&self) -> &Self::Target {
+        &self.comun
+    }
+}
+
+impl std::ops::DerefMut for ContenedorDef {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.comun
+    }
+}
+
+/// Config de emisor de un slot de arma (M92.5b): los mismos ejes de una
+/// torreta base, sin `ataque` (lo pone el ítem) y sin estado (lo lleva
+/// la torreta materializada).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmisorDef {
+    pub offset: (i32, i32),
+    pub giro: i32,
+    pub arco: Option<(i32, i32)>,
+    pub canon: i32,
+    pub objetivo: Option<Objetivo>,
+    pub auto: bool,
+    pub cuando: Option<Condition>,
+    /// Retorno al reposo de la torreta materializada (mismo eje que
+    /// `Torreta.retorno`); `None` = apagado.
+    pub retorno: Option<u32>,
+    /// Descanso de la torreta materializada (mismo eje que
+    /// `Torreta.descanso`); `None` = quieta en reposo.
+    pub descanso: Option<DescansoDef>,
+}
+
+impl Default for EmisorDef {
+    /// El fuego automático es el default de las torretas (M83.2).
+    fn default() -> Self {
+        Self {
+            offset: (0, 0),
+            giro: 0,
+            arco: None,
+            canon: 0,
+            objetivo: None,
+            auto: true,
+            cuando: None,
+            retorno: None,
+            descanso: None,
+        }
+    }
+}
+
+/// Def de cuerpo para engendrar: todo lo que no es posición ni
+/// velocidad inicial. Campos con nombre — engendrar con 11 parámetros
+/// sueltos era una fábrica de transposiciones (dos `Option<i32>`
+/// adyacentes, `agilidad` y `giro`, indistinguibles en la llamada).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cuerpo {
+    /// Velocidad máxima en magnitud; 0 = sin límite.
+    pub vel_max: i32,
+    /// Piso de velocidad sobre el rumbo para cuerpos `avanza` (0 =
+    /// puede frenar). El faro exige 0 <= vel_min <= vel_max.
+    pub vel_min: i32,
+    /// Capa de nacimiento (M107): declarada por el spawn/plantilla;
+    /// `None` = default del modo (0 en juegos Z, cima en el resto),
+    /// que resuelve el `Mundo` al engendrar.
+    pub capa: Option<u16>,
+    /// Cruza capas libremente por bordes no sellados (M107 Corte 3);
+    /// el terrestre solo cruza por conectores.
+    pub cruza_capas: bool,
+    /// Modo de puntería declarado (M96); `None` = no enfoca.
+    pub enfocar: Option<EnfocarDef>,
+    /// Corrección de velocidad por tick (1024 = instantánea; antes `giro`).
+    pub agilidad: i32,
+    /// Presencia = cuerpo orientado; el valor es la cadencia de rotación.
+    pub giro: Option<i32>,
+    /// Solo avanza/retrocede sobre su rumbo; requiere `giro` y `vel_max > 0`.
+    pub avanza: bool,
+    /// Cono de desviación casco-vs-avance (0..=512, 1/1024 de vuelta);
+    /// 0 = sin cono (manda el steering `avanza`/giro), 512 = facing
+    /// libre. Aditivo: sin tocar `avanza`, solo lo leen los cuerpos
+    /// `avanza`.
+    pub desviacion_max: i32,
+    /// Puede pivotar parado en el steering `avanza` (default true).
+    pub giro_en_sitio: bool,
+    /// Umbral de velocidad (`vel_mag > umbral`) para preferir
+    /// conservar velocidad y girar en marcha fuera del cono frontal
+    /// (`None` = sin preferencia).
+    pub vel_giro: Option<i32>,
+    /// Curva opt-in de autoridad de giro por velocidad: puntos
+    /// `(vel_mag, factor 0..=1024)` que multiplican la cadencia `giro`.
+    /// Vacía = factor 1024 (comportamiento histórico).
+    pub giro_por_velocidad: Vec<(i32, i32)>,
+    /// Volumen que consume esta unidad al embarcar en un vehículo
+    /// (default 1; un tanque declara más que cualquier camión y
+    /// nunca cabe). El límite vive en el vehículo, como una
+    /// dimensión de capacidad de los contenedores de ítems.
+    pub volumen: i32,
+    /// Capacidad de volumen para pasajeros (0 = no transporta).
+    pub capacidad_volumen: i32,
+    /// Radio de consumación del embarque (unidades 1024, más ambos
+    /// radios); default 2048 (dos celdas).
+    pub radio_embarque: i32,
+    /// Masa para el reparto del empuje por solape (default 1; el
+    /// faro rechaza <= 0). Contenido por def, no viaja en el save.
+    pub masa: i32,
+    /// Política con los pasajeros al morir este vehículo.
+    pub transporte_al_morir: TransporteAlMorir,
+    /// Cuerpo anclado: el solape lo empuja al otro, no a él (base fija
+    /// del TD). No frena por otros medios: su velocidad es del contenido.
+    pub anclado: bool,
+    /// Traspasable: los demás cuerpos lo atraviesan (física cuerpo-cuerpo).
+    pub traspasable: bool,
+    /// Los proyectiles chocan con el cuerpo (default true); false = lo atraviesan.
+    pub colision_proyectiles: bool,
+    /// No es elegible como blanco de búsquedas/ataques/designación.
+    pub sin_blanco: bool,
+    /// No recibe efectos temporales (`EfectoDef`).
+    pub sin_efectos: bool,
+    /// Campo de efecto móvil emitido por el cuerpo (radio/cadencia/efectos).
+    pub campo: Option<CampoDef>,
+    /// HP al transformarse en el sitio hacia esta def (Mejora en sitio).
+    pub hp_al_transformar: HpAlTransformar,
+    /// Camina el camino declarado en el manifiesto (Corte 10).
+    pub seguir_ruta: bool,
+    /// Máscara de dominios de paso (M88); 0 = legacy, la celda decide por
+    /// `blocks`. Viaja en la entidad, no en el save: es contenido por def.
+    pub dominios: u64,
+    /// Máscara de dominios de vista (M88.2); 0 = hereda `dominios`.
+    pub vista: u64,
+    /// Presupuesto de vista (visión atenuada): puntos totales que
+    /// sus líneas de visión pueden gastar en costes de celda.
+    /// `None` = sin presupuesto (binario actual, bit a bit).
+    pub vista_presupuesto: Option<i32>,
+    /// Puntos de disparo anclados al casco (con su estado inicial:
+    /// rumbo del cañón = centro del arco o 0, cooldown 0 — el cargador
+    /// del contenido los arma; el motor no adivina).
+    pub torretas: Vec<Torreta>,
+    /// Rozamiento por tick, fracción 1024 (0 = sin rozamiento).
+    pub fric: i32,
+    /// Objetivo de persecución (steering por def).
+    pub perseguir: Option<Objetivo>,
+    /// HP del cuerpo; `None` = inmortal.
+    pub hp: Option<i32>,
+    /// Tope de HP (M80.10); `None` = usa el `hp` inicial como tope.
+    pub hp_max: Option<i32>,
+    /// Capas de absorción previa al daño (en orden); el saldo vive en
+    /// las vars de la entidad. Vacío = sin absorción.
+    pub capas: Vec<CapaDef>,
+    /// Resistencias por tipo de daño (M90): porcentaje entero,
+    /// 100 = neutro, 0 = inmune; tipo ausente = neutro.
+    pub resistencias: HashMap<String, i32>,
+    /// Vars declaradas por def con su recorte (M62 Corte 7); el
+    /// estado viaja en la entidad.
+    pub vars: HashMap<String, VarDef>,
+    /// Radio físico; 409 ≈ 0.4 celda.
+    pub radio: i32,
+    /// Tags de la def (Corte 22 / D4): material crudo que el manifiesto
+    /// declara en el spawn (`"tags": ["enemigo"]`) — el steering/las
+    /// anclas los cruzan en el paso.
+    pub tags: Vec<String>,
+    /// Bando declarado por el contenido (M79 C1); `None` = sin equipo.
+    pub bando: Option<String>,
+    /// Ítems iniciales por contenedor (reset containers). El estado de
+    /// nacimiento; el save manda después.
+    pub contenedores: HashMap<String, HashMap<String, u32>>,
+    /// Config de los contenedores (M92.2), rehidratada por `def`; el
+    /// save guarda solo los ítems.
+    pub contenedores_def: HashMap<String, ContenedorDef>,
+    /// Percepción por radio (M80.5); `None` = sin percepción propia.
+    pub percepcion: Option<Percepcion>,
+    /// Tabla de reacciones (M80.5); vacía = sin política reactiva.
+    pub reacciones: Vec<Reaccion>,
+    /// Utility sobre ofertas (M80.5); `None` = sin scorer.
+    pub utilidad: Option<Utilidad>,
+    /// Botín de la muerte (M80.7); vacío = no suelta nada.
+    pub drops: Vec<Drop>,
+    /// Recetas de la estación (M80.8); vacío = no elabora.
+    pub recetas: Vec<RecetaEstacion>,
+    /// Obras que puede engendrar a cambio de una var global (M84).
+    pub engendrables: Vec<Engendrable>,
+    /// Máquina de estados acotada (FSM v1): transiciones entre defs
+    /// declaradas por triggers cerrados (orden del cliente, timer,
+    /// dominio de la celda). `None` = cuerpo sin estados.
+    pub fsm: Option<FsmDef>,
+    /// Generación pasiva de stock por bando (M106); `None` = no genera.
+    pub genera: Option<GeneraDef>,
+}
+
+/// Trigger cerrado de una transición FSM (v1): sin expresiones
+/// libres — o lo manda el cliente (`Evento`), o vence un timer,
+/// o la celda cima intersecta el dominio. Nada más existe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CuandoFsm {
+    /// Orden explícita del cliente (`Orden::Transicion`).
+    Evento,
+    /// Ticks desde la entrada al estado actual.
+    Timer(u32),
+    /// Máscara de dominios de la celda cima (resuelta por faro).
+    Dominio(u64),
+}
+
+/// Una arista de la FSM: del def `desde` al def `a` cuando el
+/// trigger se cumple. El estado de un cuerpo ES su def vigente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransicionFsm {
+    pub cuando: CuandoFsm,
+    pub a: String,
+}
+
+/// Máquina de estados declarada por la plantilla (FSM v1): lista
+/// cerrada de transiciones entre defs del mismo manifiesto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FsmDef {
+    pub transiciones: Vec<TransicionFsm>,
+}
+
+/// Generación pasiva declarada (M106): cada `cada` ticks el cuerpo
+/// abona `cantidad` al stock `stock` de su bando. Acotada a un solo
+/// stock por def — la cosecha activa sigue siendo composición de
+/// cliente; esto cubre edificios que ingresan solos por tick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneraDef {
+    pub stock: String,
+    pub cantidad: i32,
+    pub cada: u32,
+    /// Tile id exigido bajo el cuerpo para generar (resolución blanda):
+    /// fuera de ese tile no acumula ni abona —
+    /// el edificio existe pero produce cero. `None` = genera en
+    /// cualquier celda.
+    pub sobre_tile: Option<u16>,
+}
+
+impl Cuerpo {
+    /// Defaults del motor: deslizante sin orientación, corrección
+    /// instantánea, sin rozamiento, inmortal, radio 409.
+    pub fn nuevo() -> Self {
+        Self {
+            vars: HashMap::new(),
+            vel_max: 0,
+            vel_min: 0,
+            capa: None,
+            cruza_capas: false,
+            enfocar: None,
+            agilidad: 1024,
+            giro: None,
+            avanza: false,
+            desviacion_max: 0,
+            giro_en_sitio: true,
+            vel_giro: None,
+            giro_por_velocidad: Vec::new(),
+            volumen: 1,
+            capacidad_volumen: 0,
+            radio_embarque: 2048,
+            masa: 1,
+            transporte_al_morir: TransporteAlMorir::Eyectar,
+            anclado: false,
+            traspasable: false,
+            colision_proyectiles: true,
+            sin_blanco: false,
+            sin_efectos: false,
+            campo: None,
+            seguir_ruta: false,
+            dominios: 0,
+            vista: 0,
+            vista_presupuesto: None,
+            torretas: Vec::new(),
+            fric: 0,
+            perseguir: None,
+            hp: None,
+            hp_max: None,
+            capas: Vec::new(),
+            resistencias: HashMap::new(),
+            radio: 409,
+            tags: Vec::new(),
+            bando: None,
+            contenedores: HashMap::new(),
+            contenedores_def: HashMap::new(),
+            percepcion: None,
+            reacciones: Vec::new(),
+            utilidad: None,
+            drops: Vec::new(),
+            recetas: Vec::new(),
+            engendrables: Vec::new(),
+            fsm: None,
+            genera: None,
+            hp_al_transformar: HpAlTransformar::Conservar,
+        }
+    }
+}
+
+/// Plantilla de proyectil declarada por el contenido (M62 Corte 6a).
+/// Juntas, vienen del manifiesto; el motor las mantiene en el mundo
+/// para generar proyectiles en vuelo vía `Orden::Disparo`.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProyectilDef {
+    pub id: String,
+    /// Velocidad máxima (magnitud), unidades 1024/tick. Si la def
+    /// declara rampa, es el tope al que acelera.
+    pub vel: i32,
+    /// Magnitud al nacer (opt-in): `None` = arranca a `vel` plena
+    /// (histórico). Presente en 0..=`vel`: con 0 (exige `acel > 0` y
+    /// `hereda_velocidad` 0) el proyectil nace en reposo y el tick de
+    /// nacimiento avanza su primer paso de `acel` en el rumbo del disparo;
+    /// después suma `acel` por tick hasta `vel`.
+    pub vel_inicial: Option<i32>,
+    /// Fracción 0..=1024 de la componente de la velocidad del
+    /// lanzador sobre el rumbo del disparo que se suma a la magnitud
+    /// inicial al nacer (M113); 0 = vuelo absoluto (histórico). No
+    /// cambia la dirección, así que `punto_llegada` conserva la recta
+    /// al destino.
+    pub hereda_velocidad: i32,
+    /// Componente vertical al nacer (M107 Corte 3), unidades 1024 de
+    /// altura por tick; `None` = 0 salvo disparo con blanco en otra
+    /// capa, que deriva su `vz` del intercepto. Sin gravedad jamás:
+    /// la `vz` se conserva hasta fricción, TTL o impacto.
+    pub vel_z_inicial: Option<i32>,
+    /// Aceleración por tick hasta topar en `vel` (opt-in); 0 = sin
+    /// rampa. Se aplica tras el guiado y antes del rozamiento.
+    pub acel: i32,
+    /// Vida útil en ticks; a 0 el proyectil se despawn.
+    pub ttl: u32,
+    /// Daño por impacto.
+    pub danio: i32,
+    /// Tipo del daño (M90); `None` = sin tipo (neutro).
+    pub canal: Option<String>,
+    /// Radio físico; default 128 (~0.125 celda).
+    pub radio: i32,
+    /// Sprite opcional del def (el driver decide pintar).
+    pub gfx: Option<String>,
+    /// Cadencia de viraje hacia el target del proyectil (rumbo/tick)
+    /// cuando está presente (M62 Corte 6b — perseguidor). 1024 =
+    /// giro instantáneo; ausente = balístico (trayectoria fija).
+    /// Es la «agilidad» del proyectil: no hay un segundo eje que haga
+    /// lo mismo.
+    pub guiado: Option<i32>,
+    /// Rozamiento por tick, fracción 1024 (0 = sin rozamiento). Es el
+    /// mismo eje de inercia del cuerpo (M80.3): el proyectil frena con
+    /// `aplicar_friccion`, no con una fórmula propia.
+    pub fric: i32,
+    /// Colisión del proyectil (M62 Corte 14; D6 completo en M82):
+    /// ortogonal a `guiado`. `todo` (default) = choca con cuerpos y
+    /// muros; `solo_objetivo` = solo con su presa (el resto del mundo,
+    /// muros incluidos, le es transparente); `ninguna` = fantasma
+    /// (atraviesa todo; sin daño por contacto, sirve de portador).
+    pub colision: Colision,
+    /// Efecto al agotar el TTL (M82.2): daño en área en la posición
+    /// final. Independiente de `colision`; `ninguna` es el portador
+    /// típico (artillería). `radio`/`danio` en las unidades de siempre.
+    /// Con `punto_llegada`, el área revienta al cruzar el punto fijo
+    /// de llegada (no al TTL: el TTL solo es respaldo de vida).
+    pub al_expirar: Option<ImpactoArea>,
+    /// Tiro a punto fijo: al nacer, el proyectil guarda el punto de llegada (posición del blanco al
+    /// disparar — ya predicha por la torreta cuando viene de IA con
+    /// lock — desplazada por `dispersion`) y el área de `al_expirar`
+    /// se aplica al cruzarlo, una sola vez. Sin blanco fijado (orden
+    /// manual a rumbo) el punto es el del rumbo a alcance de la
+    /// torreta; si la torreta no declara alcance, es el mismo rumbo a
+    /// `vel × ttl` del nacimiento. El guiado hacia entidad no corre
+    /// en este modo: el punto no se mueve. Exige `al_expirar` (el
+    /// faro lo exige).
+    pub punto_llegada: bool,
+    /// Dispersión del punto de llegada por disparo, radio en unidades
+    /// 1024: el RNG determinista del World desplaza el punto dentro del
+    /// disco.
+    /// 0 = tiro exacto al blanco congelado. Solo con
+    /// `punto_llegada`; el faro rechaza el resto.
+    pub dispersion: i32,
+    /// Dispersión de la magnitud inicial por disparo, fracción 1024 de la
+    /// magnitud al nacer:
+    /// la magnitud efectiva se multiplica por (1024 ± azar)/1024.
+    /// 0 = sin variar. Aplica a cualquier nacimiento de proyectil.
+    pub dispersion_vel: i32,
+    /// Dispersión angular del nacimiento (Corte 1 shooter): medio-cono
+    /// simétrico en 1/1024 de vuelta que rota la dirección de salida
+    /// al nacer. 0 = tiro recto sin consumir azar. Crece con la
+    /// distancia: el error lateral es proporcional al alcance. Solo
+    /// tiro directo: con `punto_llegada` queda inerte y el faro
+    /// rechaza la mezcla en manifiestos (manda el disco).
+    pub dispersion_angulo: i32,
+    /// Var de escala de la dispersión de puntería (Corte 2 shooter):
+    /// nombre de una var de la entidad que dispara, leída al nacer;
+    /// su valor (1/1024) multiplica el medio-cono y el disco del
+    /// punto. Ausente = ×1. No escala `dispersion_vel` (balística,
+    /// familia aparte). El faro exige que el cuerpo la declare.
+    pub dispersion_escala_var: Option<String>,
+    /// Daño a la celda del mapa que detiene el proyectil (M99): el
+    /// disparo directo contra un muro. Solo con `colision: todo`
+    /// (`solo_objetivo`/`ninguna` son transparentes a muros) y solo si
+    /// el impacto de cuerpo o el fuse no se llevaron la bala antes.
+    pub al_impactar: Option<DanioCelda>,
+}
+
+/// Daño a una celda por su var de casilla (M99): resta `danio` a la var
+/// `var` de la cima. Si llega a cero, manda el `al_cero` del tile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DanioCelda {
+    /// Var de `TileDef.casilla.vars` que recibe el daño.
+    pub var: String,
+    /// Puntos a restar; debe ser > 0 (el faro lo exige).
+    pub danio: i32,
+    /// Canal del daño (M90 C2); ausente = neutro contra toda celda.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canal: Option<String>,
+}
+
+/// Caída del daño con la distancia (M106): el centro recibe el daño
+/// pleno y el borde del radio recibe `piso` por ciento de él, con
+/// interpolación lineal. Es la única forma del concepto: nada de flags
+/// adicionales (`NoFalloff`/`FromEdge`/`ExpandTime` quedan fuera hasta
+/// que un cliente los pida con nombre y lab).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FalloffArea {
+    /// Porcentaje del daño que sobrevive en el borde del radio
+    /// (0..=100); el faro lo exige en rango.
+    pub piso: i32,
+}
+
+/// Operación de un pulso de efecto temporal: subconjunto seguro para
+/// latir dentro del paso, sin navegación ni spawns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum EfectoOp {
+    Dano {
+        cantidad: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        canal: Option<String>,
+    },
+    Cura {
+        cantidad: i32,
+    },
+    AddVar {
+        var: String,
+        value: i64,
+    },
+}
+
+/// Efecto temporal declarado: duración y frecuencia son perillas
+/// separadas; los bonos van como `Modificador` general, no cerrados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EfectoDef {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grupo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grupo_tope: Option<u32>,
+    /// Vida total en ticks (>=1; lo valida el faro).
+    pub duracion_ticks: u32,
+    /// Cada cuántos ticks late (default 20 = 1 s a 20 Hz).
+    #[serde(default = "cada_efecto_default")]
+    pub cada_ticks: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ops: Vec<EfectoOp>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modificadores: Vec<Modificador>,
+}
+
+
+/// Efecto vivo sobre una entidad: cuenta regresiva propia y pulso
+/// cada `cada_ticks`. Transitorio: no viaja en el save (como el
+/// empuje de retroceso).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EfectoActivo {
+    pub id: String,
+    pub grupo: Option<String>,
+    pub grupo_tope: Option<u32>,
+    pub restantes: u32,
+    pub cada_ticks: u32,
+    pub desde_ultimo: u32,
+    pub ops: Vec<EfectoOp>,
+    pub modificadores: Vec<Modificador>,
+    pub agresor: Option<Id>,
+}
+
+/// Capa de absorción previa al daño: el motor no conoce "escudo" ni
+/// "armadura", solo una var con saldo y una regla `[drena, pasa]` por
+/// canal. Se evalúan en orden; la vida (hp) queda siempre al final.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CapaDef {
+    /// Var de la entidad que financia la capa (saldo > 0 = activa).
+    pub var: String,
+    /// Regla `[drena, pasa]` por canal; ausente = `[100, 0]` (escudo
+    /// normal 1:1). `drena` = % del daño que se paga con la var;
+    /// `pasa` = % del daño que sigue a la siguiente capa/vida.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub canales: HashMap<String, [i32; 2]>,
+}
+
+impl CapaDef {
+    /// Regla del canal: tipo exacto, luego `default`, luego `[100, 0]`.
+    pub fn regla(&self, canal: Option<&str>) -> [i32; 2] {
+        canal
+            .and_then(|c| self.canales.get(c))
+            .or_else(|| self.canales.get("default"))
+            .copied()
+            .unwrap_or([100, 0])
+    }
+}
+
+/// Campo de efecto móvil declarado por un cuerpo (p. ej. una nube de
+/// clima): cada `cada_ticks` ticks aplica los `efectos` a todo cuerpo
+/// sin `sin_efectos` dentro de `radio` (unidades 1024), en su misma
+/// capa. El campo sigue al cuerpo que lo lleva; viaja en el save como
+/// parte de la entidad (v64+) y su fase se deriva del tick, sin estado
+/// propio de pulso.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CampoDef {
+    pub radio: i32,
+    pub cada_ticks: u32,
+    pub efectos: Vec<EfectoDef>,
+}
+
+/// Daño en área al expirar un proyectil (M82.2): radio en unidades
+/// 1024 y daño por cuerpo alcanzado. `celdas` agrega el canal de celdas
+/// (M99): las celdas cuyo centro cae en el radio reciben el mismo golpe
+/// sobre su var de casilla. `falloff` (M106) escala ese daño por
+/// distancia; ausente = plano de siempre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImpactoArea {
+    pub radio: i32,
+    pub danio: i32,
+    /// Daño a celdas del radio; ausente = solo cuerpos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub celdas: Option<DanioCelda>,
+    /// Caída con la distancia; ausente = daño plano (histórico).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub falloff: Option<FalloffArea>,
+    /// Filtro de dominio del splash (M106): solo dañan los cuerpos
+    /// cuya máscara intersecta esta. Es el mismo concepto que
+    /// `AtaqueDef.dominios_ataque` (que gobierna el disparo); el área
+    /// declara el suyo porque el proyectil la lleva sin el arma.
+    /// Ausente = sin filtro (histórico).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dominios_ataque: Option<u64>,
+    /// Override de la política de bando del ataque/proyectil que originó
+    /// el área; ausente = hereda (`false` si no hay origen declarado).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admite_mismo_bando: Option<bool>,
+    /// Efectos temporales a aplicar a cada cuerpo dañado por el área
+    /// (quemado y similares); ausente = sin efectos (histórico).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efectos: Vec<EfectoDef>,
+    /// Si es true, el área no daña cuerpos tras celdas sólidas (hay
+    /// línea de vista desde el centro; las celdas de origen y destino
+    /// no bloquean). Con `celdas`, el daño a celdas va primero: abrir
+    /// un hueco deja pasar el daño a cuerpos en el mismo disparo.
+    /// Ausente/false = atraviesa (histórico).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bloquea: bool,
+}
+
+/// Proyectil en vuelo (M62 Corte 6a): cuerpo de punto con vel
+/// constante, sin steering. Desde 6c-2 lleva `dueño` y lo ignora SOLO
+/// a él (un punto `[0, 0]` con HP se suicidaría a quemarropa); los
+/// proyectiles de un save v4 cargan sin dueño y no excluyen a nadie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proyectil {
+    pub def_id: String,
+    pub pos: Pos,
+    /// Punto de nacimiento real (boca del cañón o centro del cuerpo) en
+    /// unidades 1024: ancla el fogonazo en la vista aunque la torreta
+    /// gire o el dueño se mueva después; `None` en saves viejos.
+    pub origen: Option<Pos>,
+    pub vel: (i32, i32),
+    /// Altura en unidades fijas (M107 Corte 3): 1024 = una capa entera;
+    /// el centro de la capa `c` es `c*1024 + 512`. Es el único eje
+    /// continuo del sistema: los cuerpos siguen discretos por capa.
+    pub z: i32,
+    /// Velocidad vertical (unidades/tick). Sin gravedad: se conserva
+    /// hasta que la fricción del elemento la frene o el guiado la
+    /// re-apunte; jamás acelera cayendo.
+    pub vz: i32,
+    pub danio: i32,
+    /// Tipo que copia la plantilla al nacer (M90).
+    pub canal: Option<String>,
+    pub ttl: u32,
+    pub radio: i32,
+    /// Entidad que lo disparó; el impacto la salta. `None` = era v4
+    /// (sin exclusión, compatibilidad).
+    pub dueño: Option<Id>,
+    /// Víctima fijada al disparar por la IA (M62 Corte 6c-3); el punto
+    /// la apuntaba con lock. `None` = disparo por orden (sin presa).
+    /// El perseguidor (Corte 6b) la usa; hoy viaja en el save y no
+    /// altera la trayectoria.
+    pub target: Option<Id>,
+    /// Máscara de dominios del arma que disparó (M106), copiada al
+    /// nacer: la colisión salta cuerpos fuera de dominio. Viaja en el
+    /// save (v39+); un proyectil viejo sin campo no filtra.
+    pub dominios_ataque: Option<u64>,
+    /// Política de bando del ataque que lo disparó (v56+), copiada al
+    /// nacer: `false` excluye al mismo bando; ausente en saves viejos =
+    /// `false`.
+    pub admite_mismo_bando: bool,
+    /// Punto fijo de llegada (M106, `punto_llegada`): posición
+    /// congelada al nacer contra la que se decide el fuse de área.
+    /// `None` = el área solo revienta al TTL (histórico). Viaja en el
+    /// save (v46+).
+    pub destino: Option<Pos>,
+}
+
+/// Vista de un punto de disparo para los bordes (6c-2): el nacimiento
+/// ya resuelto (unidades 1024), el rumbo del cañón y el cooldown.
+/// El `lock` es la presa de la IA vigente (6c-3) — `None` = punto sin
+/// presa. Los drivers lo leen para pintar; jamás mutan por aquí.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TorretaVista {
+    pub nacimiento: (i32, i32),
+    pub rumbo: i32,
+    pub cooldown: u32,
+    pub lock: Option<u32>,
+    /// Fuego automático encendido (M83.2).
+    pub auto: bool,
+    /// Slot/ítem que materializaron el arma (M92.5b); `None` = base.
+    pub origen: Option<(String, String)>,
+    /// Id del ataque declarado (M93), para que el cliente sepa qué arma es.
+    pub ataque: Option<String>,
+    /// Alcance efectivo del ataque en unidades 1024 (M95); 0 = sin ataque.
+    pub alcance: i32,
+    /// Carga acumulada 0..=1024 (M97).
+    pub carga: i32,
+    /// El cliente mantiene `Cargar` este tick (M97).
+    pub cargando: bool,
+}
+
+
+
+
+/// Snapshot de posiciones e índices por `Id` para el tick: vector denso
+/// cuando los ids son compactos (caso normal; sin hash por cuerpo ni por
+/// consulta de torreta) y mapa disperso si un save trae ids enormes.
+enum TablaIds {
+    Densa {
+        pos: Vec<Option<(i32, i32)>>,
+        indice: Vec<u32>,
+    },
+    Dispersa {
+        pos: FastMap<Id, (i32, i32)>,
+        indice: FastMap<Id, usize>,
+    },
+}
+
+impl Default for TablaIds {
+    fn default() -> Self {
+        TablaIds::Densa {
+            pos: Vec::new(),
+            indice: Vec::new(),
+        }
+    }
+}
+
+impl TablaIds {
+    /// Reutiliza los buffers entre ticks (sin `malloc`/`free` por tick).
+    fn reiniciar(&mut self, entidades: &[Entidad]) {
+        let max_id = entidades.iter().map(|e| e.id.0).max().unwrap_or(0) as usize;
+        if max_id <= 1_000_000 && max_id <= entidades.len().saturating_mul(8).max(4096) {
+            let n = max_id + 1;
+            match self {
+                TablaIds::Densa { pos, indice } => {
+                    pos.clear();
+                    pos.resize(n, None);
+                    indice.clear();
+                    indice.resize(n, u32::MAX);
+                }
+                _ => {
+                    *self = TablaIds::Densa {
+                        pos: vec![None; n],
+                        indice: vec![u32::MAX; n],
+                    }
+                }
+            }
+        } else {
+            match self {
+                TablaIds::Dispersa { pos, indice } => {
+                    pos.clear();
+                    indice.clear();
+                }
+                _ => {
+                    *self = TablaIds::Dispersa {
+                        pos: FastMap::default(),
+                        indice: FastMap::default(),
+                    }
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn insertar(&mut self, id: Id, pos: (i32, i32), indice: usize) {
+        match self {
+            TablaIds::Densa { pos: p, indice: ix } => {
+                let i = id.0 as usize;
+                if i < p.len() {
+                    p[i] = Some(pos);
+                    ix[i] = indice as u32;
+                }
+            }
+            TablaIds::Dispersa { pos: p, indice: ix } => {
+                p.insert(id, pos);
+                ix.insert(id, indice);
+            }
+        }
+    }
+
+    #[inline]
+    fn get(&self, id: &Id) -> Option<&(i32, i32)> {
+        match self {
+            TablaIds::Densa { pos, .. } => pos.get(id.0 as usize).and_then(|p| p.as_ref()),
+            TablaIds::Dispersa { pos, .. } => pos.get(id),
+        }
+    }
+
+    #[inline]
+    fn contains_key(&self, id: &Id) -> bool {
+        match self {
+            TablaIds::Densa { pos, .. } => {
+                pos.get(id.0 as usize).is_some_and(|p| p.is_some())
+            }
+            TablaIds::Dispersa { pos, .. } => pos.contains_key(id),
+        }
+    }
+
+    #[inline]
+    fn indice(&self, id: &Id) -> Option<usize> {
+        match self {
+            TablaIds::Densa { indice, .. } => {
+                let v = indice.get(id.0 as usize).copied().unwrap_or(u32::MAX);
+                (v != u32::MAX).then_some(v as usize)
+            }
+            TablaIds::Dispersa { indice, .. } => indice.get(id).copied(),
+        }
+    }
+}
+
+impl std::ops::Index<&Id> for TablaIds {
+    type Output = (i32, i32);
+    fn index(&self, id: &Id) -> &(i32, i32) {
+        self.get(id).expect("id presente en el snapshot del tick")
+    }
+}
+
+/// Ordena una whitelist `en` por firma y nombre: `EvalCercano` usa
+/// búsqueda binaria sobre ese orden y el orden no tiene semántica.
+pub(crate) fn ordenar_lista_en(en: &mut [String]) {
+    // Por firma primero: la búsqueda binaria descarta con la firma
+    // (sin memcmp) y solo compara cadenas cuando la firma coincide.
+    en.sort_unstable_by(|a, b| {
+        firma_cadena(a)
+            .cmp(&firma_cadena(b))
+            .then_with(|| a.cmp(b))
+    });
+}
+
+/// Ordena las whitelists `en` de un objetivo para que `EvalCercano`
+/// pueda usar búsqueda binaria; el orden no tiene semántica.
+pub(crate) fn ordenar_objetivo_en(objetivo: &mut Objetivo) {
+    if let Objetivo::Cercano { en, .. } = objetivo {
+        ordenar_lista_en(en);
+    }
+}
+
+
+pub(crate) fn ordenar_objetivos_entidad(entidad: &mut Entidad) {
+    if let Some(percepcion) = &mut entidad.percepcion {
+        ordenar_lista_en(&mut percepcion.en);
+    }
+    if let Some(objetivo) = &mut entidad.perseguir {
+        ordenar_objetivo_en(objetivo);
+    }
+    for torreta in &mut entidad.torretas {
+        if let Some(objetivo) = &mut torreta.objetivo {
+            ordenar_objetivo_en(objetivo);
+        }
+    }
+}
+
+
+
+
+
+
+
+/// Elección del más cercano elegible (M62 Corte 8 / Corte 6c-3): la
+/// whitelist `en` nombra **defs**; pertenencia = `def` de la entidad
+/// en esa whitelist (los spawns engenderados por el scheduler son
+/// anónimos en `nombres` pero comparten def). Fallback por nombre
+/// para saves v7 (entidades sin `def` declarada). Empate por
+/// índice de entidad (determinista). Distancia al cuadrado.
+/// Lado mínimo de un cubo espacial en celdas (M106 C3): con lado 1 la
+/// ventana de un alcance de 8 celdas se acerca al disco real; en mapas
+/// grandes el lado crece en potencias de 2 para que la malla densa no
+/// pague millones de celdas por tick.
+const CUBO_LADO: i32 = 4;
+/// Tope de celdas de la malla densa por cubo (el lado se duplica hasta
+/// que la caja de entidades quepa). 160k celdas ≈ 1.25 MB de offsets.
+const MAX_CELDAS_CUBOS: i64 = 160_000;
+
+
+
+
+
+
+/// Malla CSR de bloques ocupados: `offsets[celda]..offsets[celda+1]`
+/// indexa `indices` en orden ascendente de entidad (mismo orden que
+/// recorrían los cubos). Evita un hash por bloque en cada consulta.
+/// Los buffers se reutilizan entre ticks vía el pool de `ScratchTick`:
+/// `counts` vuelve a cero al rellenar `indices` en reversa, así que el
+/// tick siguiente no paga un `memset` de la malla.
+struct MallaCubos {
+    bx0: i32,
+    by0: i32,
+    columnas: usize,
+    filas: usize,
+    counts: Vec<u32>,
+    offsets: Vec<u32>,
+    indices: Vec<usize>,
+}
+
+impl Default for MallaCubos {
+    fn default() -> Self {
+        Self {
+            bx0: 0,
+            by0: 0,
+            columnas: 0,
+            filas: 0,
+            counts: Vec::new(),
+            offsets: Vec::new(),
+            indices: Vec::new(),
+        }
+    }
+}
+
+impl MallaCubos {
+    /// Devuelve `false` si la caja excede el tope de celdas (el llamador
+    /// cae al mapa disperso).
+    fn construir<F: Fn(usize) -> bool>(
+        &mut self,
+        entidades: &[Entidad],
+        lado: i32,
+        incluir: &F,
+    ) -> bool {
+        let shift = lado.trailing_zeros();
+        let mut min_bx = i32::MAX;
+        let mut min_by = i32::MAX;
+        let mut max_bx = i32::MIN;
+        let mut max_by = i32::MIN;
+        let mut activos = 0usize;
+        for (i, e) in entidades.iter().enumerate() {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) || !incluir(i) {
+                continue;
+            }
+            let celda = e.pos.celda();
+            let bx = celda.0 >> shift;
+            let by = celda.1 >> shift;
+            min_bx = min_bx.min(bx);
+            min_by = min_by.min(by);
+            max_bx = max_bx.max(bx);
+            max_by = max_by.max(by);
+            activos += 1;
+        }
+        if activos == 0 {
+            self.bx0 = 0;
+            self.by0 = 0;
+            self.columnas = 0;
+            self.filas = 0;
+            self.offsets.clear();
+            self.offsets.push(0);
+            self.indices.clear();
+            return true;
+        }
+        let columnas_i = max_bx as i64 - min_bx as i64 + 1;
+        let filas_i = max_by as i64 - min_by as i64 + 1;
+        const MAX_CELDAS: i64 = 1 << 20;
+        if columnas_i <= 0
+            || filas_i <= 0
+            || columnas_i.saturating_mul(filas_i) > MAX_CELDAS
+        {
+            return false;
+        }
+        let columnas = columnas_i as usize;
+        let filas = filas_i as usize;
+        let total = columnas * filas;
+        self.bx0 = min_bx;
+        self.by0 = min_by;
+        self.columnas = columnas;
+        self.filas = filas;
+        // `counts` quedó en cero tras el relleno en reversa del tick
+        // anterior; solo se extiende si la malla creció.
+        self.counts.resize(total, 0);
+        for (i, e) in entidades.iter().enumerate() {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) || !incluir(i) {
+                continue;
+            }
+            let celda = e.pos.celda();
+            let bx = ((celda.0 >> shift) - min_bx) as usize;
+            let by = ((celda.1 >> shift) - min_by) as usize;
+            self.counts[by * columnas + bx] += 1;
+        }
+        self.offsets.clear();
+        self.offsets.reserve(total + 1);
+        let mut suma = 0u32;
+        for &c in &self.counts[..total] {
+            self.offsets.push(suma);
+            suma += c;
+        }
+        self.offsets.push(suma);
+        self.indices.resize(suma as usize, 0);
+        // Se rellena desde el final de cada celda recorriendo las
+        // entidades al revés: conserva el orden ascendente y devuelve
+        // `counts` a cero sin otro barrido.
+        for (i, e) in entidades.iter().enumerate().rev() {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) || !incluir(i) {
+                continue;
+            }
+            let celda = e.pos.celda();
+            let bx = ((celda.0 >> shift) - min_bx) as usize;
+            let by = ((celda.1 >> shift) - min_by) as usize;
+            let celda_i = by * columnas + bx;
+            self.counts[celda_i] -= 1;
+            self.indices[(self.offsets[celda_i] + self.counts[celda_i]) as usize] = i;
+        }
+        true
+    }
+}
+
+/// Índice espacial de un conjunto de entidades: malla densa si la caja
+/// de bloques ocupados es chica; si no, mapa disperso.
+enum CubosTickBase {
+    Malla(MallaCubos),
+    Mapa(FastMap<(i32, i32), Vec<usize>>),
+}
+
+impl CubosTickBase {
+    fn nuevo_con(
+        entidades: &[Entidad],
+        lado: i32,
+        incluir: impl Fn(usize) -> bool,
+        pool: &mut Vec<MallaCubos>,
+    ) -> Self {
+        let mut malla = pool.pop().unwrap_or_default();
+        if malla.construir(entidades, lado, &incluir) {
+            return CubosTickBase::Malla(malla);
+        }
+        pool.push(malla);
+        CubosTickBase::Mapa(cubos_espaciales_con(entidades, lado, incluir))
+    }
+
+    fn devolver(self, pool: &mut Vec<MallaCubos>) {
+        if let CubosTickBase::Malla(malla) = self {
+            pool.push(malla);
+        }
+    }
+
+    /// Evalúa directamente los candidatos de la ventana sobre `ev`
+    /// (sin closure por candidato): el cuerpo de `evaluar` queda
+    /// inlineado en el bucle caliente de `elegir_cercano`.
+    #[inline(always)]
+    fn evaluar_en_rango<F: Fn(&Entidad) -> bool>(
+        &self,
+        bloque_min: (i32, i32),
+        bloque_max: (i32, i32),
+        ev: &mut EvalCercano<'_, F>,
+        entidades: &[Entidad],
+    ) {
+        match self {
+            CubosTickBase::Malla(m) => {
+                if m.columnas == 0 || m.filas == 0 {
+                    return;
+                }
+                let bx0 = bloque_min.0.max(m.bx0);
+                let by0 = bloque_min.1.max(m.by0);
+                let bx1 = bloque_max
+                    .0
+                    .min(m.bx0.saturating_add(m.columnas as i32 - 1));
+                let by1 = bloque_max
+                    .1
+                    .min(m.by0.saturating_add(m.filas as i32 - 1));
+                if bx0 > bx1 || by0 > by1 {
+                    return;
+                }
+                let col0 = (bx0 - m.bx0) as usize;
+                let col1 = (bx1 - m.bx0) as usize;
+                for by in by0..=by1 {
+                    // Las celdas de una fila son contiguas en `offsets`:
+                    // su unión es un solo tramo de `indices`, con el
+                    // mismo orden de visita que celda por celda.
+                    let base = (by - m.by0) as usize * m.columnas;
+                    let ini = m.offsets[base + col0] as usize;
+                    let fin = m.offsets[base + col1 + 1] as usize;
+                    for &idx in &m.indices[ini..fin] {
+                        ev.evaluar(idx, &entidades[idx]);
+                    }
+                }
+            }
+            CubosTickBase::Mapa(cubos) => {
+                for by in bloque_min.1..=bloque_max.1 {
+                    for bx in bloque_min.0..=bloque_max.0 {
+                        if let Some(v) = cubos.get(&(bx, by)) {
+                            for &idx in v {
+                                ev.evaluar(idx, &entidades[idx]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Índice espacial del tick: una sola malla o una malla por bando
+/// (para que una torreta no recorra entidades de su propio bando).
+struct CubosTick {
+    lado: i32,
+    unico: Option<CubosTickBase>,
+    por_bando: Vec<(u32, CubosTickBase)>,
+}
+
+impl CubosTick {
+    #[cfg(test)]
+    fn nuevo(entidades: &[Entidad]) -> Self {
+        let lado = lado_cubos(entidades);
+        let mut pool = Vec::new();
+        CubosTick {
+            lado,
+            unico: Some(CubosTickBase::nuevo_con(entidades, lado, |_| true, &mut pool)),
+            por_bando: Vec::new(),
+        }
+    }
+
+    /// Con pocos bandos (≤4) se construye una malla por bando y cada
+    /// consulta con `bando_origen` excluye la propia; con más bandos
+    /// se conserva la malla única para no multiplicar la construcción.
+    fn nuevo_por_bando(
+        entidades: &[Entidad],
+        claves: &ClavesElegir,
+        pool: &mut Vec<MallaCubos>,
+    ) -> Self {
+        if claves.bandos.is_empty() || claves.bandos.len() > 4 {
+            let lado = lado_cubos(entidades);
+            return CubosTick {
+                lado,
+                unico: Some(CubosTickBase::nuevo_con(
+                    entidades,
+                    lado,
+                    |i| claves.puede_elegirse(i, entidades),
+                    pool,
+                )),
+                por_bando: Vec::new(),
+            };
+        }
+        let lado = lado_cubos(entidades);
+        let mut por_bando = Vec::with_capacity(claves.bandos.len() + 1);
+        for id in 0..claves.bandos.len() as u32 {
+            if claves.bando_ids.iter().any(|&b| b == id) {
+                por_bando.push((
+                    id,
+                    CubosTickBase::nuevo_con(
+                        entidades,
+                        lado,
+                        |i| {
+                            claves.bando_ids.get(i).copied() == Some(id)
+                                && claves.puede_elegirse(i, entidades)
+                        },
+                        pool,
+                    ),
+                ));
+            }
+        }
+        if claves.bando_ids.iter().any(|&b| b == u32::MAX) {
+            por_bando.push((
+                u32::MAX,
+                CubosTickBase::nuevo_con(
+                    entidades,
+                    lado,
+                    |i| {
+                        claves.bando_ids.get(i).copied() == Some(u32::MAX)
+                            && claves.puede_elegirse(i, entidades)
+                    },
+                    pool,
+                ),
+            ));
+        }
+        CubosTick {
+            lado,
+            unico: None,
+            por_bando,
+        }
+    }
+
+    /// Regresa las mallas al pool del mundo para reutilizarlas el
+    /// siguiente tick sin volver a asignar.
+    fn devolver(self, pool: &mut Vec<MallaCubos>) {
+        if let Some(base) = self.unico {
+            base.devolver(pool);
+        }
+        for (_, base) in self.por_bando {
+            base.devolver(pool);
+        }
+    }
+
+    #[inline(always)]
+    fn lado(&self) -> i32 {
+        self.lado
+    }
+
+    #[inline(always)]
+    fn filtra_por_bando(&self) -> bool {
+        self.unico.is_none()
+    }
+
+    #[inline(always)]
+    fn evaluar_en_rango<F: Fn(&Entidad) -> bool>(
+        &self,
+        bloque_min: (i32, i32),
+        bloque_max: (i32, i32),
+        excluir_bando: Option<u32>,
+        ev: &mut EvalCercano<'_, F>,
+        entidades: &[Entidad],
+    ) {
+        if let Some(base) = &self.unico {
+            base.evaluar_en_rango(bloque_min, bloque_max, ev, entidades);
+            return;
+        }
+        for (bando, base) in &self.por_bando {
+            if Some(*bando) == excluir_bando {
+                continue;
+            }
+            base.evaluar_en_rango(bloque_min, bloque_max, ev, entidades);
+        }
+    }
+}
+
+
+
+
+
+/// Claves por tick para `elegir_cercano`: firmas de `def` y bando
+/// internado a un entero por índice de entidad. Evita recalcular la
+/// firma y hacer memcmp del bando por cada candidato de cada consulta.
+#[derive(Default)]
+struct ClavesElegir {
+    def_firmas: Vec<u64>,
+    bando_ids: Vec<u32>,
+    bandos: Vec<String>,
+    /// Nombre registrado por ranura para entidades sin `def` (compat
+    /// saves v7): solo las pocas entidades con nombre entran al mapa,
+    /// no una fila por entidad.
+    nombres_entidad: FastMap<usize, String>,
+}
+
+impl ClavesElegir {
+    #[cfg(test)]
+    fn nuevo(entidades: &[Entidad]) -> Self {
+        Self::nuevo_con_nombres(entidades, None)
+    }
+
+    #[cfg(test)]
+    fn nuevo_con_nombres(entidades: &[Entidad], nombres: Option<&HashMap<String, Id>>) -> Self {
+        let mut claves = Self::default();
+        claves.reiniciar(entidades, nombres);
+        claves
+    }
+
+    /// Refresca las claves del tick reutilizando la capacidad de los
+    /// vectores entre ticks.
+    fn reiniciar(&mut self, entidades: &[Entidad], nombres: Option<&HashMap<String, Id>>) {
+        self.def_firmas.clear();
+        self.bando_ids.clear();
+        self.bandos.clear();
+        self.nombres_entidad.clear();
+        let hay_sin_def = entidades.iter().any(|e| e.def.is_none());
+        let por_id: FastMap<Id, &str> = if hay_sin_def {
+            nombres
+                .map(|mapa| mapa.iter().map(|(n, id)| (*id, n.as_str())).collect())
+                .unwrap_or_default()
+        } else {
+            FastMap::default()
+        };
+        for (i, e) in entidades.iter().enumerate() {
+            if hay_sin_def
+                && e.def.is_none()
+                && let Some(nombre) = por_id.get(&e.id)
+            {
+                self.nombres_entidad.insert(i, (*nombre).to_string());
+            }
+            self.def_firmas.push(e.def.as_deref().map_or(0, firma_cadena));
+            let id = if let Some(bando) = e.bando.as_deref() {
+                if let Some(pos) = self.bandos.iter().position(|b| b == bando) {
+                    pos as u32
+                } else {
+                    let pos = self.bandos.len() as u32;
+                    self.bandos.push(bando.to_string());
+                    pos
+                }
+            } else {
+                u32::MAX
+            };
+            self.bando_ids.push(id);
+        }
+    }
+
+    /// Nombre del bando internado para la ranura `i` sin clonar el
+    /// `String` de la entidad: el bloque de torretas lo necesita en cada
+    /// punto y un `clone` por torreta y tick asignaba de más.
+    fn bando_de_indice(&self, i: usize) -> Option<&str> {
+        let id = *self.bando_ids.get(i)?;
+        if id == u32::MAX {
+            None
+        } else {
+            self.bandos.get(id as usize).map(|b| b.as_str())
+        }
+    }
+
+    fn id_bando(&self, bando: &str) -> Option<u32> {
+        // Fast path: los llamadores del paso toman el `&str` de
+        // `bando_de_indice` (mismo buffer que `self.bandos`); comparar
+        // puntero y largo evita un `memcmp` por consulta.
+        for (i, b) in self.bandos.iter().enumerate() {
+            if b.len() == bando.len() && std::ptr::eq(b.as_ptr(), bando.as_ptr()) {
+                return Some(i as u32);
+            }
+        }
+        self.bandos
+            .iter()
+            .position(|b| b == bando)
+            .map(|i| i as u32)
+    }
+
+    ///`elegir_cercano` solo puede elegir por def o, sin def, por nombre
+    /// registrado: un cuerpo sin def ni nombre nunca pasa la membresía de
+    /// la whitelist. Los cubos del tick lo omiten y ahorran evaluarlo en
+    /// cada consulta.
+    fn puede_elegirse(&self, i: usize, entidades: &[Entidad]) -> bool {
+        entidades.get(i).is_some_and(|e| e.def.is_some())
+            || self.nombres_entidad.contains_key(&i)
+    }
+}
+
+struct EvalCercano<'a, F: Fn(&Entidad) -> bool> {
+    en: &'a [String],
+    firmas_en: [u64; 8],
+    en_corta: bool,
+    def_firmas: Option<&'a [u64]>,
+    nombres_entidad: Option<&'a FastMap<usize, String>>,
+    bando_ids: Option<&'a [u32]>,
+    bando_id_origen: Option<u32>,
+    bando_origen: Option<&'a str>,
+    bando_filtrado: bool,
+    solo_mismo_bando: bool,
+    self_id: Id,
+    excluir: &'a [Id],
+    origen: (i32, i32),
+    radio2: Option<i64>,
+    dominios_ataque: Option<u64>,
+    nombres: &'a HashMap<String, Id>,
+    visible: &'a F,
+    mejor: Option<(i64, usize, Id)>,
+}
+
+impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
+    #[inline(always)]
+    fn evaluar(&mut self, idx: usize, e: &Entidad) {
+        if e.id == self.self_id || (!self.excluir.is_empty() && self.excluir.contains(&e.id)) {
+            return;
+        }
+        // El pasajero suspendido no es elegible ni con barrido completo;
+        // un cuerpo `sin_blanco` tampoco es blanco de nadie.
+        if matches!(e.ubicacion, Ubicacion::DentroDe(_)) || e.sin_blanco {
+            return;
+        }
+        // Filtro de dominio (máscara de bits) antes de distancia y
+        // whitelist: descarta candidatos baratos que jamás podrían
+        // ser blanco de este ataque.
+        if !admite_dominio_ataque(self.dominios_ataque, e.dominios) {
+            return;
+        }
+        // Sin `def`, la elegibilidad solo depende del nombre registrado
+        // (casi siempre ausente): se descarta antes de medir distancia.
+        if e.def.is_none() {
+            let elegible = match self.nombres_entidad {
+                Some(nombres) => match nombres.get(&idx).map(String::as_str) {
+                    Some(nombre) => {
+                        let f = firma_cadena(nombre);
+                        if self.en_corta {
+                            self.firmas_en
+                                .iter()
+                                .zip(self.en.iter())
+                                .any(|(firma, en)| *firma == f && en == nombre)
+                        } else {
+                            en_contiene_ordenada(self.en, nombre, f)
+                        }
+                    }
+                    None => false,
+                },
+                None => self
+                    .nombres
+                    .iter()
+                    .find(|(_, id)| **id == e.id)
+                    .is_some_and(|(n, _)| self.en.iter().any(|en| en == n)),
+            };
+            if !elegible {
+                return;
+            }
+        }
+        if !self.bando_filtrado {
+            if self.solo_mismo_bando {
+                let mismo = match (self.bando_ids, self.bando_id_origen, self.bando_origen) {
+                    (Some(ids), Some(id_origen), _) => {
+                        ids.get(idx).copied() == Some(id_origen)
+                    }
+                    (_, _, Some(bando)) => e.bando.as_deref() == Some(bando),
+                    _ => false,
+                };
+                if !mismo {
+                    return;
+                }
+            } else if let Some(ids) = self.bando_ids {
+                if let Some(id_bando) = self.bando_id_origen
+                    && ids.get(idx).copied() == Some(id_bando)
+                {
+                    return;
+                }
+            } else if let Some(bando) = self.bando_origen {
+                if e.bando.as_deref() == Some(bando) {
+                    return;
+                }
+            }
+        }
+        let dx = e.pos.x as i64 - self.origen.0 as i64;
+        let dy = e.pos.y as i64 - self.origen.1 as i64;
+        let dist2 = dx * dx + dy * dy;
+        if self.radio2.is_some_and(|r2| dist2 > r2) {
+            return;
+        }
+        // La visibilidad (raycast LOS) se evalúa al final y solo
+        // si este candidato puede ganar: con (dist2, índice) ya
+        // empatado o peor que el mejor, la comparación lexicográfica
+        // nunca lo elegiría — mismo elegido, sin pagar el raycast
+        // por cada candidato de la ventana.
+        if let Some((md, mi, _)) = self.mejor
+            && (dist2 > md || (dist2 == md && idx >= mi))
+        {
+            return;
+        }
+        // Distancia/radio y guard van antes de la elegibilidad: son
+        // filtros puros y más baratos que recorrer la whitelist.
+        let elegible = match &e.def {
+            Some(def) if self.en_corta => {
+                let f = match self.def_firmas {
+                    Some(firmas) => firmas.get(idx).copied().unwrap_or(0),
+                    None => firma_cadena(def),
+                };
+                self.firmas_en
+                    .iter()
+                    .zip(self.en.iter())
+                    .any(|(firma, n)| *firma == f && n == def)
+            }
+            // Las listas largas se ordenan al nacer/cargar el cuerpo:
+            // búsqueda binaria en vez de recorrer 100+ nombres por
+            // candidato (las listas cortas usan firmas_en).
+            Some(def) => {
+                let f = self
+                    .def_firmas
+                    .map(|firmas| firmas.get(idx).copied().unwrap_or(0))
+                    .unwrap_or_else(|| firma_cadena(def));
+                en_contiene_ordenada(self.en, def, f)
+            }
+            // Sin `def`: la membresía por nombre ya se comprobó antes
+            // de la distancia (solo queda el guard/radio/LOS).
+            None => true,
+        };
+        if !elegible {
+            return;
+        }
+        if !(self.visible)(e) {
+            return;
+        }
+        let gana = match self.mejor {
+            None => true,
+            Some((md, mi, mid)) => {
+                dist2 < md
+                    || (dist2 == md && (idx < mi || (idx == mi && e.id.0 < mid.0)))
+            }
+        };
+        if gana {
+            self.mejor = Some((dist2, idx, e.id));
+        }
+    }
+}
+
+type CubosQuery<'a> = (&'a CubosTick, (i32, i32), Option<i32>);
+
+
+/// Hecho del mundo (M80.4): suceso con sus actores, interno al paso.
+/// La `Noticia` es su proyección pública (tipo + id, sin daño ni
+/// agresor). El bus existe para que las capas de reacción/IA consuman
+/// hechos sin que el motor conozca la política del contenido.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Hecho {
+    Dano {
+        victima: Id,
+        agresor: Option<Id>,
+        cantidad: i32,
+        canal: Option<String>,
+    },
+    Muerte {
+        victima: Id,
+        agresor: Option<Id>,
+    },
+    Aparicion {
+        id: Id,
+    },
+    Disparo {
+        tirador: Id,
+    },
+    FinRuta {
+        id: Id,
+    },
+}
+
+
+
+/// Noticia del mundo (M62 Corte 19 / D9): un evento que el mundo
+/// encoló — muerte de un cuerpo, aparición por cron/construcción o
+/// fin de ruta. El anillo vive en el mundo (tope 64) y viaja en el
+/// save v19 (M79.1); los seq son monótonos del mundo entero.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Noticia {
+    pub seq: u64,
+    pub tick: u64,
+    /// Tipo discreto; el estado lo publica como dato. Los del
+    /// motor son `muerte`/`aparicion`/`fin_ruta`; el contenido
+    /// declara los suyos vía la acción de cron `noticia`.
+    pub tipo: String,
+    /// Id numérico del actor principal de la noticia.
+    pub id: u64,
+    /// Dato deliberado del emisor (p. ej. el nivel de clima nuevo);
+    /// 0 cuando no aplica.
+    pub valor: i64,
+}
+
+const NOTICIA_TOPE: usize = 64;
+
+/// Acción de celda ya compilada (M87.1): el faro resolvió ids canónicos
+/// y coordenadas; el runtime solo ejecuta contra el registro sparse. El
+/// barrido `SetTiles` nunca recorre el mapa: solo celdas tocadas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccionCelda {
+    VarCelda {
+        x: i32,
+        y: i32,
+        var: String,
+        op: VarOp,
+        valor: i64,
+        /// Capa de la pila (M89); ausente = cima.
+        entrada: Option<u16>,
+    },
+    SetTile {
+        x: i32,
+        y: i32,
+        tile: u16,
+        /// Capa de la pila (M89); ausente = cima.
+        entrada: Option<u16>,
+    },
+    SetTiles {
+        si_tile: u16,
+        tile: u16,
+        /// Capa que barre (M89); ausente = cima.
+        entrada: Option<u16>,
+    },
+}
+
+/// Área de una acción de contenido (M92.5), ya en unidades 1024: el
+/// `dx`/`dy`/`radio` del vocabulario compartido vienen en celdas y el
+/// faro los convierte. El centro es el asiento declarado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccionArea {
+    pub dx: i32,
+    pub dy: i32,
+    pub radio: i32,
+    pub danio: i32,
+    /// Canal del daño (M90 C3); `None` = neutro.
+    pub canal: Option<String>,
+}
+
+/// Acción de evento reducida al subset que MVS-R evalúa. El descriptor
+/// compartido (`GameAction`) ya pasó por el faro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum AccionEvento {
+    AddVar {
+        var: String,
+        value: i64,
+    },
+    /// `add_var` con scope propio: suma a la var homónima de la
+    /// entidad sujeto del hecho (el tirador en `disparo`); si esa
+    /// entidad no declara la var, la regla no le aplica nada.
+    AddVarActor {
+        var: String,
+        value: i64,
+    },
+    Celda(AccionCelda),
+    Area(AccionArea),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReglaEventoRuntime {
+    pub(crate) cuando: Evento,
+    pub(crate) acciones: Vec<AccionEvento>,
+}
+
+/// Efecto de ítem compilado al subset realtime. `give_vars` ya viene
+/// ordenado por clave para que dos cargas produzcan el mismo runtime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemRuntime {
+    pub da_var: Vec<(String, i64)>,
+    /// Curación de hp que aplica el ítem (M80.6); 0 = no cura.
+    pub heal: i32,
+    /// Tags de contenido (M92.2): los filtros de contenedor los leen.
+    pub tags: Vec<String>,
+    /// Dimensiones de capacidad (M92.6): `masa`/`volumen`/…
+    pub dimensiones: HashMap<String, u32>,
+    /// Modificadores de stats al equipar (M92.4), en el orden declarado.
+    pub modificadores: Vec<Modificador>,
+    /// Ataque que el ítem aporta al equiparse (M92.5); necesita un slot
+    /// con `emisor` para volverse torreta.
+    pub ataque: Option<AtaqueDef>,
+    /// Capas de absorción que el ítem aporta al estar equipado.
+    pub capas: Vec<CapaDef>,
+}
+
+impl ItemRuntime {
+    pub fn desde(def: &ItemDef) -> Self {
+        let mut da_var: Vec<(String, i64)> = def
+            .da_var
+            .iter()
+            .map(|(var, delta)| (var.clone(), *delta as i64))
+            .collect();
+        da_var.sort_by(|a, b| a.0.cmp(&b.0));
+        Self {
+            da_var,
+            heal: def.heal as i32,
+            tags: def.tags.clone(),
+            dimensiones: def.dimensiones.clone(),
+            modificadores: def.modificadores.clone(),
+            ataque: def.ataque.clone(),
+            capas: def.capas.clone(),
+        }
+    }
+}
+
+/// Stats efectivos de un cuerpo (M92.4): base + modificadores de los
+/// ítems equipados + efecto del tile. No se guardan: se recalculan y el
+/// save conserva la base declarada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Estadisticas {
+    pub vel_max: i32,
+    pub agilidad: i32,
+    pub fric: i32,
+    /// `None` = sin tope (inmortal); un modificador no lo inventa.
+    pub hp_max: Option<i32>,
+    pub radio: i32,
+}
+
+/// Tabla densa de paso por dominios: `pasa` responde celda a celda y
+/// `clara` (bitset) resume si la ventana 3x3 alrededor de la celda pasa,
+/// que es el predicado de `recta_pasa`; se guardan juntas para que toda
+/// invalidación de `pasa` invalide también `clara`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TablaPaso {
+    pasa: Vec<bool>,
+    clara: Vec<u64>,
+    /// Costo de entrar por celda (0 = bloqueada); vacío si el mapa
+    /// excede el tope de memoria para la tabla de costos.
+    costos: Vec<u32>,
+}
+
+
+
+/// Buffers de trabajo reutilizados entre ticks (no son estado del
+/// mundo: `Clone`/`PartialEq` los tratan como vacíos para no contaminar
+/// la semántica ni el coste de clonar/comparar un mundo). Se sacan con
+/// `mem::take` al entrar en `paso_interno` y se devuelven al salir.
+#[derive(Default)]
+struct ScratchTick {
+    tabla_ids: TablaIds,
+    claves: ClavesElegir,
+    cubos_pool: Vec<MallaCubos>,
+    destino_ruta: Vec<Option<(i32, i32)>>,
+    destino_camino: Vec<Option<(i32, i32)>>,
+    destino_ia_map: Vec<Option<(i32, i32)>>,
+    destino_campo: Vec<Option<(i32, i32)>>,
+    trabajos_campo: Vec<(usize, Pos, u64, i32, (i32, i32))>,
+    sep: Vec<navegacion::CuerpoSep>,
+    sep_empuje: Vec<(i64, i64)>,
+    sep_cabezas: Vec<u32>,
+    sep_siguiente: Vec<u32>,
+    sep_radios: Vec<u32>,
+    sep_toca: Vec<u32>,
+    sep_geom: Option<(u32, usize, usize, i64, i64)>,
+}
+
+impl Clone for ScratchTick {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl PartialEq for ScratchTick {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for ScratchTick {}
+
+impl std::fmt::Debug for ScratchTick {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ScratchTick")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mundo {
+    pub(crate) tick: u64,
+    pub(crate) semilla: u64,
+    pub(crate) entidades: Vec<Entidad>,
+    /// Impulsos de retroceso vivos (id -> velocidad extra en
+    /// miliceldas/tick): transitorio en memoria, NO viaja en el save
+    /// (un brinco a mitad de partida grabada se pierde al recargar,
+    /// como el foco transitorio). Decae en la fase de movimiento.
+    pub(crate) empuje_pendiente: HashMap<Id, (i32, i32)>,
+    pub(crate) proyectiles: Vec<Proyectil>,
+    pub(crate) plantillas_proy: Vec<ProyectilDef>,
+    rng: Rng,
+    pub(crate) siguiente_id: u32,
+    /// Nombre declarado en el spawn → id numérico; el steering lo usa.
+    pub(crate) nombres: HashMap<String, Id>,
+    mapa: Option<Mapa>,
+    /// Modo de capas Z del juego (M107, `capas_z` del manifiesto):
+    /// contenido, no estado —se rehidrata al cargar—. Sin el modo, los
+    /// estratos son pila M89 y todo cuerpo vive en la cima, como siempre.
+    capas_z: bool,
+    /// Catálogo de tiles del manifiesto: contenido, no estado persistido.
+    tiles: TileCatalog,
+    /// Caché densa de paso/vista por id de tile (derivada de `tiles`).
+    tile_pasa: Vec<Option<u64>>,
+    tile_vista: Vec<Option<u64>>,
+    /// Coste de entrar por id de tile (derivado de `tiles` en `con_tiles`).
+    tile_costos: Vec<Option<u32>>,
+    /// Mismo coste en tabla densa de id `u16` (None/ausente = 1024) para
+    /// el llenado caliente de `TablaPaso` sin Option ni bounds check.
+    tile_costos_denso: Vec<u32>,
+    /// Modificadores de efecto por id de tile: evitan resolver el
+    /// `TileDef` del BTreeMap en las stats efectivas por cuerpo.
+    tile_efecto_mods: Vec<Box<[Modificador]>>,
+    /// ¿Algún tile declara modificadores de efecto?
+    hay_efecto_tiles: bool,
+    /// ¿Algún tile modifica `Stat::Radio`? Si no, el radio efectivo
+    /// de un cuerpo sin equipo/efectos es su radio base (fast path de
+    /// los chequeos de nacimiento).
+    hay_efecto_radio: bool,
+    /// Estado vivo de casillas tocadas; la clave es la celda y la
+    /// entrada de la pila (M89), con la cima como comportamiento por
+    /// omisión. Una capa inferior no duplica la física: `solidos` sigue
+    /// leyendo la cima.
+    casillas: BTreeMap<(i32, i32, u16), CasillaRuntime>,
+    /// Drops por celda (M91): sparse; la clave es la celda y las pilas
+    /// van ordenadas por ítem. No son entidades: no entran al censo,
+    /// al tick ni al render de cuerpos.
+    pub(crate) drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
+    /// Definiciones y estado de las vars globales (M62 Corte 7). Las
+    /// defs son del contenido; el estado viaja en el save.
+    pub(crate) vars_globales_def: HashMap<String, VarDef>,
+    pub(crate) vars: HashMap<String, i64>,
+    /// Vars globales que el HUD pinta, en el orden declarado; vacío
+    /// = el HUD no pinta nada.
+    pub(crate) hud_vars: Vec<String>,
+    /// Defs de stocks por bando (M79 C1): `bando -> var -> VarDef`.
+    pub(crate) stocks_def: HashMap<String, HashMap<String, VarDef>>,
+    /// Estado de los stocks por bando; viaja en el save.
+    pub(crate) stocks: HashMap<String, HashMap<String, i64>>,
+    /// Recetas de producción por def de productor (M79 C3); contenido,
+    /// no viaja en el save.
+    /// Defs de spawn declarados (xnom key = id del spawn/def) con su
+    /// cuerpo completo. Sustenta `Orden::Engendrar` y el cron (M101);
+    /// no es contenido persistido.
+    pub(crate) spawn_defs: HashMap<String, Cuerpo>,
+    /// Huella del manifiesto del que nació este mundo (D6 purga
+    /// M106): el save la viaja y `cargar_sobre` la verifica contra
+    /// el manifiesto destino. Vacía en mundos de test/manual.
+    pub(crate) manifiesto_hash: String,
+    /// Reglas del cron del manifiesto (M101): se aplican al inicio de
+    /// cada paso; el contenido es la única fuente. No viaja en el save.
+    pub(crate) cron: Vec<CronEntry>,
+    /// Tick en que el cron ya se aplicó; evita duplicarlo cuando el
+    /// driver lo llama antes del paso. Runtime: no viaja en el save.
+    pub(crate) cron_aplicado: Option<u64>,
+    /// El camino declarado por el juego (Corte 10): vacío = sin camino.
+    /// No es estado; viaja de la mano del mapa (el manifiesto lo manda).
+    pub(crate) ruta: Vec<Pos>,
+    /// Anillo de noticias del mundo (Corte 19 / D9). Runtime:
+    /// nunca viaja en el save; `seq` es global y monótona.
+    noticias: VecDeque<Noticia>,
+    seq_noticias: u64,
+    /// Hechos del paso (M80.4): se acumulan y se drenan al final del
+    /// tick; no viajan en el save (el mundo no se guarda a media fase).
+    hechos: Vec<Hecho>,
+    /// Efectos transitorios para los drivers (Corte 27): no viajan en
+    /// el save, como `Noticia`; se drenan después de cada tick.
+    pub(crate) efectos: Vec<crate::efectos::Effect>,
+    /// Último fin observado: evita repetir el efecto en cada tick.
+    pub(crate) ultimo_fin: Option<crate::efectos::FinEstado>,
+    /// Revisión monótona de la sesión (Corte 20 / D8): sube con
+    /// cualquier mutación observable del mundo. No viaja en el save;
+    /// calculada por `Agencia` sobre la `Foto` del mundo.
+    revision: u64,
+    foto: crate::agencia::Foto,
+    /// Asiento declarado por el manifiesto (Corte 9.1): el cuerpo
+    /// que maneja el humano. Lo cablea el faro; sin él no hay ofertas
+    /// `avatar`.
+    asiento: Option<Id>,
+    /// Actores controlados por un cliente externo (M104.0.3): la IA
+    /// interna no decide por ellos. Runtime/sesión; no viaja en el save.
+    externos: BTreeSet<Id>,
+    /// Reglas de evento ya compiladas al runtime (reset 2b). El
+    /// descriptor compartido se valida en el faro; aquí solo queda lo
+    /// que este motor sabe ejecutar.
+    pub(crate) eventos: Vec<ReglaEventoRuntime>,
+    /// Efectos de ítems compilados al runtime local (Containers 2).
+    pub(crate) items: HashMap<String, ItemRuntime>,
+    /// Usos dirigidos declarados por los ítems (M98); contenido, no
+    /// estado: se rehidrata del manifiesto.
+    pub(crate) usos: HashMap<String, UsoDef>,
+    /// Tags por nombre del manifiesto; se re-deriva al cargar.
+    pub(crate) tags_spawn: HashMap<String, Vec<String>>,
+    /// Bandas declaradas; `None` = sin bandas (think cada tick).
+    pub(crate) bandas: Option<BandasConfig>,
+    /// Campos de flujo cacheados (M105 C1): distancia BFS desde un
+    /// destino, por (dominios, celda, época de anclados). Runtime
+    /// puro: no viaja en el save y se invalida al cambiar el terreno
+    /// o el conjunto de anclados.
+    campos_flujo: FastMap<(u64, i32, i32, u64, i32), Vec<u32>>,
+    campos_orden: VecDeque<(u64, i32, i32, u64, i32)>,
+    campos_epoch: u64,
+    /// Contadores de medición de navegación (L0/L1 de escala):
+    /// construcciones de campo, llamadas a `destino_navegable` y
+    /// aciertos/fallos de recta. Solo lectura para diagnóstico;
+    /// no entran a la Foto, al save ni al replay.
+    stats_campos: std::cell::Cell<u64>,
+    stats_navegable: std::cell::Cell<u64>,
+    stats_recta_llamadas: std::cell::Cell<u64>,
+    stats_recta_pasa: std::cell::Cell<u64>,
+    /// Navegación gruesa por bloques de 16×16 (escala L2): tabla de
+    /// bloques transitables por (dominios, radio, época) y campos BFS
+    /// por bloque destino, ambos derivados del terreno y acotados por
+    /// bytes en caché. Reemplazan al campo fino global en el steering
+    /// (el fino queda para `campo_hacia`/`camino_hacia` de clientes).
+    bloques_pasa: std::cell::RefCell<FastMap<(u64, i32, u64), (Vec<bool>, Vec<u32>)>>,
+    bloques_pasa_orden: std::cell::RefCell<VecDeque<(u64, i32, u64)>>,
+    bloques_pasa_bytes: std::cell::Cell<usize>,
+    campos_bloque: std::cell::RefCell<FastMap<(u64, i32, i32, u64, i32), Vec<u32>>>,
+    campos_bloque_orden: std::cell::RefCell<VecDeque<(u64, i32, i32, u64, i32)>>,
+    campos_bloque_bytes: std::cell::Cell<usize>,
+    /// Tabla densa de visibilidad por (máscara vista, capa): bits por
+    /// celda, construida una vez y reutilizada por cada LOS del tick.
+    vistas_tabla: std::cell::RefCell<FastMap<(u64, u16, bool), Vec<u64>>>,
+    /// Bordes entre bloques con al menos un par de celdas pasables
+    /// adyacentes (portal real): sin esto el grafo grueso cruza muros.
+    bordes_conectados: std::cell::RefCell<
+        FastMap<(i32, i32, i32, i32, u64, u64, i32, bool), Option<(i32, i32)>>,
+    >,
+    borde_denso: std::cell::RefCell<BordeDensoCache>,
+    /// Máscara por (dominios, radio) de celdas cuyo disco de radio
+    /// cabe en la tabla de paso (mismo disco exacto que el A*): se
+    /// construye una vez por radio en vez de repetir `disco_ok_en`
+    /// en cada borde o cada celda de bloque.
+    pasa_disco: std::cell::RefCell<FastMap<(u64, i32), Vec<bool>>>,
+    /// Campos locales de ventana (bloque destino ±1) para el tramo
+    /// final exacto dentro del bloque.
+    campos_locales: std::cell::RefCell<FastMap<(u64, i32, i32, u64, i32), (i32, i32, Vec<u32>)>>,
+    campos_locales_orden: std::cell::RefCell<VecDeque<(u64, i32, i32, u64, i32)>>,
+    campos_locales_bytes: std::cell::Cell<usize>,
+    /// Segmentos de `camino_local_ponderado` ya resueltos, por par
+    /// exacto de celdas: las rutas de un ejercito comparten tramos
+    /// (las entradas de bloque se repiten entre ordenes).
+    segmentos_camino: std::cell::RefCell<
+        FastMap<(i32, i32, i32, i32, u64, i32, u64), Vec<Pos>>,
+    >,
+    segmentos_camino_orden: std::cell::RefCell<VecDeque<(i32, i32, i32, i32, u64, i32, u64)>>,
+    segmentos_camino_bytes: std::cell::Cell<usize>,
+    stats_bloques: std::cell::Cell<u64>,
+    stats_locales: std::cell::Cell<u64>,
+    /// Construcciones de navegación gastadas en el paso corriente
+    /// (presupuesto determinista en unidades de trabajo, L2).
+    stats_presupuesto: std::cell::Cell<u64>,
+    /// Tablas de paso por dominios para el BFS de campos: dependen
+    /// solo del terreno (tiles + casillas), no de los anclados, así
+    /// que sobreviven a la época de anclados y solo se limpian con
+    /// el terreno (como `campos_flujo`). RefCell porque
+    /// `construir_campo` recibe `&self`.
+    pasa_tablas: std::cell::RefCell<FastMap<u64, TablaPaso>>,
+    /// Profundidad viva de `aplicar_area_bando` en esta pila (C3
+    /// purga M106): la cadena área→muerte→área es síncrona y sin
+    /// cota desbordaba la pila con contenido cíclico. Invariante
+    /// del motor, no primitiva de autor.
+    profundidad_area: u32,
+    /// Scratch reutilizable del tick (ver `ScratchTick`).
+    scratch_tick: ScratchTick,
+}
+
+/// Daño tras el falloff (M106): sin falloff es el daño pleno; con
+/// falloff interpola lineal entre el centro (100 %) y el borde
+/// (`piso` %). Entero y determinista: el redondeo es hacia abajo,
+/// así que un daño chico en el borde puede redondear a cero.
+pub(crate) fn danio_con_falloff(
+    danio: i32,
+    dist: i64,
+    radio: i32,
+    falloff: Option<&FalloffArea>,
+) -> i32 {
+    let Some(falloff) = falloff else {
+        return danio;
+    };
+    if radio <= 0 || danio <= 0 {
+        return danio;
+    }
+    let piso = falloff.piso.clamp(0, 100) as i64;
+    let dist = dist.clamp(0, radio as i64);
+    // Piso exacto de la interpolación lineal, sin truncamientos
+    // intermedios: danio * (100*radio - dist*(100-piso)) / (100*radio).
+    let numerador = danio as i64 * (100 * radio as i64 - dist * (100 - piso));
+    (numerador / (100 * radio as i64)) as i32
+}
+
+/// ¿Puede este ataque dañar a un cuerpo con la máscara de dominios
+/// dada? (M106) Sin máscara declarada, todo es elegible (histórico);
+/// con máscara, el blanco debe compartir al menos un bit — su
+/// identidad de dominio es su propia máscara de paso. Predicado único:
+/// targeting, oferta de
+/// agencia y filtro de área consultan esta misma función.
+/// ¿La relación de bando permite dañar/elegir a `bando_objetivo` desde
+/// `bando_origen`? Solo se excluye cuando ambos declaran el mismo bando y
+/// el filtro no admite el mismo bando; sin bando no hay relación que
+/// excluir (semántica histórica de agencia y áreas).
+pub(crate) fn admite_bando_ataque(
+    solo_mismo_bando: bool,
+    admite_mismo_bando: bool,
+    bando_origen: Option<&str>,
+    bando_objetivo: Option<&str>,
+) -> bool {
+    if solo_mismo_bando {
+        return matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b);
+    }
+    admite_mismo_bando
+        || !matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b)
+}
+
+pub(crate) fn admite_bando_ataque_ids(
+    solo_mismo_bando: bool,
+    admite_mismo_bando: bool,
+    bando_origen: Option<u32>,
+    bando_objetivo: Option<u32>,
+) -> bool {
+    if solo_mismo_bando {
+        return matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b);
+    }
+    admite_mismo_bando
+        || !matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b)
+}
+
+pub(crate) fn admite_dominio_ataque(mascara: Option<u64>, dominios_blanco: u64) -> bool {
+    mascara.is_none_or(|m| dominios_blanco & m != 0)
+}
+
+pub(crate) fn isqrt(n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    if n < (1i64 << 52) {
+        // Rango exacto en f64: sqrt IEEE se redondea correctamente y
+        // la corrección entera garantiza el piso exacto aunque el
+        // redondeo caiga a un lado del entero.
+        let mut x = (n as f64).sqrt() as i64;
+        while (x + 1) * (x + 1) <= n {
+            x += 1;
+        }
+        while x * x > n {
+            x -= 1;
+        }
+        return x;
+    }
+    // Semilla por bits: cota superior holgada (x0 ≤ 2·√n), así
+    // Newton entero converge en pocas iteraciones (mismo resultado piso).
+    let bits = 64 - n.leading_zeros();
+    let mut x = 1i64 << ((bits + 1) / 2);
+    loop {
+        let y = (x + n / x) / 2;
+        if y >= x {
+            return x;
+        }
+        x = y;
+    }
+}
+
+/// Distancia entera punto↔segmento (1024 fija); el proyectil viaja
+/// por segmentos y el círculo lo atraviesa (M62 Corte 15).
+pub(crate) fn distancia_segmento_punto(a: (i64, i64), b: (i64, i64), p: (i64, i64)) -> i64 {
+    let (abx, aby) = (b.0 - a.0, b.1 - a.1);
+    let len2 = abx * abx + aby * aby;
+    let (dx, dy) = (p.0 - a.0, p.1 - a.1);
+    // t en [0, 1024]: la proyección del punto sobre el segmento, fija
+    // en los extremos (más cerca que cualquier interior = el extremo).
+    let t = if len2 == 0 {
+        0
+    } else {
+        ((dx * abx + dy * aby) * 1024 / len2).clamp(0, 1024)
+    };
+    let (cx, cy) = (a.0 + abx * t / 1024, a.1 + aby * t / 1024);
+    isqrt((p.0 - cx) * (p.0 - cx) + (p.1 - cy) * (p.1 - cy))
+}
+
+
+
+
+/// Acumulador de una pasada de stats: aplica los `Add` al instante y
+/// retiene los `Mult` (en pila hasta 4; el excedente raro en `Vec`)
+/// para aplicarlos después en el mismo orden. Evita recorrer y ordenar
+/// las fuentes dos veces y armar un `Vec` por cuerpo/tick.
+struct ModosEfectivos {
+    stats: Estadisticas,
+    mult: [Modificador; 4],
+    n_mult: usize,
+    mult_extra: Vec<Modificador>,
+}
+
+impl ModosEfectivos {
+    fn nuevo(stats: Estadisticas) -> Self {
+        Self {
+            stats,
+            mult: [Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 0,
+            }; 4],
+            n_mult: 0,
+            mult_extra: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn empujar(&mut self, m: Modificador) {
+        match m.op {
+            Op::Add => aplicar_a_stat(&mut self.stats, m),
+            Op::Mult => {
+                if self.n_mult < self.mult.len() {
+                    self.mult[self.n_mult] = m;
+                    self.n_mult += 1;
+                } else {
+                    self.mult_extra.push(m);
+                }
+            }
+        }
+    }
+
+    fn terminar(mut self) -> Estadisticas {
+        for i in 0..self.n_mult {
+            aplicar_a_stat(&mut self.stats, self.mult[i]);
+        }
+        for m in self.mult_extra {
+            aplicar_a_stat(&mut self.stats, m);
+        }
+        self.stats
+    }
+}
+
+/// Buffers reutilizables del A* local (un hilo por mundo de prueba):
+/// sin estado entre ticks; cada búsqueda reescribe lo que lee
+/// (`previo` solo se escribe al relajar, `costo_v` borde+interior).
+#[derive(Default)]
+struct ScratchCaminoLocal {
+    bloqueado: Vec<bool>,
+    bloqueados_pad: Vec<usize>,
+    costo_v: Vec<u32>,
+    heur: Vec<u32>,
+    hcol: Vec<u32>,
+    dist: Vec<u32>,
+    previo: Vec<u32>,
+    cola: std::collections::BinaryHeap<std::cmp::Reverse<u128>>,
+    celdas: Vec<(i32, i32)>,
+}
+
+thread_local! {
+    static SCRATCH_CAMINO_LOCAL: std::cell::RefCell<ScratchCaminoLocal> =
+        std::cell::RefCell::new(ScratchCaminoLocal::default());
+}
+
+/// Caché densa de portales para el contexto (dominios, época, radio,
+/// anclados) vigente: la consulta por arista en el Dijkstra de bloques
+/// es ~450k/50 ticks y casi siempre acierta; la generación por celda
+/// evita rellenar el vector al cambiar de contexto.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct BordeDenso {
+    ctx: Option<(u64, u64, i32, bool)>,
+    generacion: u64,
+    bw: i32,
+    bh: i32,
+    celdas: Vec<(u64, u64)>,
+    /// Estado por arista para el Dijkstra: 0 desconocido, 1 sin portal,
+    /// 2 con portal. Evita cargar el par `(marca, valor)` en cada vecino.
+    ok: Vec<u8>,
+}
+
+/// Varios contextos vivos a la vez (p. ej. ejércitos con radios 300/500):
+/// un solo slot obligaba a limpiar `ok` (bw*bh*4 bytes) en cada cambio de
+/// contexto, dominante en mapas XL con muchos agentes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BordeDensoCache {
+    slots: [BordeDenso; BordeDensoCache::MAX_SLOTS],
+}
+
+impl Default for BordeDensoCache {
+    fn default() -> Self {
+        Self {
+            slots: std::array::from_fn(|_| BordeDenso::default()),
+        }
+    }
+}
+
+impl BordeDensoCache {
+    const MAX_SLOTS: usize = 4;
+}
+
+const BORDE_SIN_PORTAL: u64 = u64::MAX;
+
+/// Ids de tile `u16` completos: `tile_pasa` se indexa por id crudo en
+/// el llenado caliente de la tabla de paso sin comprobación de rango.
+const TILES_DENSOS: usize = u16::MAX as usize + 1;
+
+/// Vista de solo lectura del terreno para el predicado de paso (M88):
+/// mapa, overrides de casilla y caché densa de tiles. La misma regla
+/// sirve al movimiento, al A* y al engendrado.
+struct Terreno<'a> {
+    mapa: Option<&'a Mapa>,
+    casillas: &'a BTreeMap<(i32, i32, u16), CasillaRuntime>,
+    /// Caché densa por id de tile: máscara de paso/vista (`None` = cae a
+    /// `es_solida_en`, igual que un tile ausente o sin máscara).
+    tile_pasa: &'a [Option<u64>],
+    tile_vista: &'a [Option<u64>],
+    /// Tabla de paso densa por dominios para la cima (modo pila): si
+    /// está presente, `pasa_en_dentro` evita resolver tile/casillas.
+    pasa_densa: Option<&'a [bool]>,
+}
+
+impl Terreno<'_> {
+    /// Tile efectivo en una capa concreta (M107): el override de
+    /// casilla de esa entrada manda sobre el plano del mapa, igual que
+    /// en la cima. En modo pila nadie llama a las capas inferiores.
+    fn tile_en_capa(&self, mapa: &Mapa, x: i32, y: i32, capa: u16) -> Option<u16> {
+        if !self.casillas.is_empty()
+            && let Some(tile) = self.casillas.get(&(x, y, capa)).and_then(|c| c.tile)
+        {
+            return Some(tile);
+        }
+        mapa.tile_id(x, y, capa as usize)
+    }
+
+    fn pasa(&self, dominios: u64, x: i32, y: i32) -> bool {
+        let Some(mapa) = self.mapa else {
+            return true;
+        };
+        let cima = mapa.estratos().saturating_sub(1) as u16;
+        self.pasa_en(dominios, x, y, cima)
+    }
+
+    /// Núcleo de `pasa_en` con `mapa` presente y `(x,y,capa)` ya validados
+    /// por el llamador (bucle caliente de `recta_pasa`).
+    #[inline]
+    fn pasa_en_dentro(&self, dominios: u64, x: i32, y: i32, capa: u16) -> bool {
+        let Some(mapa) = self.mapa else {
+            return true;
+        };
+        let indice = (y * mapa.ancho() + x) as usize;
+        if let Some(tabla) = self.pasa_densa {
+            return tabla[indice];
+        }
+        let id = if self.casillas.is_empty() {
+            mapa.tile_id_en_capa_por_indice(capa as usize, indice)
+        } else {
+            self.tile_en_capa(mapa, x, y, capa)
+                .unwrap_or_else(|| mapa.tile_id_en_capa_por_indice(capa as usize, indice))
+        };
+        if let Some(Some(mascara)) = self.tile_pasa.get(id as usize).copied() {
+            return mascara & dominios != 0;
+        }
+        !mapa.es_solida_en(x, y, capa as usize)
+    }
+
+    /// Paso en una capa (M107): la misma regla de la cima, por planta.
+    /// Fuera de la pila vertical también bloquea.
+    fn pasa_en(&self, dominios: u64, x: i32, y: i32, capa: u16) -> bool {
+        let Some(mapa) = self.mapa else {
+            return true;
+        };
+        if x < 0
+            || y < 0
+            || x >= mapa.ancho()
+            || y >= mapa.alto()
+            || capa as usize >= mapa.estratos()
+        {
+            return false;
+        }
+        self.pasa_en_dentro(dominios, x, y, capa)
+    }
+
+    /// `pasa` en la cima + id de tile efectivo en un solo recorrido
+    /// (lo usa `costo_celda` en los bucles de pathfinding).
+    #[inline]
+    fn pasa_y_tile_cima(&self, dominios: u64, x: i32, y: i32) -> (bool, Option<u16>) {
+        let Some(mapa) = self.mapa else {
+            return (true, None);
+        };
+        if x < 0 || y < 0 || x >= mapa.ancho() || y >= mapa.alto() {
+            return (false, None);
+        }
+        let capa = mapa.estratos().saturating_sub(1);
+        let indice = (y * mapa.ancho() + x) as usize;
+        let id = if self.casillas.is_empty() {
+            mapa.tile_id_en_capa_por_indice(capa, indice)
+        } else {
+            self.tile_en_capa(mapa, x, y, capa as u16)
+                .unwrap_or_else(|| mapa.tile_id_en_capa_por_indice(capa, indice))
+        };
+        let pasa = match self.tile_pasa.get(id as usize).copied() {
+            Some(Some(mascara)) => mascara & dominios != 0,
+            _ => !mapa.es_solida_en(x, y, capa),
+        };
+        (pasa, Some(id))
+    }
+
+    fn ve(&self, vista: u64, x: i32, y: i32) -> bool {
+        let Some(mapa) = self.mapa else {
+            return true;
+        };
+        let cima = mapa.estratos().saturating_sub(1) as u16;
+        self.ve_en(vista, x, y, cima)
+    }
+
+    /// Vista en una capa (M107): la regla de la cima, por planta. La
+    /// LOS 3D del Corte 2 la consume muestra a muestra.
+    #[inline]
+    fn ve_en(&self, vista: u64, x: i32, y: i32, capa: u16) -> bool {
+        let Some(mapa) = self.mapa else {
+            return true;
+        };
+        if x < 0
+            || y < 0
+            || x >= mapa.ancho()
+            || y >= mapa.alto()
+            || capa as usize >= mapa.estratos()
+        {
+            return false;
+        }
+        let id = if self.casillas.is_empty() {
+            mapa.tile_id_en_capa_por_indice(capa as usize, (y * mapa.ancho() + x) as usize)
+        } else {
+            self.tile_en_capa(mapa, x, y, capa)
+                .unwrap_or_else(|| mapa.tile_id_en_capa_por_indice(capa as usize, (y * mapa.ancho() + x) as usize))
+        };
+        if let Some(Some(mascara)) = self.tile_vista.get(id as usize).copied() {
+            return mascara & vista != 0;
+        }
+        !mapa.es_solida_en(x, y, capa as usize)
+    }
+}
+
+/// Primera celda bloqueada en el sentido del viaje; devuelve el límite
+/// libre exacto antes del bloqueo. Recorre el cuerpo entero en la
+/// franja perpendicular al movimiento (fijo ± `extens`): en eje X,
+/// todas las filas que el círculo cubre; en eje Y, todas las
+/// columnas — un cuerpo no puede rozar horizontalmente un muro que
+/// sólo existe arriba/abajo de su celda. Recorrer por orden de
+/// viaje es lo único correcto: el mapeado aritmético tomaría una
+/// fuera de mapa antes que la pared y aterrizaría dentro de ella.
+/// Empuje al tirador (retroceso firmado): desplaza su cuerpo a lo largo
+/// del rumbo de salida con la misma colisión por ejes que el movimiento
+/// normal (no tuneliza muros). Positivo = contra el rumbo (patada),
+/// negativo = a favor (catapulta hacia la mira). Es desplazamiento
+/// inmediato, no velocidad: el neutro de velocidad del tick siguiente
+/// no se lo come.
+/// `pub(crate)`: la proyección de capacidades de `agencia` lee el mismo
+/// predicado que cobra el disparo, sin duplicar la regla de costo.
+/// Costo de un disparo en ítem: el tirador debe llevar la cantidad
+/// declarada en cualquiera de sus bolsas; el consumo sigue el orden
+/// determinista de `consumir_en_bolsas`.
+fn tiene_cuesta_item(
+    contenedores: &HashMap<String, HashMap<String, u32>>,
+    item: &str,
+    cantidad: i32,
+) -> bool {
+    if cantidad <= 0 {
+        return true;
+    }
+    let total: u32 = contenedores
+        .values()
+        .filter_map(|bolsa| bolsa.get(item))
+        .fold(0u32, |total, n| total.saturating_add(*n));
+    total >= cantidad as u32
+}
+
+/// Costo completo de un disparo, congelado antes de mutar la entidad:
+/// var de la entidad e ítem de sus bolsas. `cobrar` consume ambos.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct CosteDisparo {
+    var: Option<String>,
+    var_cantidad: i32,
+    item: Option<String>,
+    item_cantidad: u32,
+}
+
+impl CosteDisparo {
+    pub(crate) fn de(ataque: &AtaqueDef) -> Self {
+        Self {
+            var: ataque.cuesta_var.clone(),
+            var_cantidad: ataque.cuesta_cantidad,
+            item: ataque.cuesta_item.clone(),
+            item_cantidad: ataque.cuesta_item_cantidad.max(0) as u32,
+        }
+    }
+
+    pub(crate) fn cobrar(
+        &self,
+        vars: &mut HashMap<String, i64>,
+        contenedores: &mut HashMap<String, HashMap<String, u32>>,
+    ) {
+        if let Some(v) = self.var.as_deref()
+            && self.var_cantidad > 0
+            && let Some(saldo) = mapa_get_mut_corto(vars, v)
+        {
+            *saldo = (*saldo - self.var_cantidad as i64).max(0);
+        }
+        if let Some(item) = &self.item
+            && self.item_cantidad > 0
+        {
+            consumir_en_bolsas(contenedores, std::iter::once((item, &self.item_cantidad)));
+        }
+    }
+}
+
+pub(crate) fn puede_pagar_ataque(entidad: &Entidad, ataque: &AtaqueDef) -> bool {
+    let var_ok = match &ataque.cuesta_var {
+        None => true,
+        Some(v) => {
+            mapa_get_corto(&entidad.vars, v).copied().unwrap_or(0) >= ataque.cuesta_cantidad as i64
+        }
+    };
+    let item_ok = match &ataque.cuesta_item {
+        None => true,
+        Some(item) => tiene_cuesta_item(&entidad.contenedores, item, ataque.cuesta_item_cantidad),
+    };
+    var_ok && item_ok
+}
+
+/// Cobra el costo completo de un ataque ya validado: var de la entidad
+/// y, si la declara, las unidades del ítem en sus bolsas.
+pub(crate) fn cobrar_ataque(entidad: &mut Entidad, ataque: &AtaqueDef) {
+    CosteDisparo::de(ataque).cobrar(&mut entidad.vars, &mut entidad.contenedores);
+}
+
+/// Rejilla de consulta circular para daño de área: los índices se
+/// reconstruyen cuando cambia la estructura de entidades y se consultan
+/// solo las celdas del disco en vez de recorrer todos los cuerpos.
+struct RejillaArea {
+    lado: i64,
+    min_cx: i64,
+    min_cy: i64,
+    max_cx: i64,
+    max_cy: i64,
+    columnas: usize,
+    cabezas: Vec<usize>,
+    siguiente: Vec<usize>,
+    entidades_len: usize,
+    siguiente_id: u32,
+}
+
+impl RejillaArea {
+    fn construir(entidades: &[Entidad], lado_inicial: i64, siguiente_id: u32) -> Option<Self> {
+        let mut min_x = i64::MAX;
+        let mut max_x = i64::MIN;
+        let mut min_y = i64::MAX;
+        let mut max_y = i64::MIN;
+        let mut hay = false;
+        for e in entidades {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) {
+                continue;
+            }
+            hay = true;
+            let x = e.pos.x as i64;
+            let y = e.pos.y as i64;
+            min_x = min_x.min(x);
+            max_x = max_x.max(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+        if !hay {
+            return None;
+        }
+        let mut lado = lado_inicial.max(1);
+        let (mut min_cx, mut max_cx, mut min_cy, mut max_cy, mut total);
+        loop {
+            min_cx = min_x.div_euclid(lado);
+            max_cx = max_x.div_euclid(lado);
+            min_cy = min_y.div_euclid(lado);
+            max_cy = max_y.div_euclid(lado);
+            let cols = (max_cx - min_cx + 1) as usize;
+            let fils = (max_cy - min_cy + 1) as usize;
+            total = cols.saturating_mul(fils);
+            if total <= 262_144 || lado >= (1i64 << 30) {
+                break;
+            }
+            lado *= 2;
+        }
+        let columnas = (max_cx - min_cx + 1) as usize;
+        let mut cabezas = vec![usize::MAX; total];
+        let mut siguiente = vec![usize::MAX; entidades.len()];
+        for (idx, e) in entidades.iter().enumerate().rev() {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) {
+                continue;
+            }
+            let cx = (e.pos.x as i64).div_euclid(lado) - min_cx;
+            let cy = (e.pos.y as i64).div_euclid(lado) - min_cy;
+            let celda = cy as usize * columnas + cx as usize;
+            siguiente[idx] = cabezas[celda];
+            cabezas[celda] = idx;
+        }
+        Some(Self {
+            lado,
+            min_cx,
+            min_cy,
+            max_cx,
+            max_cy,
+            columnas,
+            cabezas,
+            siguiente,
+            entidades_len: entidades.len(),
+            siguiente_id,
+        })
+    }
+
+    fn indices_en_disco(
+        &self,
+        centro: Pos,
+        radio: i32,
+        salida: &mut Vec<usize>,
+    ) {
+        let radio = radio.max(0) as i64;
+        let rceldas = (radio + self.lado - 1) / self.lado;
+        let cx = (centro.x as i64).div_euclid(self.lado);
+        let cy = (centro.y as i64).div_euclid(self.lado);
+        let gx0 = (cx - rceldas).max(self.min_cx);
+        let gx1 = (cx + rceldas).min(self.max_cx);
+        let gy0 = (cy - rceldas).max(self.min_cy);
+        let gy1 = (cy + rceldas).min(self.max_cy);
+        if gx0 > gx1 || gy0 > gy1 {
+            return;
+        }
+        for gy in gy0..=gy1 {
+            let base = (gy - self.min_cy) as usize * self.columnas;
+            for gx in gx0..=gx1 {
+                let mut j = self.cabezas[base + (gx - self.min_cx) as usize];
+                while j != usize::MAX {
+                    salida.push(j);
+                    j = self.siguiente[j];
+                }
+            }
+        }
+    }
+}
+
+/// Rejilla densa de cuerpos activos para acotar la colisión de
+/// proyectiles al entorno del segmento barrido (antes era O(P×N)).
+struct RejillaProyectiles {
+    lado: i64,
+    min_cx: i64,
+    min_cy: i64,
+    columnas: usize,
+    cabezas: Vec<usize>,
+    siguiente: Vec<usize>,
+}
+
+impl RejillaProyectiles {
+    fn nueva(entidades: &[Entidad], radio_max: i64) -> Option<Self> {
+        let mut min_x = i64::MAX;
+        let mut max_x = i64::MIN;
+        let mut min_y = i64::MAX;
+        let mut max_y = i64::MIN;
+        let mut activos = 0usize;
+        for e in entidades {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) {
+                continue;
+            }
+            let x = e.pos.x as i64;
+            let y = e.pos.y as i64;
+            min_x = min_x.min(x);
+            max_x = max_x.max(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+            activos += 1;
+        }
+        if activos == 0 {
+            return None;
+        }
+        let mut lado = radio_max.max(1024);
+        let (min_cx, min_cy, columnas, total) = loop {
+            let min_cx = min_x.div_euclid(lado);
+            let max_cx = max_x.div_euclid(lado);
+            let min_cy = min_y.div_euclid(lado);
+            let max_cy = max_y.div_euclid(lado);
+            let columnas = (max_cx - min_cx + 1) as usize;
+            let fils = (max_cy - min_cy + 1) as usize;
+            let total = columnas.saturating_mul(fils);
+            if total <= 262_144 || lado >= (1i64 << 30) {
+                break (min_cx, min_cy, columnas, total);
+            }
+            lado *= 2;
+        };
+        let mut cabezas = vec![usize::MAX; total];
+        let mut siguiente = vec![usize::MAX; entidades.len()];
+        for (idx, e) in entidades.iter().enumerate().rev() {
+            if matches!(e.ubicacion, Ubicacion::DentroDe(_)) {
+                continue;
+            }
+            let cx = (e.pos.x as i64).div_euclid(lado) - min_cx;
+            let cy = (e.pos.y as i64).div_euclid(lado) - min_cy;
+            let celda = cy as usize * columnas + cx as usize;
+            siguiente[idx] = cabezas[celda];
+            cabezas[celda] = idx;
+        }
+        Some(RejillaProyectiles {
+            lado,
+            min_cx,
+            min_cy,
+            columnas,
+            cabezas,
+            siguiente,
+        })
+    }
+
+    fn candidatos_bbox(
+        &self,
+        min_x: i64,
+        min_y: i64,
+        max_x: i64,
+        max_y: i64,
+        salida: &mut Vec<usize>,
+    ) {
+        salida.clear();
+        let cx0 = min_x.div_euclid(self.lado);
+        let cx1 = max_x.div_euclid(self.lado);
+        let cy0 = min_y.div_euclid(self.lado);
+        let cy1 = max_y.div_euclid(self.lado);
+        let cols = self.columnas as i64;
+        let fils = (self.cabezas.len() / self.columnas.max(1)) as i64;
+        let gx0 = cx0.max(self.min_cx);
+        let gx1 = cx1.min(self.min_cx + cols - 1);
+        let gy0 = cy0.max(self.min_cy);
+        let gy1 = cy1.min(self.min_cy + fils - 1);
+        if gx0 > gx1 || gy0 > gy1 {
+            return;
+        }
+        for gy in gy0..=gy1 {
+            let base = (gy - self.min_cy) as usize * self.columnas;
+            for gx in gx0..=gx1 {
+                let mut j = self.cabezas[base + (gx - self.min_cx) as usize];
+                while j != usize::MAX {
+                    salida.push(j);
+                    j = self.siguiente[j];
+                }
+            }
+        }
+        salida.sort_unstable();
+    }
+}
+
+impl Mundo {
+    pub fn nuevo(semilla: u64) -> Self {
+        Self {
+            tick: 0,
+            semilla,
+            entidades: Vec::new(),
+            empuje_pendiente: HashMap::new(),
+            proyectiles: Vec::new(),
+            plantillas_proy: Vec::new(),
+            rng: Rng::new(semilla),
+            siguiente_id: 0,
+            nombres: HashMap::new(),
+            mapa: None,
+            capas_z: false,
+            tiles: TileCatalog::new(),
+            tile_pasa: Vec::new(),
+            tile_vista: Vec::new(),
+            tile_costos: Vec::new(),
+            tile_costos_denso: Vec::new(),
+            tile_efecto_mods: Vec::new(),
+            hay_efecto_tiles: false,
+            hay_efecto_radio: false,
+            casillas: BTreeMap::new(),
+            drops: BTreeMap::new(),
+            vars_globales_def: HashMap::new(),
+            vars: HashMap::new(),
+            hud_vars: Vec::new(),
+            stocks_def: HashMap::new(),
+            stocks: HashMap::new(),
+            spawn_defs: HashMap::new(),
+            manifiesto_hash: String::new(),
+            cron: Vec::new(),
+            cron_aplicado: None,
+            ruta: Vec::new(),
+            eventos: Vec::new(),
+            items: HashMap::new(),
+            usos: HashMap::new(),
+            noticias: VecDeque::new(),
+            seq_noticias: 0,
+            hechos: Vec::new(),
+            efectos: Vec::new(),
+            ultimo_fin: None,
+            revision: 0,
+            foto: crate::agencia::Foto::vacía(),
+            asiento: None,
+            externos: BTreeSet::new(),
+            tags_spawn: HashMap::new(),
+            bandas: None,
+            campos_flujo: FastMap::default(),
+            campos_orden: VecDeque::new(),
+            campos_epoch: 0,
+            stats_campos: std::cell::Cell::new(0),
+            stats_navegable: std::cell::Cell::new(0),
+            stats_recta_llamadas: std::cell::Cell::new(0),
+            stats_recta_pasa: std::cell::Cell::new(0),
+            bloques_pasa: std::cell::RefCell::new(FastMap::default()),
+            bloques_pasa_orden: std::cell::RefCell::new(VecDeque::new()),
+            bloques_pasa_bytes: std::cell::Cell::new(0),
+            campos_bloque: std::cell::RefCell::new(FastMap::default()),
+            campos_bloque_orden: std::cell::RefCell::new(VecDeque::new()),
+            campos_bloque_bytes: std::cell::Cell::new(0),
+            vistas_tabla: std::cell::RefCell::new(FastMap::default()),
+            bordes_conectados: std::cell::RefCell::new(FastMap::default()),
+            borde_denso: std::cell::RefCell::new(BordeDensoCache::default()),
+            pasa_disco: std::cell::RefCell::new(FastMap::default()),
+            campos_locales: std::cell::RefCell::new(FastMap::default()),
+            campos_locales_orden: std::cell::RefCell::new(VecDeque::new()),
+            campos_locales_bytes: std::cell::Cell::new(0),
+            segmentos_camino: std::cell::RefCell::new(FastMap::default()),
+            segmentos_camino_orden: std::cell::RefCell::new(VecDeque::new()),
+            segmentos_camino_bytes: std::cell::Cell::new(0),
+            stats_bloques: std::cell::Cell::new(0),
+            stats_locales: std::cell::Cell::new(0),
+            stats_presupuesto: std::cell::Cell::new(0),
+            pasa_tablas: std::cell::RefCell::new(FastMap::default()),
+            profundidad_area: 0,
+            scratch_tick: ScratchTick::default(),
+        }
+    }
+
+    /// Adjunta el mapa sólido (fuera del save: es contenido).
+    pub fn con_mapa(mut self, mapa: Mapa) -> Self {
+        self.mapa = Some(mapa);
+        self.pasa_tablas.borrow_mut().clear();
+        self.pasa_disco.borrow_mut().clear();
+        self
+    }
+
+    /// Adjunta el catálogo de tiles del manifiesto. Es contenido: el save
+    /// lo vuelve a tomar de aquí al cargar sobre una partida.
+    /// Fija la huella del manifiesto de origen (D6): la puebla el
+    /// faro al cargar; el save la viaja y se verifica al recargar.
+    pub fn con_manifiesto_hash(mut self, hash: String) -> Self {
+        self.manifiesto_hash = hash;
+        self
+    }
+
+    pub fn con_tiles(mut self, tiles: TileCatalog) -> Self {
+        let max_id = tiles.keys().next_back().copied().map(|k| k as usize + 1).unwrap_or(0);
+        let mut tile_pasa = vec![None; TILES_DENSOS];
+        let mut tile_vista = vec![None; max_id];
+        let mut tile_costos: Vec<Option<u32>> = vec![None; max_id];
+        let mut tile_costos_denso = vec![1024u32; TILES_DENSOS];
+        let mut tile_efecto_mods: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
+        for (&id, def) in &tiles {
+            let idx = id as usize;
+            if def.pasa.is_some() {
+                tile_pasa[idx] = def.pasa;
+            }
+            if def.ve.is_some() {
+                tile_vista[idx] = def.ve;
+            }
+            if !def.efecto_mods.is_empty() {
+                tile_efecto_mods[idx] = def.efecto_mods.clone().into_boxed_slice();
+            }
+            let mut factor: i64 = 1024;
+            for m in &def.efecto_mods {
+                if m.stat == Stat::VelMax && m.op == Op::Mult {
+                    factor = factor * m.valor as i64 / 1024;
+                }
+            }
+            let costo = if factor <= 0 {
+                None
+            } else {
+                Some(((1024 * 1024) / factor).clamp(1, 1_000_000) as u32)
+            };
+            if let Some(c) = costo {
+                tile_costos_denso[idx] = c;
+            }
+            tile_costos[idx] = costo;
+        }
+        self.hay_efecto_tiles = tiles.values().any(|d| !d.efecto_mods.is_empty());
+        self.hay_efecto_radio = tiles.values().any(|d| {
+            d.efecto_mods
+                .iter()
+                .any(|m| m.stat == Stat::Radio)
+        });
+        self.tiles = tiles;
+        self.tile_pasa = tile_pasa;
+        self.tile_vista = tile_vista;
+        self.tile_costos = tile_costos;
+        self.tile_costos_denso = tile_costos_denso;
+        self.tile_efecto_mods = tile_efecto_mods;
+        self.invalidar_campos();
+        self
+    }
+
+    /// Declara el modo de capas Z del juego (M107): los estratos del
+    /// mapa son plantas simultáneas y cada cuerpo vive en la suya.
+    /// Es contenido del manifiesto, como el catálogo.
+    pub fn con_capas_z(mut self, capas_z: bool) -> Self {
+        self.capas_z = capas_z;
+        self
+    }
+
+    /// ¿El juego corre en modo de capas Z (M107)?
+    pub fn capas_z(&self) -> bool {
+        self.capas_z
+    }
+
+    /// Capa superior de la pila (la cima legacy); 0 sin mapa.
+    pub(crate) fn capa_superior(&self) -> u16 {
+        self.entrada_cima().unwrap_or(0)
+    }
+
+    /// Capa por defecto al engendrar sin capa declarada (M107): la
+    /// planta baja en modo Z; la cima en el modo pila de siempre.
+    pub(crate) fn capa_por_defecto(&self) -> u16 {
+        if self.capas_z {
+            0
+        } else {
+            self.capa_superior()
+        }
+    }
+
+    /// Recorta una capa a la pila del mapa (fuera de pila = cima; sin
+    /// mapa solo existe la 0).
+    pub(crate) fn capa_acotada(&self, capa: u16) -> u16 {
+        match &self.mapa {
+            Some(_mapa) => capa.min(self.capa_superior()),
+            None => 0,
+        }
+    }
+
+    /// Resuelve la capa de un nacimiento: declarada, o el default del
+    /// modo (`cuerpo.capa`); siempre dentro de la pila.
+    pub(crate) fn resolver_capa_nacimiento(&self, capa: Option<u16>) -> u16 {
+        self.capa_acotada(capa.unwrap_or_else(|| self.capa_por_defecto()))
+    }
+
+    /// Resuelve la capa destino de una orden: `CAPA_ACTUAL` = la capa
+    /// en que el cuerpo ya está; el resto se acota a la pila.
+    pub(crate) fn resolver_capa_destino(&self, capa: u16, actual: u16) -> u16 {
+        if capa == CAPA_ACTUAL {
+            actual
+        } else {
+            self.capa_acotada(capa)
+        }
+    }
+
+    /// Centro en altura de una capa (M107 Corte 3): el `z` donde nace
+    /// un proyectil disparado desde esa planta.
+    pub(crate) fn z_de_capa(&self, capa: u16) -> i32 {
+        capa as i32 * 1024 + 512
+    }
+
+    /// Capa efectiva de una altura `z` (M107 Corte 3): la franja de
+    /// 1024 donde cae, recortada a la pila del mapa (sin mapa, 0: todo
+    /// cuerpo vive ahí).
+    pub(crate) fn capa_efectiva_z(&self, z: i32) -> u16 {
+        match &self.mapa {
+            Some(mapa) => {
+                z.div_euclid(1024)
+                    .clamp(0, mapa.estratos().saturating_sub(1) as i32) as u16
+            }
+            None => 0,
+        }
+    }
+
+    /// Adjunta el camino del manifiesto (Corte 10): puntos en unidades
+    /// 1024, en el orden de recorrido. Vacío = sin camino.
+    pub fn con_ruta(mut self, ruta: Vec<Pos>) -> Self {
+        self.ruta = ruta;
+        self
+    }
+
+    /// Adjunta los efectos de ítems del manifiesto (Containers 2).
+    pub(crate) fn con_items(mut self, defs: &HashMap<String, ItemDef>) -> Self {
+        self.items = defs
+            .iter()
+            .map(|(clave, def)| (clave.clone(), ItemRuntime::desde(def)))
+            .collect();
+        self.usos = defs
+            .iter()
+            .filter_map(|(clave, def)| def.uso.clone().map(|uso| (clave.clone(), uso)))
+            .collect();
+        self
+    }
+
+    /// Adjunta las reglas de evento ya compiladas por el faro (reset 2b;
+    /// las acciones de celda entran en M87.1).
+    pub(crate) fn con_eventos(mut self, eventos: Vec<ReglaEventoRuntime>) -> Self {
+        self.eventos = eventos;
+        self
+    }
+
+
+    /// El camino del manifiesto.
+    pub fn ruta(&self) -> &[Pos] {
+        &self.ruta
+    }
+
+
+
+
+
+
+
+
+
+
+    /// Todas las noticias vivas en el anillo ahora (las viejas se
+    /// descartan por tope, no se borran).
+    pub fn noticias(&self) -> impl Iterator<Item = &Noticia> {
+        self.noticias.iter()
+    }
+
+    /// Número de noticia global (monótona del mundo; 0 = ninguna).
+    pub fn ultima_seq_noticia(&self) -> u64 {
+        self.seq_noticias
+    }
+
+    /// Restaura el anillo de noticias y su secuencia (M79.1): el `log`
+    /// sobrevive a guardar/cargar. Los tipos los declara el contenido
+    /// vía cron, así que sobreviven todos los no vacíos, del motor o
+    /// del juego: descartar desconocidos borraría el feed propio.
+    pub(crate) fn restaurar_noticias(
+        &mut self,
+        noticias: Vec<(u64, u64, String, u64, i64)>,
+        seq_noticias: u64,
+    ) {
+        self.noticias = noticias
+            .into_iter()
+            .filter_map(|(seq, tick, tipo, id, valor)| {
+                if tipo.trim().is_empty() {
+                    return None;
+                }
+                Some(Noticia {
+                    seq,
+                    tick,
+                    tipo,
+                    id,
+                    valor,
+                })
+            })
+            .collect();
+        self.seq_noticias = seq_noticias;
+    }
+
+    /// Revisión monótona de la sesión del mundo (Corte 20 / D8).
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Asiento declarado: el cuerpo del humano (Corte 20 lo usa para
+    /// audiencia `avatar`).
+    pub(crate) fn asiento(&self) -> Option<Id> {
+        self.asiento
+    }
+
+    /// Cablea el asiento declarado; llamado por el faro al cargar.
+    pub(crate) fn con_asiento(mut self, asiento: Option<Id>) -> Self {
+        self.asiento = asiento;
+        self
+    }
+
+    /// Marca un actor como controlado por un cliente externo
+    /// (M104.0.3). La IA interna deja de decidir por él; el cliente
+    /// manda `Orden`/`ejecutar_oferta`. No viaja en el save: el server
+    /// re-marca al cargar. Devuelve false si el actor no existe.
+    pub fn marcar_controlador(&mut self, id: Id, externo: bool) -> bool {
+        let ya = self.externos.contains(&id);
+        if externo == ya {
+            return self.entidades.iter().any(|entidad| entidad.id == id);
+        }
+        let Some(entidad) = self.entidades.iter_mut().find(|entidad| entidad.id == id) else {
+            return false;
+        };
+        if externo {
+            self.externos.insert(id);
+            let casa = entidad.memoria.casa;
+            entidad.memoria = Default::default();
+            entidad.memoria.casa = casa;
+            entidad.vel = (0, 0);
+            entidad.camino.clear();
+            entidad.camino_indice = 0;
+            // El `auto` es del contenido: no se pisa. El gate `armado`
+            // ya impide que dispare mientras el actor sea externo.
+            entidad.designacion = None;
+            for torreta in &mut entidad.torretas {
+                torreta.lock = None;
+            }
+        } else {
+            self.externos.remove(&id);
+        }
+        self.revalidar_revision();
+        true
+    }
+
+    pub fn es_externo(&self, id: Id) -> bool {
+        self.externos.contains(&id)
+    }
+
+    /// Tags por def del manifiesto crudo (nombre → tags).
+    pub(crate) fn con_tags_spawn(mut self, tags: HashMap<String, Vec<String>>) -> Self {
+        self.tags_spawn = tags;
+        self
+    }
+
+    /// Activa bandas en el mundo (el bloque ya validado por el faro).
+    pub(crate) fn con_bandas(mut self, bandas: BandasConfig) -> Self {
+        self.bandas = Some(bandas);
+        self
+    }
+
+    /// Banda vigente de un cuerpo (para clientes);
+    /// `Dormido` si no existe.
+    pub fn banda(&self, id: Id) -> Banda {
+        self.entidades
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.banda)
+            .unwrap_or_default()
+    }
+
+    /// Adopta la Foto del mundo como baseline de sesión (Corte 20).
+    /// Llamada al final de la carga, antes del primer `paso`: sin
+    /// baseline, la revisión subiría en el primer paso por el mero
+    /// hecho de existir el mundo.
+    pub(crate) fn con_foto_inicial(mut self) -> Self {
+        self.foto = crate::agencia::foto(&self);
+        self
+    }
+
+    pub(crate) fn encolar_noticia(&mut self, tipo: &str, id: u64) {
+        self.encolar_noticia_dato(tipo, id, 0);
+    }
+
+    pub(crate) fn encolar_noticia_dato(&mut self, tipo: &str, id: u64, valor: i64) {
+        let noticia = Noticia {
+            seq: self.seq_noticias,
+            tick: self.tick,
+            tipo: tipo.to_string(),
+            id,
+            valor,
+        };
+        self.seq_noticias = self.seq_noticias.wrapping_add(1);
+        if self.noticias.len() == NOTICIA_TOPE {
+            self.noticias.pop_front();
+        }
+        self.noticias.push_back(noticia);
+    }
+
+
+    /// Encola un hecho del paso; se drena al final (`drenar_hechos`).
+    pub(crate) fn emitir_hecho(&mut self, hecho: Hecho) {
+        self.hechos.push(hecho);
+    }
+
+    /// Drena los hechos del paso: fija la memoria de las víctimas (el
+    /// `dano` deja `amenaza`), publica la noticia de los hechos públicos
+    /// y aplica las reglas globales del manifiesto. Determinista: el
+    /// orden es el de emisión.
+    pub(crate) fn drenar_hechos(&mut self) {
+        let hechos = std::mem::take(&mut self.hechos);
+        for hecho in hechos {
+            match hecho {
+                Hecho::Dano {
+                    victima, agresor, ..
+                } => {
+                    if let Some(entidad) = self.entidad_mut(victima)
+                        && agresor.is_some()
+                    {
+                        entidad.memoria.amenaza = agresor;
+                    }
+                    self.aplicar_evento(Evento::Dano, Some(victima));
+                }
+                Hecho::Muerte { victima, .. } => {
+                    self.encolar_noticia("muerte", victima.0 as u64);
+                    self.aplicar_evento(Evento::Muerte, Some(victima));
+                }
+                Hecho::Aparicion { id } => {
+                    self.encolar_noticia("aparicion", id.0 as u64);
+                    self.aplicar_evento(Evento::Aparicion, Some(id));
+                }
+                Hecho::FinRuta { id } => {
+                    self.encolar_noticia("fin_ruta", id.0 as u64);
+                    self.aplicar_evento(Evento::FinRuta, Some(id));
+                }
+                Hecho::Disparo { tirador } => {
+                    // Sin noticia: un disparo por tick inundaría el feed.
+                    self.aplicar_evento(Evento::Disparo, Some(tirador));
+                }
+            }
+        }
+    }
+
+    /// El círculo de `radio` (unidades 1024) en `pos` toca el camino
+    /// declarado. El driver lo consulta antes de cobrar (el motor
+    /// además lo aplica como rechazo duro de `Orden::Engendrar`).
+    pub fn ruta_toca(&self, pos: Pos, radio: i64) -> bool {
+        pos_toca_ruta(&self.ruta, pos, radio)
+    }
+
+    /// Adjunta el cron del manifiesto (M101). Las reglas se aplican al
+    /// inicio de cada paso; el driver no necesita conocerlas.
+    pub(crate) fn con_cron(mut self, cron: Vec<CronEntry>) -> Self {
+        self.cron = cron;
+        self
+    }
+
+    /// Reglas del cron cargadas (tests del faro y del mundo).
+    pub fn cron(&self) -> &[CronEntry] {
+        &self.cron
+    }
+
+    /// Cuerpos engendrables registrados del manifiesto (M106):
+    /// lectura para clientes que siembran ejércitos en labs
+    /// clonando la plantilla viva (torretas/dominios/física).
+    pub fn spawn_defs(&self) -> &HashMap<String, Cuerpo> {
+        &self.spawn_defs
+    }
+
+    /// Registra un def engendrable para el cron/`Engendrar` (M62 Corte
+    /// 8) sin engendrarlo: los `plantillas` del manifiesto viven aquí
+    /// hasta que toca engendrarlos.
+    pub(crate) fn registrar_spawn_def(&mut self, nombre: String, mut cuerpo: Cuerpo) {
+        ordenar_objetivos_cuerpo(&mut cuerpo);
+        self.spawn_defs.insert(nombre, cuerpo);
+    }
+
+    /// Adjunta las plantillas de proyectil del manifiesto (M62 Corte 6a).
+    pub fn con_proyectiles(mut self, plantillas: Vec<ProyectilDef>) -> Self {
+        self.plantillas_proy = plantillas;
+        self
+    }
+
+    /// Adjunta las vars globales del manifiesto (defs y estado
+    /// inicial) y las declaradas en `hud_vars` para el HUD (Corte 7).
+    pub fn con_vars_globales(mut self, defs: Vec<(String, VarDef)>, hud: Vec<String>) -> Self {
+        self.vars_globales_def.clear();
+        self.vars.clear();
+        for (nombre, def) in defs {
+            let init = fijar_var(def.init, &def, VarOp::Set, def.init);
+            self.vars.insert(nombre.clone(), init);
+            self.vars_globales_def.insert(nombre, def);
+        }
+        self.hud_vars = hud;
+        self
+    }
+
+    /// Adjunta los stocks por bando (M79 C1): defs + estado inicial.
+    pub(crate) fn con_stocks(mut self, defs: HashMap<String, HashMap<String, VarDef>>) -> Self {
+        self.stocks = defs
+            .iter()
+            .map(|(bando, vars)| {
+                (
+                    bando.clone(),
+                    vars.iter()
+                        .map(|(nombre, def)| (nombre.clone(), def.init))
+                        .collect(),
+                )
+            })
+            .collect();
+        self.stocks_def = defs;
+        self
+    }
+
+    /// Resuelve un camino a un punto (M79 C2/C4): A* si hay mapa,
+    /// recta si no. `None` = sin paso. El último waypoint es el punto
+    /// exacto para frenar ahí. La pasabilidad usa los dominios del
+    /// cuerpo (M88), no el flag ciego del mapa.
+    /// Tabla id de tile → coste de entrar (camino ponderado): el
+    /// inverso del factor de velocidad del terreno (`efecto`
+    /// vel_max Mult; sendero sin efecto = 1024, bosque 768 → 1365,
+    /// agua 512 → 2048). Factor 0 = coste infinito (None): pisar
+    /// esa celda no avanza. Solo Mult cuentan: es la velocidad de
+    /// crucero del terreno, no el empuje puntual de un Add.
+    #[inline]
+    fn costos_tiles(&self) -> &[Option<u32>] {
+        &self.tile_costos
+    }
+
+    /// Coste ponderado de entrar a la celda; `None` si no pasa (o
+    /// el terreno no deja avanzar: factor 0). Sin def en catálogo,
+    /// coste neutro 1024.
+    #[inline]
+    fn costo_celda(
+        &self,
+        terreno: &Terreno,
+        dominios: u64,
+        x: i32,
+        y: i32,
+        tabla: &[Option<u32>],
+    ) -> Option<u32> {
+        let (pasa, id) = terreno.pasa_y_tile_cima(dominios, x, y);
+        if !pasa {
+            return None;
+        }
+        match id {
+            Some(id) => tabla
+                .get(id as usize)
+                .copied()
+                .flatten()
+                .or(Some(1024)),
+            None => Some(1024),
+        }
+    }
+
+    /// Lado del bloque de la navegación gruesa (escala L2).
+    const BLOQUE_NAV: i32 = 16;
+
+    /// Orden de offsets por cercanía a un centro: centro, izq/der a
+    /// cada radio. Precomputado porque el barrido es fijo y corre en
+    /// cada consulta de borde.
+    const ORDEN_BORDE: [[u8; Self::BLOQUE_NAV as usize]; Self::BLOQUE_NAV as usize] = {
+        let mut tabla = [[0u8; Self::BLOQUE_NAV as usize]; Self::BLOQUE_NAV as usize];
+        let mut centro = 0usize;
+        while centro < Self::BLOQUE_NAV as usize {
+            let mut n = 0usize;
+            let mut k = 0i32;
+            while n < Self::BLOQUE_NAV as usize {
+                if k == 0 {
+                    tabla[centro][n] = centro as u8;
+                    n += 1;
+                } else {
+                    let izq = centro as i32 - k;
+                    if izq >= 0 {
+                        tabla[centro][n] = izq as u8;
+                        n += 1;
+                    }
+                    let der = centro as i32 + k;
+                    if der < Self::BLOQUE_NAV && der != izq && n < Self::BLOQUE_NAV as usize {
+                        tabla[centro][n] = der as u8;
+                        n += 1;
+                    }
+                }
+                k += 1;
+            }
+            centro += 1;
+        }
+        tabla
+    };
+    /// Construcciones de campos (gruesos o locales) permitidas por
+    /// paso: presupuesto determinista en unidades de trabajo. Lo que
+    /// excede este tick insiste contra el destino exacto y reintenta
+    /// el siguiente (nunca se rebasa el tick por navegar).
+    const PRESUPUESTO_CONSTRUCCIONES_PASO: u64 = 64;
+    const BYTES_MAX_CAMPOS_BLOQUE: usize = 64 * 1024 * 1024;
+    /// Cada tabla de bloques pesa ~5 bytes por bloque (bool + u32); el
+    /// tope evita que épocas/radios viejas crezcan sin cota.
+    const BYTES_MAX_BLOQUES_PASA: usize = 8 * 1024 * 1024;
+    const BYTES_MAX_CAMPOS_LOCALES: usize = 32 * 1024 * 1024;
+
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    pub fn semilla(&self) -> u64 {
+        self.semilla
+    }
+
+
+
+
+
+    pub fn entidades(&self) -> &[Entidad] {
+        &self.entidades
+    }
+
+    /// Proyectiles en vuelo (M62 Corte 6a).
+    pub fn proyectiles(&self) -> &[Proyectil] {
+        &self.proyectiles
+    }
+
+    /// El contenido decide cuándo consume RNG; la presentación jamás.
+    pub fn rng(&mut self) -> &mut Rng {
+        &mut self.rng
+    }
+
+
+
+
+
+
+
+
+    /// Enciende/apaga el fuego automático de una torreta (M83.2). No
+    /// toca lock, guarda ni objetivo; el manual sigue disponible.
+    pub fn fijar_auto(&mut self, id: Id, torreta: usize, auto: bool) -> bool {
+        let Some(entidad) = self.entidades.iter_mut().find(|entidad| entidad.id == id) else {
+            return false;
+        };
+        let Some(punto) = entidad.torretas.get_mut(torreta) else {
+            return false;
+        };
+        punto.auto = auto;
+        true
+    }
+
+    /// ¿Alcanza el saldo de una var global para pagar `costo` sin que
+    /// el recorte lo devuelva hacia arriba? La usa la construcción
+    /// antes de gastar (M84).
+    pub fn puede_pagar_var_global(&self, nombre: &str, costo: i64) -> bool {
+        let Some(def) = self.vars_globales_def.get(nombre) else {
+            return false;
+        };
+        let actual = self.vars.get(nombre).copied().unwrap_or(def.init);
+        actual
+            .checked_sub(costo.max(0))
+            .is_some_and(|resto| def.min.is_none_or(|min| resto >= min))
+    }
+
+    /// Radio de la def engendrable (unidades 1024); `None` si no existe.
+    pub fn radio_de_def(&self, def: &str) -> Option<i32> {
+        self.spawn_defs.get(def).map(|cuerpo| cuerpo.radio.max(0))
+    }
+
+
+
+
+
+
+    /// `entidades` se mantiene en orden ascendente de `Id` (los altas
+    /// asignan ids crecientes y las bajas conservan el orden): búsqueda
+    /// binaria con respaldo lineal si un save raro no viene ordenado.
+    fn indice_por_id(&self, id: Id) -> Option<usize> {
+        match self.entidades.binary_search_by_key(&id, |entidad| entidad.id) {
+            Ok(idx) => Some(idx),
+            Err(_) => self.entidades.iter().position(|entidad| entidad.id == id),
+        }
+    }
+
+    fn entidad_mut(&mut self, id: Id) -> Option<&mut Entidad> {
+        let idx = self.indice_por_id(id)?;
+        self.entidades.get_mut(idx)
+    }
+
+    /// El mapa tipado para quien lo necesite (ancho/alto para la UI).
+    pub fn mapa(&self) -> Option<&Mapa> {
+        self.mapa.as_ref()
+    }
+
+    /// Catálogo de tiles cargado desde el manifiesto.
+    pub fn tiles(&self) -> &TileCatalog {
+        &self.tiles
+    }
+
+    /// Def de un ID de tile; `None` si el catálogo no lo declara.
+    pub fn tile_def(&self, id: u16) -> Option<&crate::TileDef> {
+        self.tiles.get(&id)
+    }
+
+    /// Entrada de la cima de la pila del mapa (M89); `None` sin mapa.
+    pub fn entrada_cima(&self) -> Option<u16> {
+        u16::try_from(self.mapa.as_ref()?.estratos().checked_sub(1)?).ok()
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /// Uso dirigido declarado por un ítem (M98); `None` si no lo tiene.
+    pub fn uso_de(&self, item: &str) -> Option<&UsoDef> {
+        self.usos.get(item)
+    }
+
+    /// Stats efectivos de una entidad por id (UI/estado).
+    pub fn estadisticas_de(&self, id: Id) -> Option<Estadisticas> {
+        self.entidades
+            .iter()
+            .find(|entidad| entidad.id == id)
+            .map(|entidad| self.estadisticas_efectivas(entidad))
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /// Reordena las whitelists `en` de las entidades cargadas de un
+    /// save (invariante de búsqueda binaria de `EvalCercano`).
+    pub(crate) fn ordenar_objetivos_guardados(&mut self) {
+        for entidad in &mut self.entidades {
+            ordenar_objetivos_entidad(entidad);
+        }
+    }
+
+    /// Estado crudo para persistir (crate-interno): orden
+    /// (semilla, rng_estado, tick, siguiente_id).
+    pub(crate) fn vientre(&self) -> (u64, u64, u64, u32) {
+        (
+            self.semilla,
+            self.rng.estado(),
+            self.tick,
+            self.siguiente_id,
+        )
+    }
+
+    /// Reconstruye un mundo desde un save validado (crate-interno).
+    /// El RNG se repone por estado crudo, no por semilla: un save
+    /// cargado reproduce el stream exacto que siguió al guardar.
+    pub(crate) fn desde_guardado(
+        semilla: u64,
+        tick: u64,
+        siguiente_id: u32,
+        rng_estado: u64,
+        mut entidades: Vec<Entidad>,
+        proyectiles: Vec<Proyectil>,
+        nombres: HashMap<String, Id>,
+        plantillas_proy: Vec<ProyectilDef>,
+        vars_globales_def: HashMap<String, VarDef>,
+        vars: HashMap<String, i64>,
+        hud_vars: Vec<String>,
+        stocks_def: HashMap<String, HashMap<String, VarDef>>,
+        stocks: HashMap<String, HashMap<String, i64>>,
+    ) -> Self {
+        for entidad in &mut entidades {
+            ordenar_objetivos_entidad(entidad);
+        }
+        Self {
+            tick,
+            semilla,
+            entidades,
+            empuje_pendiente: HashMap::new(),
+            proyectiles,
+            plantillas_proy,
+            rng: Rng::con_estado(rng_estado),
+            siguiente_id,
+            nombres,
+            mapa: None,
+            capas_z: false,
+            tiles: TileCatalog::new(),
+            tile_pasa: Vec::new(),
+            tile_vista: Vec::new(),
+            tile_costos: Vec::new(),
+            tile_costos_denso: Vec::new(),
+            tile_efecto_mods: Vec::new(),
+            hay_efecto_tiles: false,
+            hay_efecto_radio: false,
+            casillas: BTreeMap::new(),
+            drops: BTreeMap::new(),
+            vars_globales_def,
+            vars,
+            hud_vars,
+            stocks_def,
+            stocks,
+            spawn_defs: HashMap::new(),
+            manifiesto_hash: String::new(),
+            cron: Vec::new(),
+            cron_aplicado: None,
+            ruta: Vec::new(),
+            eventos: Vec::new(),
+            items: HashMap::new(),
+            usos: HashMap::new(),
+            noticias: VecDeque::new(),
+            seq_noticias: 0,
+            hechos: Vec::new(),
+            efectos: Vec::new(),
+            ultimo_fin: None,
+            revision: 0,
+            foto: crate::agencia::Foto::vacía(),
+            asiento: None,
+            externos: BTreeSet::new(),
+            tags_spawn: HashMap::new(),
+            bandas: None,
+            campos_flujo: FastMap::default(),
+            campos_orden: VecDeque::new(),
+            campos_epoch: 0,
+            stats_campos: std::cell::Cell::new(0),
+            stats_navegable: std::cell::Cell::new(0),
+            stats_recta_llamadas: std::cell::Cell::new(0),
+            stats_recta_pasa: std::cell::Cell::new(0),
+            bloques_pasa: std::cell::RefCell::new(FastMap::default()),
+            bloques_pasa_orden: std::cell::RefCell::new(VecDeque::new()),
+            bloques_pasa_bytes: std::cell::Cell::new(0),
+            campos_bloque: std::cell::RefCell::new(FastMap::default()),
+            campos_bloque_orden: std::cell::RefCell::new(VecDeque::new()),
+            campos_bloque_bytes: std::cell::Cell::new(0),
+            vistas_tabla: std::cell::RefCell::new(FastMap::default()),
+            bordes_conectados: std::cell::RefCell::new(FastMap::default()),
+            borde_denso: std::cell::RefCell::new(BordeDensoCache::default()),
+            pasa_disco: std::cell::RefCell::new(FastMap::default()),
+            campos_locales: std::cell::RefCell::new(FastMap::default()),
+            campos_locales_orden: std::cell::RefCell::new(VecDeque::new()),
+            campos_locales_bytes: std::cell::Cell::new(0),
+            segmentos_camino: std::cell::RefCell::new(FastMap::default()),
+            segmentos_camino_orden: std::cell::RefCell::new(VecDeque::new()),
+            segmentos_camino_bytes: std::cell::Cell::new(0),
+            stats_bloques: std::cell::Cell::new(0),
+            stats_locales: std::cell::Cell::new(0),
+            stats_presupuesto: std::cell::Cell::new(0),
+            pasa_tablas: std::cell::RefCell::new(FastMap::default()),
+            profundidad_area: 0,
+            scratch_tick: ScratchTick::default(),
+        }
+    }
+
+    /// Repone el estado crudo del RNG — tras cargar sobre el
+    /// manifiesto (M62 Corte 11) el resto del stream sigue al save.
+    pub(crate) fn restaurar_estado_rng(&mut self, rng_estado: u64) {
+        self.rng = Rng::con_estado(rng_estado);
+    }
+
+    /// Repone la revisión del save y re-ancla la foto de agencia: cargar
+    /// no es una mutación y el primer `paso` no debe subirla por eso.
+    pub(crate) fn restaurar_revision(&mut self, revision: u64) {
+        self.revision = revision;
+        self.foto = crate::agencia::foto(self);
+    }
+
+    /// Copia la tabla de nombres (para el save).
+    pub(crate) fn nombres(&self) -> HashMap<String, Id> {
+        self.nombres.clone()
+    }
+
+
+
+
+
+
+
+
+
+    /// Trio para el save: defs globales, estado y hud declarado.
+    pub(crate) fn vars_globales_guardados(
+        &self,
+    ) -> (HashMap<String, VarDef>, HashMap<String, i64>, Vec<String>) {
+        (
+            self.vars_globales_def.clone(),
+            self.vars.clone(),
+            self.hud_vars.clone(),
+        )
+    }
+
+
+
+
+    /// Trio para el save: defs y estado de los stocks por bando.
+    pub(crate) fn stocks_guardados(
+        &self,
+    ) -> (
+        HashMap<String, HashMap<String, VarDef>>,
+        HashMap<String, HashMap<String, i64>>,
+    ) {
+        (self.stocks_def.clone(), self.stocks.clone())
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /// Snapshot para el HUD del driver: `(nombre, valor, max)` en el
+    /// orden declarado por el manifiesto (`hud_vars`). El driver pinta;
+    /// el núcleo sólo resuelve.
+    pub fn vars_hud(&self) -> Vec<(String, i64, Option<i64>)> {
+        self.hud_vars
+            .iter()
+            .filter_map(|nombre| {
+                self.vars_globales_def.get(nombre).map(|def| {
+                    (
+                        nombre.clone(),
+                        self.vars.get(nombre).copied().unwrap_or(def.init),
+                        def.max,
+                    )
+                })
+            })
+            .collect()
+    }
+
+
+
+
+
+
+
+
+
+}
+
+fn sat_i32(v: i64) -> i32 {
+    v.clamp(i32::MIN as i64, i32::MAX as i64) as i32
+}
+
+#[cfg(test)]
+mod pruebas;

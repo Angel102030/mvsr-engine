@@ -1,0 +1,139 @@
+{
+  "id": "lab_reacciones_mvsr",
+  "name": "Lab: reacciones e intenciones (MVS-R)",
+  "version": "0.1.0",
+  "description": "M80.5: la tabla de reacciones decide la intención sobre la memoria. El ciervo percibe al jugador dentro de 5 celdas y huye; el lobo lo percibe dentro de 6 y lo persigue. Mismo motor, misma percepción (`percibe`), distinta política de contenido.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 9,
+  "mapa": "maps/reacciones.map",
+  "solidos": "#",
+  "jugador": "jugador",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [
+          220,
+          220,
+          220
+        ],
+        "pos": [
+          9728,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 0,
+        "radio": 300
+      },
+      {
+        "id": "ciervo",
+        "symbol": "v",
+        "color": [
+          200,
+          180,
+          90
+        ],
+        "pos": [
+          6656,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 800,
+        "agilidad": 1024,
+        "radio": 300,
+        "hp": 3,
+        "percibe": {
+          "en": [
+            "jugador"
+          ],
+          "radio": 5120
+        },
+        "reacciones": [
+          {
+            "cuando": {
+              "cond": "amenaza"
+            },
+            "hacer": {
+              "intencion": "huir",
+              "de": "amenaza"
+            }
+          },
+          {
+            "cuando": {
+              "cond": "objetivo"
+            },
+            "hacer": {
+              "intencion": "huir",
+              "de": "objetivo"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lobo",
+        "symbol": "l",
+        "color": [
+          150,
+          150,
+          160
+        ],
+        "pos": [
+          3584,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 700,
+        "agilidad": 1024,
+        "radio": 300,
+        "hp": 4,
+        "percibe": {
+          "en": [
+            "jugador"
+          ],
+          "radio": 6144
+        },
+        "reacciones": [
+          {
+            "cuando": {
+              "cond": "amenaza"
+            },
+            "hacer": {
+              "intencion": "perseguir",
+              "de": "amenaza"
+            }
+          },
+          {
+            "cuando": {
+              "cond": "objetivo"
+            },
+            "hacer": {
+              "intencion": "perseguir",
+              "de": "objetivo"
+            }
+          },
+          {
+            "cuando": {
+              "cond": "lejos",
+              "radio": 6144
+            },
+            "hacer": {
+              "intencion": "volver"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ayuda": "Lab de reacciones: el ciervo huye del jugador; el lobo lo persigue."
+}

@@ -1,0 +1,72 @@
+{
+  "id": "lab_chase",
+  "name": "Lab: chase",
+  "version": "0.1.0",
+  "description": "Chase en una ciudad pequeña: jugador ágil (2 celdas/tick, agilidad instantánea) contra un ogro (1.75c/tick, agilidad 384) y un jabalí (2.5c/tick, agilidad 128) que sobrepasan al doblar la esquina (engine mvsr, Corte 4).",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "mapa": "maps/ciudad.map",
+  "solidos": "#",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [233, 207, 110],
+        "pos": [
+          4096,
+          18432
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2048,
+        "fric": 64,
+        "gfx": "gfx/jugador.png"
+      },
+      {
+        "id": "ogro",
+        "symbol": "o",
+        "color": [196, 90, 64],
+        "pos": [
+          17408,
+          12288
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 1792,
+        "fric": 0,
+        "perseguir": "jugador",
+        "gfx": "gfx/ogro.png",
+        "agilidad": 384
+      },
+      {
+        "id": "jabali",
+        "symbol": "j",
+        "color": [217, 140, 60],
+        "pos": [
+          30720,
+          20224
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2560,
+        "fric": 0,
+        "perseguir": "jugador",
+        "gfx": "gfx/jabali.png",
+        "agilidad": 128
+      }
+    ]
+  },
+  "sprites": {
+    "wall": "gfx/wall.png",
+    "floor": "gfx/floor.png"
+  }
+}

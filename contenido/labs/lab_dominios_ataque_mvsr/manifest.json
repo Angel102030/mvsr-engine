@@ -1,0 +1,82 @@
+{
+  "id": "lab_dominios_ataque_mvsr",
+  "name": "Lab: dominios de ataque (MVS-R)",
+  "version": "0.1.0",
+  "description": "Un cañón antiaéreo con `dominios_ataque: [vuelo]` tiene en su whitelist al tanque rojo (tierra, más cerca) y al volador rojo (vuelo, más lejos): dispara solo al volador y el tanque sale ileso. M106. `engine: \"mvsr\"`.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/dominios_ataque.map",
+  "dominios": ["tierra", "vuelo"],
+  "tiles": {
+    "prado": {
+      "name": "Prado"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    "#": "muro",
+    ".": "prado"
+  },
+  "jugador": "canon",
+  "spawn": {
+    "entities": [
+      {
+        "id": "canon",
+        "name": "Cañón AA",
+        "pos": [1536, 1536],
+        "hp": 10,
+        "radio": 200,
+        "bando": "azul",
+        "dominios": ["tierra"],
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "objetivo": { "cercano": true, "en": ["tanque_rojo", "volador_rojo"] },
+            "ataque": {
+              "id": "aa",
+              "tipo": "instantaneo",
+              "alcance": 8192,
+              "cadencia": 5,
+              "danio": 2,
+              "colision": "solo_objetivo",
+              "dominios_ataque": ["vuelo"]
+            }
+          }
+        ]
+      },
+      {
+        "id": "tanque_rojo",
+        "name": "Tanque rojo",
+        "pos": [3584, 1536],
+        "hp": 10,
+        "radio": 200,
+        "bando": "rojo",
+        "dominios": ["tierra"]
+      },
+      {
+        "id": "volador_rojo",
+        "name": "Volador rojo",
+        "pos": [7680, 1536],
+        "hp": 10,
+        "radio": 200,
+        "bando": "rojo",
+        "dominios": ["vuelo"]
+      }
+    ]
+  },
+  "stocks": {
+    "azul": {
+      "chatarra": { "init": 0, "min": 0, "max": 100 }
+    },
+    "rojo": {
+      "chatarra": { "init": 0, "min": 0, "max": 100 }
+    }
+  },
+  "ayuda": "`tick 12` y el cañón AA solo ha dañado al volador; el tanque (más cerca, de tierra) sale ileso porque el ataque no declara su dominio.",
+  "_comentario": "M106: cliente de `dominios_ataque`. La identidad de dominio del blanco es su máscara de cuerpo; el predicado es el mismo en targeting, oferta de agencia y filtro de área."
+}

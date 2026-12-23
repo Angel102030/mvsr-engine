@@ -1,0 +1,138 @@
+{
+  "id": "lab_bloom_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab bloom: el arma se sobrecalienta y abre el cono",
+  "description": "Un tirador automático cuyo cono se abre con el calor: cada disparo suma 256 a su var `precision` por la regla de evento `disparo` (scope propio), la escala multiplicada entra al nacimiento (`dispersion_escala_var`) y la cuenta regresiva devuelve la var a su piso cuando deja de disparar. Sin órdenes del driver: todo es contenido. Corte 2 shooter. MVS-R.",
+  "tick_hz": 20,
+  "seed": 11,
+  "jugador": "tirador",
+  "mapa": "maps/bloom.map",
+  "solidos": "#",
+  "proyectiles": [
+    {
+      "id": "perdigon_bloom",
+      "vel": 3072,
+      "ttl": 60,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "dispersion_angulo": 24,
+      "dispersion_escala_var": "precision"
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "tirador",
+        "name": "Tirador",
+        "symbol": "@",
+        "color": [
+          120,
+          200,
+          140
+        ],
+        "pos": [
+          1536,
+          1536
+        ],
+        "hp": 10,
+        "bando": "azul",
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "blanco_lejos",
+                "blanco_lejos_b"
+              ]
+            },
+            "ataque": {
+              "id": "perdigon_bloom",
+              "tipo": "proyectil",
+              "alcance": 12288,
+              "cadencia": 3,
+              "proyectil": "perdigon_bloom"
+            }
+          }
+        ],
+        "vars": {
+          "precision": {
+            "init": 1024,
+            "min": 1024,
+            "max": 4096,
+            "cuenta_regresiva": true
+          }
+        }
+      },
+      {
+        "id": "blanco_lejos",
+        "name": "Blanco lejos",
+        "symbol": "b",
+        "color": [
+          90,
+          140,
+          220
+        ],
+        "pos": [
+          7680,
+          1536
+        ],
+        "hp": 50,
+        "bando": "rojo"
+      },
+      {
+        "id": "blanco_lejos_b",
+        "name": "Blanco lejos B",
+        "symbol": "b",
+        "color": [
+          90,
+          140,
+          220
+        ],
+        "pos": [
+          7680,
+          2560
+        ],
+        "hp": 50,
+        "bando": "rojo"
+      }
+    ]
+  },
+  "stocks": {
+    "azul": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    },
+    "rojo": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    }
+  },
+  "eventos": [
+    {
+      "cuando": {
+        "evento": "disparo"
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "precision",
+          "value": 256,
+          "scope": "propio"
+        }
+      ]
+    }
+  ]
+}

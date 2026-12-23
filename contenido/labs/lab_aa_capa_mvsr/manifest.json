@@ -1,0 +1,85 @@
+{
+  "id": "lab_aa_capa_mvsr",
+  "name": "Lab: antiaéreo entre capas (M107 Corte 3)",
+  "version": "0.1.0",
+  "description": "Cañón antiaéreo en la planta 0 contra blancos en la planta 1: el misil guiado sube de capa con inercia vertical (sin gravedad) hasta el plano del blanco; el blanco sobre la plataforma de losa está a salvo de los disparos que intentan cruzarla. `engine: \"mvsr\"`.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "capas_z": true,
+  "mapa": "maps/aa.map",
+  "dominios": ["tierra", "vuelo"],
+  "tiles": {
+    "suelo": {
+      "name": "Suelo",
+      "dominios": ["tierra", "vuelo"]
+    },
+    "aire": {
+      "name": "Aire",
+      "dominios": ["tierra", "vuelo"]
+    },
+    "losa": {
+      "name": "Losa",
+      "dominios": ["tierra", "vuelo"],
+      "superficie": true
+    }
+  },
+  "tile_ids": {
+    ".": "suelo",
+    "A": "aire",
+    "L": "losa"
+  },
+  "proyectiles": [
+    {
+      "id": "misil_aa",
+      "vel": 1024,
+      "ttl": 120,
+      "danio": 1,
+      "radio": 128,
+      "guiado": 512,
+      "vel_z_inicial": 256,
+      "colision": "todo"
+    }
+  ],
+  "jugador": "aa",
+  "spawn": {
+    "entities": [
+      {
+        "id": "aa",
+        "name": "Cañón AA",
+        "pos": [1536, 2560],
+        "capa": 0,
+        "radio": 200,
+        "dominios": ["tierra"],
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "objetivo": { "cercano": true, "en": ["volador"] },
+            "ataque": {
+              "id": "aa",
+              "tipo": "proyectil",
+              "alcance": 16384,
+              "cadencia": 10,
+              "proyectil": "misil_aa",
+              "dominios_ataque": ["vuelo"]
+            }
+          }
+        ]
+      },
+      {
+        "id": "volador",
+        "name": "Volador",
+        "pos": [7680, 2560],
+        "capa": 1,
+        "hp": 3,
+        "vel_max": 1024,
+        "radio": 200,
+        "dominios": ["vuelo"],
+        "cruza_capas": true
+      }
+    ]
+  },
+  "ayuda": "El cañón AA dispara misiles guiados que suben de capa sin gravedad y derriban al volador sobre su plataforma de losa en la planta 1; si un disparo intentara cruzar una losa sellada en su camino, se estrellaría en ella (eso lo monta el test).",
+  "_comentario": "M107 Corte 3: segundo cliente de las capas Z (el primero es lab_edificio). La plataforma (6..8,2) es losa superficie en la capa 1 bajo el volador; el resto de la capa 1 es aire. El cruce guiado del misil va por el aire de (4,2), no por la losa."
+}

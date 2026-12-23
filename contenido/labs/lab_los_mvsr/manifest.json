@@ -1,0 +1,127 @@
+{
+  "id": "lab_los_mvsr",
+  "name": "Lab: vista y LOS (MVS-R)",
+  "version": "0.1.0",
+  "description": "M88.2: una columna de niebla tapa la vista de tierra. El jugador (tierra) no puede apuntar al blanco a través de ella; el ave (vuelo) sí. El vigía de tierra no percibe al jugador; el vigía de vuelo sí. La máscara de vista se rehidrata por def al cargar.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/los.map",
+  "dominios": ["tierra", "vuelo"],
+  "tiles": {
+    "prado": {
+      "name": "Prado"
+    },
+    "niebla": {
+      "name": "Niebla",
+      "dominios": ["tierra", "vuelo"],
+      "vista": ["vuelo"]
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    "#": "muro",
+    ".": "prado",
+    "~": "niebla"
+  },
+  "jugador": "jugador",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "pos": [1536, 2560],
+        "vel_max": 1024,
+        "hp": 5,
+        "radio": 409,
+        "dominios": ["tierra"],
+        "vista": ["tierra"],
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "canon": 0,
+            "ataque": {
+              "id": "puno",
+              "tipo": "instantaneo",
+              "alcance": 8192,
+              "cadencia": 20,
+              "danio": 1,
+              "colision": "todo"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ave",
+        "pos": [2560, 1536],
+        "vel_max": 1024,
+        "radio": 300,
+        "dominios": ["vuelo"],
+        "vista": ["vuelo"],
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "canon": 0,
+            "ataque": {
+              "id": "puno",
+              "tipo": "instantaneo",
+              "alcance": 8192,
+              "cadencia": 20,
+              "danio": 1,
+              "colision": "todo"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco",
+        "pos": [7680, 2560],
+        "hp": 5,
+        "radio": 300,
+        "dominios": ["tierra"]
+      },
+      {
+        "id": "vigia",
+        "pos": [7680, 1536],
+        "hp": 3,
+        "radio": 300,
+        "dominios": ["tierra"],
+        "vista": ["tierra"],
+        "percibe": {
+          "en": ["jugador"],
+          "radio": 8192
+        },
+        "reacciones": [
+          {
+            "cuando": { "cond": "siempre" },
+            "hacer": { "intencion": "quieto" }
+          }
+        ]
+      },
+      {
+        "id": "vigia_vuelo",
+        "pos": [7680, 3584],
+        "hp": 3,
+        "radio": 300,
+        "dominios": ["vuelo"],
+        "vista": ["vuelo"],
+        "percibe": {
+          "en": ["jugador"],
+          "radio": 8192
+        },
+        "reacciones": [
+          {
+            "cuando": { "cond": "siempre" },
+            "hacer": { "intencion": "quieto" }
+          }
+        ]
+      }
+    ]
+  },
+  "ayuda": "La niebla del centro tapa la vista de tierra: al inicio `ofertas` no publica el ataque contra el blanco. Cruza la niebla a pie (`mover 0 5 2`) y el ataque aparece.",
+  "_comentario": "M88.2: cliente de vista/LOS. La niebla es pasable por ambos dominios pero solo la vista de vuelo la atraviesa; el jugador puede cruzar la columna a pie y entonces el ataque aparece."
+}

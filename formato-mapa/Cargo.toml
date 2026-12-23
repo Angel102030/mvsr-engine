@@ -1,0 +1,9 @@
+[package]
+name = "formato-mapa"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+description = "Formato binario neutral de mapas por chunks: cabecera, RLE y lector/escritor."
+
+[dependencies]
+anyhow = "1.0.104"

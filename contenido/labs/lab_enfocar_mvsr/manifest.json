@@ -1,0 +1,38 @@
+{
+  "id": "lab_enfocar_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: enfocar (modo de puntería)",
+  "description": "El jugador declara `enfocar: { vel_max: 512 }`: mientras el cliente mantiene `enfocar on`, su velocidad máxima efectiva baja a 512/1024 de la base. El mismo `vel 2048 0` recorre menos distancia enfocando que sin enfocar; el modo es transitorio y no viaja en el save. M96.",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [
+          233,
+          207,
+          110
+        ],
+        "pos": [
+          2048,
+          2048
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2048,
+        "enfocar": {
+          "vel_max": 512
+        },
+        "hp": 5
+      }
+    ]
+  },
+  "ayuda": "Prueba `vel 2048 0` + `tick 5` sin enfocar y compara con `enfocar on` + `vel 2048 0` + `tick 5`: con foco avanza 1024/tick y sin foco 2048/tick. `enfocar off` lo apaga; el modelo es transitorio (sin save) y `on` se re-manda cada tick hasta `off`. `estado` publica `enfocando`."
+}

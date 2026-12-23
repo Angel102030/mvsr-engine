@@ -1,0 +1,61 @@
+{
+  "id": "lab_genera_mvsr",
+  "name": "Lab: generación pasiva (MVS-R)",
+  "version": "0.1.0",
+  "description": "Un molino azul con `genera` abona 7 créditos a su bando cada 3 ticks (con el clip del stock); un molino sin bando acumula pero no abona a nadie. `engine: \"mvsr\"`.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 11,
+  "mapa": "maps/genera.map",
+  "tiles": {
+    "prado": { "name": "Prado" },
+    "muro": { "name": "Muro", "blocks": true }
+  },
+  "tile_ids": {
+    "#": "muro",
+    ".": "prado"
+  },
+  "jugador": "molino",
+  "spawn": {
+    "entities": [
+      {
+        "id": "molino",
+        "name": "Molino azul",
+        "pos": [1536, 1536],
+        "hp": 10,
+        "radio": 200,
+        "anclado": true,
+        "bando": "azul",
+        "genera": { "stock": "creditos", "cantidad": 7, "cada": 3 }
+      },
+      {
+        "id": "huerfano",
+        "name": "Molino sin bando",
+        "pos": [3584, 1536],
+        "hp": 10,
+        "radio": 200,
+        "anclado": true,
+        "genera": { "stock": "creditos", "cantidad": 7, "cada": 3 }
+      },
+      {
+        "id": "vecino",
+        "name": "Vecino rojo",
+        "pos": [5632, 1536],
+        "hp": 10,
+        "radio": 200,
+        "anclado": true,
+        "bando": "rojo"
+      }
+    ]
+  },
+  "stocks": {
+    "azul": {
+      "creditos": { "init": 10, "min": 0, "max": 30 }
+    },
+    "rojo": {
+      "creditos": { "init": 10, "min": 0, "max": 30 }
+    }
+  },
+  "ayuda": "`tick 3`: el molino azul ya abonó 7 (10 → 17); el huérfano sin bando no abona a nadie y el rojo sigue en 10.",
+  "_comentario": "M106: segundo cliente de `genera` (la primitiva paga capa, segundo cliente, schema/save/docs/tests/validate)."
+}

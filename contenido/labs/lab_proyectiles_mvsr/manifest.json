@@ -1,0 +1,133 @@
+{
+  "id": "lab_proyectiles_mvsr",
+  "name": "Lab: proyectiles (MVS-R)",
+  "version": "0.1.0",
+  "description": "Faro del Corte 6c-2 (jugador twin-stick: WASD mueve, ratón apunta el rumbo — 6c-1, dispara desde su punto de disparo): jugador con una piedra vs cosos con HP (ogro 1 hp, jabalí 1 hp, ogro2 2 hp): impacto cuerpo-cuerpo con dueño, ttl y despawn (engine mvsr, Corte 6a).",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "mapa": "maps/ciudad.map",
+  "solidos": "#",
+  "sprites": {
+    "wall": "gfx/wall.png",
+    "floor": "gfx/floor.png"
+  },
+  "proyectiles": [
+    {
+      "id": "piedra",
+      "gfx": "gfx/piedra.png",
+      "vel": 4096,
+      "ttl": 120,
+      "danio": 1,
+      "radio": 128
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [
+          233,
+          207,
+          110
+        ],
+        "pos": [
+          3072,
+          12288
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2048,
+        "fric": 64,
+        "gfx": "gfx/jugador.png",
+        "giro": 1024,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 0,
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 491520,
+              "cadencia": 1,
+              "proyectil": "piedra"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ogro",
+        "symbol": "o",
+        "color": [
+          196,
+          90,
+          64
+        ],
+        "pos": [
+          22528,
+          3072
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 1792,
+        "perseguir": "jugador",
+        "hp": 1,
+        "gfx": "gfx/ogro.png",
+        "agilidad": 384
+      },
+      {
+        "id": "jabali",
+        "symbol": "j",
+        "color": [
+          217,
+          140,
+          60
+        ],
+        "pos": [
+          18432,
+          13312
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2560,
+        "perseguir": "jugador",
+        "hp": 1,
+        "gfx": "gfx/jabali.png",
+        "agilidad": 128
+      },
+      {
+        "id": "ogro2",
+        "symbol": "o",
+        "color": [
+          196,
+          90,
+          64
+        ],
+        "pos": [
+          10240,
+          5120
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 1792,
+        "perseguir": "jugador",
+        "hp": 2,
+        "gfx": "gfx/ogro.png",
+        "agilidad": 384
+      }
+    ]
+  }
+}

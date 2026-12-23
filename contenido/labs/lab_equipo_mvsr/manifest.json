@@ -1,0 +1,331 @@
+{
+  "id": "lab_equipo_mvsr",
+  "name": "Lab: equipo, armas y capacidad (MVS-R)",
+  "version": "0.1.0",
+  "description": "M92: el jugador nace con un hacha equipada en la mano (cleave instantáneo alrededor del cuerpo), un pico dentro de un cofre y una mesa que convierte baya en ración. La bolsa y el cofre declaran masa; tomar/equipar/desequipar y la receta respetan la capacidad.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 11,
+  "jugador": "jugador",
+  "mapa": "maps/equipo.map",
+  "tiles": {
+    "prado": {
+      "name": "Prado"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    },
+    "roca": {
+      "name": "Roca",
+      "blocks": true,
+      "casilla": {
+        "vars": {
+          "vida": {
+            "init": 1,
+            "min": 0,
+            "max": 1
+          }
+        },
+        "al_cero": {
+          "var": "vida",
+          "tile": "prado",
+          "drops": [
+            {
+              "item": "piedra",
+              "count": 2
+            }
+          ]
+        }
+      },
+      "ofertas": [
+        {
+          "id": "picar",
+          "label": "Picar roca (pico)",
+          "requiere": {
+            "cond": "has_item",
+            "item": "pico"
+          },
+          "accion": {
+            "action": "var_celda",
+            "var": "vida",
+            "add": -1
+          }
+        }
+      ]
+    }
+  },
+  "tile_ids": {
+    ".": "prado",
+    "#": "muro",
+    "R": "roca"
+  },
+  "capacidades": [
+    "masa"
+  ],
+  "items": {
+    "hacha": {
+      "name": "Hacha",
+      "symbol": "/",
+      "description": "Hacha de mano. Tajo corto que limpia alrededor. Masa 2.",
+      "tags": [
+        "herramienta",
+        "arma"
+      ],
+      "dimensiones": {
+        "masa": 2
+      },
+      "ataque": {
+        "id": "tajo",
+        "tipo": "instantaneo",
+        "alcance": 1024,
+        "cadencia": 10,
+        "danio": 2,
+        "colision": "todo",
+        "area": {
+          "radio": 1024,
+          "danio": 1
+        },
+        "centro": "cuerpo"
+      }
+    },
+    "pico": {
+      "name": "Pico",
+      "symbol": "T",
+      "description": "Pico de piedra. Golpe corto y seco. Masa 2.",
+      "tags": [
+        "herramienta",
+        "arma"
+      ],
+      "dimensiones": {
+        "masa": 2
+      },
+      "ataque": {
+        "id": "picazo",
+        "tipo": "instantaneo",
+        "alcance": 1024,
+        "cadencia": 12,
+        "danio": 2,
+        "colision": "todo"
+      }
+    },
+    "baya": {
+      "name": "Baya",
+      "symbol": "%",
+      "description": "Baya agria; cura 1. Masa 1.",
+      "tags": [
+        "comida"
+      ],
+      "heal": 1,
+      "dimensiones": {
+        "masa": 1
+      }
+    },
+    "piedra": {
+      "name": "Piedra",
+      "symbol": "o",
+      "description": "Piedra suelta; material de trueque. Masa 1.",
+      "tags": [
+        "material"
+      ],
+      "dimensiones": {
+        "masa": 1
+      }
+    },
+    "racion": {
+      "name": "Ración",
+      "symbol": "=",
+      "description": "Comida de la mesa; cura 2. Masa 1.",
+      "tags": [
+        "comida"
+      ],
+      "heal": 2,
+      "dimensiones": {
+        "masa": 1
+      }
+    }
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [
+          220,
+          220,
+          220
+        ],
+        "pos": [
+          2560,
+          3584
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 1024,
+        "agilidad": 1024,
+        "giro": 1024,
+        "hp": 10,
+        "hp_max": 10,
+        "radio": 300,
+        "contenedores": {
+          "principal": {
+            "capacidad": {
+              "masa": 6
+            },
+            "contents": {
+              "baya": 1,
+              "piedra": 1
+            }
+          },
+          "mano": {
+            "equipo": true,
+            "max": 1,
+            "acepta": [
+              "arma"
+            ],
+            "emisor": {
+              "offset": [
+                0,
+                0
+              ],
+              "giro": 1024,
+              "canon": 0,
+              "auto": false
+            },
+            "contents": {
+              "hacha": 1
+            }
+          },
+          "mochila": {
+            "capacidad": {
+              "masa": 4
+            },
+            "contents": {
+              "baya": 1
+            }
+          }
+        }
+      },
+      {
+        "id": "lobo",
+        "name": "Lobo",
+        "symbol": "w",
+        "color": [
+          160,
+          90,
+          70
+        ],
+        "pos": [
+          3584,
+          3584
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "hp": 6,
+        "hp_max": 6,
+        "radio": 300,
+        "drops": [
+          {
+            "item": "piedra",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "id": "lobo_lejano",
+        "name": "Lobo cercano",
+        "symbol": "w",
+        "color": [
+          160,
+          90,
+          70
+        ],
+        "pos": [
+          2560,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "hp": 6,
+        "hp_max": 6,
+        "radio": 300,
+        "drops": [
+          {
+            "item": "piedra",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "id": "cofre",
+        "name": "Cofre",
+        "symbol": "C",
+        "color": [
+          170,
+          130,
+          80
+        ],
+        "pos": [
+          2560,
+          1536
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 420,
+        "anclado": true,
+        "contenedores": {
+          "principal": {
+            "capacidad": {
+              "masa": 6
+            },
+            "contents": {
+              "pico": 1,
+              "piedra": 2
+            }
+          }
+        }
+      },
+      {
+        "id": "mesa",
+        "name": "Mesa",
+        "symbol": "M",
+        "color": [
+          190,
+          170,
+          120
+        ],
+        "pos": [
+          2560,
+          5632
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 420,
+        "anclado": true,
+        "recetas": [
+          {
+            "id": "racion",
+            "consume": {
+              "baya": 1
+            },
+            "produce": {
+              "racion": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ayuda": "Empiezas con el hacha equipada: ataca para probar el tajo en área (los dos lobos están juntos). Toma el pico del cofre y pícalo en la roca del este (mira su celda); la mesa convierte baya en ración. La bolsa tiene masa 6; las ofertas Mover pasan ítems a la mochila y el estado publica capacidad y usado."
+}

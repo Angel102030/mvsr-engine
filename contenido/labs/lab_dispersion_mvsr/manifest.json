@@ -1,0 +1,108 @@
+{
+  "id": "lab_dispersion_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab dispersión angular: abanico en tiro directo",
+  "description": "Un tirador con un proyectil de fuego directo (sin `punto_llegada`) cuyo nacimiento rota la dirección dentro de un cono simétrico (`dispersion_angulo`: 48/1024 de vuelta ≈ ±17°). El abanico se ensancha con la distancia: los perdigones que llegan lejos caen más abiertos que los cercanos. Corte 1 de la serie shooter; el disco de `dispersion` sigue siendo solo de tiro a punto. MVS-R.",
+  "tick_hz": 20,
+  "seed": 11,
+  "jugador": "tirador",
+  "mapa": "maps/dispersion.map",
+  "solidos": "#",
+  "proyectiles": [
+    {
+      "id": "perdigon_lab",
+      "vel": 3072,
+      "ttl": 60,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "dispersion_angulo": 48
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "tirador",
+        "name": "Tirador",
+        "symbol": "@",
+        "color": [
+          120,
+          200,
+          140
+        ],
+        "pos": [
+          1536,
+          1536
+        ],
+        "hp": 10,
+        "bando": "azul",
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "objetivo": { "cercano": true, "en": ["blanco_lejos", "blanco_lejos_b"] },
+            "ataque": {
+              "id": "perdigon_lab",
+              "tipo": "proyectil",
+              "alcance": 12288,
+              "cadencia": 3,
+              "proyectil": "perdigon_lab"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco_lejos",
+        "name": "Blanco lejos",
+        "symbol": "b",
+        "color": [
+          90,
+          140,
+          220
+        ],
+        "pos": [
+          7680,
+          1536
+        ],
+        "hp": 50,
+        "bando": "rojo"
+      },
+      {
+        "id": "blanco_lejos_b",
+        "name": "Blanco lejos B",
+        "symbol": "b",
+        "color": [
+          90,
+          140,
+          220
+        ],
+        "pos": [
+          7680,
+          2560
+        ],
+        "hp": 50,
+        "bando": "rojo"
+      }
+    ]
+  },
+  "stocks": {
+    "azul": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    },
+    "rojo": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    }
+  }
+}

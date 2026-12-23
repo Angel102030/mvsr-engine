@@ -1,0 +1,100 @@
+{
+  "id": "lab_edificio_mvsr",
+  "name": "Lab: edificio de dos plantas (M107)",
+  "version": "0.1.0",
+  "description": "Edificio de dos plantas en modo capas Z: la planta baja y la primera comparten (x,y) con losas que sellan el paso vertical; solo la columna de la escalera conecta. El jugador trae una torreta con área: no ve ni salpica a través de la losa, y la meta de arriba suelta su llave en su planta. `engine: \"mvsr\"`.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "capas_z": true,
+  "mapa": "maps/edificio.map",
+  "dominios": ["tierra"],
+  "tiles": {
+    "suelo": {
+      "name": "Suelo",
+      "dominios": ["tierra"]
+    },
+    "losa": {
+      "name": "Losa",
+      "dominios": ["tierra"],
+      "superficie": true
+    },
+    "escalera": {
+      "name": "Escalera",
+      "dominios": ["tierra"],
+      "conecta_capa": true
+    },
+    "hueco": {
+      "name": "Hueco",
+      "dominios": ["tierra"]
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    "#": "muro",
+    ".": "suelo",
+    "L": "losa",
+    "E": "escalera",
+    "H": "hueco"
+  },
+  "jugador": "jugador",
+  "items": {
+    "llave": {
+      "name": "Llave"
+    }
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "pos": [1536, 3584],
+        "capa": 0,
+        "vel_max": 1024,
+        "radio": 200,
+        "dominios": ["tierra"],
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "objetivo": { "cercano": true, "en": ["meta_arriba", "abajo"] },
+            "ataque": {
+              "id": "puño",
+              "tipo": "instantaneo",
+              "alcance": 8192,
+              "cadencia": 5,
+              "danio": 1,
+              "colision": "todo",
+              "area": { "radio": 2048, "danio": 1 },
+              "centro": "objetivo"
+            }
+          }
+        ]
+      },
+      {
+        "id": "abajo",
+        "name": "Blanco planta baja",
+        "pos": [5632, 3584],
+        "capa": 0,
+        "hp": 10,
+        "radio": 200,
+        "dominios": ["tierra"]
+      },
+      {
+        "id": "meta_arriba",
+        "name": "Meta planta 1",
+        "pos": [5632, 3584],
+        "capa": 1,
+        "hp": 10,
+        "drops": [{ "item": "llave", "chance": 100, "count": 1 }],
+        "radio": 200,
+        "dominios": ["tierra"]
+      }
+    ]
+  },
+  "ayuda": "Edificio de dos plantas (M107). Objetivo: vence al blanco de la planta baja, sube por la escalera (columna central) a la planta 1 y vence a la meta; su llave es el botín de prueba de los drops por planta (no abre nada en este lab). Tu torreta puño dispara sola en modo auto al acercarte a un blanco (apágala con `auto`); el lab no publica condición de victoria: completarlo es vencer a ambos y tomar la llave. `mover <id> <x> <y> <capa>` sube a la planta indicada; sin el argumento de capa se mueve dentro de su planta, y cruzar por la losa fuera de la escalera no tiene camino.",
+  "_comentario": "M107 Corte 1: cliente del modo capas_z. La losa es superficie en la capa 1 (un tile, no dos); la escalera conecta en (3,2) y arriba de ella va el hueco sin superficie. C2: LOS/área/drops por planta (la losa sella vista y área entre plantas; por el hueco de la escalera la diagonal 3D sí pasa, ver la_los_no_cruza_la_losa_pero_si_por_el_hueco). El spawn del jugador va en (1,3), en la fila de los blancos: desde ahí la recta a la meta cruza losa sellada y no hay oferta de ataque hasta subir (QA ciego 2026-12-10 r2)."
+}

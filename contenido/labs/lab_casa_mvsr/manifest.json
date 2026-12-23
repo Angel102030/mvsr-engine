@@ -1,0 +1,92 @@
+{
+  "id": "lab_casa_mvsr",
+  "name": "Lab: una casa bajo el ojo aéreo (MVS-R)",
+  "version": "0.1.0",
+  "description": "Prueba de fuego del sigilo por capas (borrador hide & seek): una casa de una planta cortada en 8 bandas — suelo, muebles, muro bajo, ventana, dintel, losa de techo y dos de aire. El vigilante vuele fijo en la capa 7 sobre la calle mirando hacia abajo; el jugador camina tras el muro de la ventana. ¿La franja de posiciones desde las que el rayo entra por la ventana y te ve, y en cuáles el muro bajo o el dintel te salvan? `engine: \"mvsr\"`.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "capas_z": true,
+  "mapa": "maps/casa.map",
+  "dominios": [
+    "tierra",
+    "aire"
+  ],
+  "tiles": {
+    "suelo": {
+      "name": "Suelo",
+      "dominios": [
+        "tierra"
+      ]
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    },
+    "losa": {
+      "name": "Losa",
+      "dominios": [
+        "tierra"
+      ],
+      "superficie": true
+    },
+    "hueco": {
+      "name": "Hueco",
+      "dominios": [
+        "tierra"
+      ]
+    },
+    "ventana": {
+      "name": "Ventana"
+    },
+    "sillon": {
+      "name": "Sillón",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    "#": "muro",
+    ".": "suelo",
+    "L": "losa",
+    "H": "hueco",
+    "V": "ventana",
+    "S": "sillon"
+  },
+  "jugador": "jugador",
+  "items": {},
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "pos": [
+          8704,
+          6656
+        ],
+        "capa": 0,
+        "vel_max": 1024,
+        "radio": 200,
+        "dominios": [
+          "tierra"
+        ]
+      },
+      {
+        "id": "vigilante",
+        "name": "Vigilante aéreo",
+        "pos": [
+          4608,
+          6656
+        ],
+        "capa": 7,
+        "hp": 10,
+        "radio": 200,
+        "dominios": [
+          "aire",
+          "tierra"
+        ]
+      }
+    ]
+  },
+  "ayuda": "Lab de una casa (8 capas como bandas). El vigilante está fijo en la capa 7 sobre la calle, mirando hacia abajo; tú caminas en la capa 0 tras el muro oeste de la casa, cuya ventana está en la banda 3. No hay condición de victoria: es un banco de pruebas — párate en distintas celdas tras el muro (x 8 a 11 en la fila del medio) y el patrón de quién te ve vive en el test de integración `el_vigilante_solo_ve_al_jugador_por_la_franja_de_la_ventana`. Pegado al muro te salva el muro bajo la ventana; al fondo, el dintel y la losa.",
+  "_comentario": "Borrador del hide & seek aéreo decidido con el dueño (2026-12-10): 3D no continuo ejecutado por capas. La ventana es tile sin bloqueo (abierta en este lab; el marco es el dintel de la banda 4 y el muro bajo de la 2). El vigilante v1 es un ojo fijo sin arma: el fenómeno a probar es la franja de visibilidad, no el combate. Decisión revisitada (2026-12-10): no se agregan algoritmos nuevos a la visión — Bresenham para oclusión y euclidiano para alcance bastan; el Manhattan (y el anti-esquinas) fueron prototipados en la página del lab y quedaron como juguetes de visualización, no como primitivas futuras del motor. El costo de tiles pasará a cobrarse por longitud euclídea recorrida (hoy plano por muestra, de ahí el borde cuadrado emergente) tras el cierre de M107 (pendiente asentado 2026-12-10). Modelo decidido (2026-12-11): capas globales + chunks dispersos — semántica absoluta de M107 intacta y storage sparse por chunk cuando un mapa Z grande lo mida; columnas descartadas salvo cliente de alturas no alineadas a la red global de pisos. Ver el test homónimo en motor-reloj/tests/capas_z.rs."
+}

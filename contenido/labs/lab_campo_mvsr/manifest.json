@@ -1,0 +1,56 @@
+{
+  "id": "lab_campo_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: campo de efecto móvil",
+  "description": "Una nube con los ejes separados (`traspasable`, `colision_proyectiles: false`, `sin_blanco`, `sin_efectos`) y `campo` (radio 2048, cada 5 ticks) aplica el efecto temporal de frío al jugador dentro del radio, sin empujarlo, ser blanco ni recibir efectos; el frío sube en su var de entidad. Prueba los ejes y el campo móvil (v64/v65).",
+  "tick_hz": 20,
+  "seed": 11,
+  "jugador": "jugador",
+  "vars": {
+    "frio": { "init": 0, "min": 0, "max": 100 }
+  },
+  "hud_vars": ["frio"],
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [233, 207, 110],
+        "pos": [1024, 1024],
+        "vel": [0, 0],
+        "hp": 10,
+        "vars": { "frio": { "init": 0, "min": 0, "max": 100 } }
+      },
+      {
+        "id": "nube",
+        "name": "Nube",
+        "symbol": "~",
+        "color": [180, 200, 230],
+        "pos": [2048, 1024],
+        "vel": [0, 0],
+        "radio": 512,
+        "traspasable": true,
+        "colision_proyectiles": false,
+        "sin_blanco": true,
+        "sin_efectos": true,
+        "campo": {
+          "radio": 2048,
+          "cada_ticks": 5,
+          "efectos": [
+            {
+              "id": "exposicion",
+              "grupo": "clima",
+              "grupo_tope": 1,
+              "duracion_ticks": 20,
+              "cada_ticks": 5,
+              "ops": [{ "tipo": "add_var", "var": "frio", "value": 5 }]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "ayuda": "Deja correr `tick 20`: la nube aplica exposición al frío cada 5 ticks y la var de entidad `frio` del jugador sube; la nube no empuja ni bloquea."
+}

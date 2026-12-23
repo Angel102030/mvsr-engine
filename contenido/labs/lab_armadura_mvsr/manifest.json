@@ -1,0 +1,64 @@
+{
+  "id": "lab_armadura_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: capas de armadura",
+  "description": "Capas de absorción ordenadas: el jugador tiene una capa base `escudo` (perforante [0,100], plasma [200,0], default [100,0]) y una coraza equipada que aporta `blindaje` (perforante [50,50]). El cron golpea con perforante cada 5 ticks: el escudo lo deja pasar, el blindaje drena 2 y pasa 2 a la vida.",
+  "tick_hz": 20,
+  "seed": 11,
+  "jugador": "jugador",
+  "items": {
+    "coraza": {
+      "name": "Coraza",
+      "symbol": "]",
+      "description": "Coraza de placas: capa de blindaje que absorbe la mitad del perforante y deja pasar la otra mitad.",
+      "tags": ["armadura"],
+      "capas": [
+        { "var": "blindaje", "canales": { "perforante": [50, 50], "plasma": [0, 100] } }
+      ]
+    }
+  },
+  "cron": [
+    {
+      "cada_ticks": 5,
+      "hacer": [{ "action": "damage", "amount": 4, "canal": "perforante" }]
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [220, 220, 220],
+        "pos": [1024, 1024],
+        "vel": [0, 0],
+        "hp": 30,
+        "hp_max": 30,
+        "vars": {
+          "escudo": { "init": 10, "min": 0, "max": 10 },
+          "blindaje": { "init": 10, "min": 0, "max": 10 }
+        },
+        "capas": [
+          {
+            "var": "escudo",
+            "canales": {
+              "perforante": [0, 100],
+              "plasma": [200, 0],
+              "default": [100, 0]
+            }
+          }
+        ],
+        "contenedores": {
+          "cuerpo": {
+            "equipo": true,
+            "max": 1,
+            "acepta": ["armadura"],
+            "contents": { "coraza": 1 }
+          }
+        }
+      }
+    ]
+  },
+  "ayuda": "Deja correr `tick 10`: el cron golpea con perforante; el escudo base no se consume, el blindaje de la coraza baja 2 por golpe y la vida pierde 2."
+}

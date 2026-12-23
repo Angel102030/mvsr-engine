@@ -1,0 +1,188 @@
+{
+  "id": "lab_eventos_mvsr",
+  "name": "Lab: hechos del mundo (MVS-R)",
+  "version": "0.1.0",
+  "description": "M80.4: el bus de hechos. Un tirador mata a su blanco (hecho `dano` + `muerte`) y una oleada engendra un cuerpo (hecho `aparicion`); tres reglas globales `add_var` cuentan cada hecho. El motor publica los hechos y drena las reglas al final del paso, sin que el contenido conozca la política.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 5,
+  "mapa": "maps/eventos.map",
+  "solidos": "#",
+  "proyectiles": [
+    {
+      "id": "piedra",
+      "vel": 2048,
+      "ttl": 20,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "fric": 0
+    }
+  ],
+  "vars": {
+    "impactos": {
+      "init": 0,
+      "min": 0,
+      "max": 99
+    },
+    "muertes": {
+      "init": 0,
+      "min": 0,
+      "max": 99
+    },
+    "apariciones": {
+      "init": 0,
+      "min": 0,
+      "max": 99
+    }
+  },
+  "eventos": [
+    {
+      "cuando": {
+        "evento": "dano"
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "impactos",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cuando": {
+        "evento": "muerte"
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "muertes",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cuando": {
+        "evento": "aparicion"
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "apariciones",
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "plantillas": [
+    {
+      "id": "eco",
+      "symbol": "e",
+      "color": [
+        180,
+        180,
+        220
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "radio": 300
+    }
+  ],
+  "cron": [
+    {
+      "tick": 5,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "eco",
+          "at": [
+            10,
+            5
+          ]
+        }
+      ]
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "tirador",
+        "symbol": "T",
+        "color": [
+          120,
+          180,
+          255
+        ],
+        "pos": [
+          2560,
+          2560
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 0,
+            "objetivo": "blanco",
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 20480,
+              "cadencia": 100,
+              "proyectil": "piedra"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco",
+        "symbol": "B",
+        "color": [
+          220,
+          120,
+          120
+        ],
+        "pos": [
+          8192,
+          2560
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "hp": 1,
+        "drops": [
+          {
+            "item": "chapa",
+            "chance": 100,
+            "count": 1
+          }
+        ]
+      }
+    ]
+  },
+  "ayuda": "Lab de hechos: `dano`, `muerte` y `aparicion` alimentan las reglas globales.",
+  "items": {
+    "chapa": {
+      "name": "Chapa",
+      "symbol": "c",
+      "description": "Chapa del blanco."
+    }
+  }
+}

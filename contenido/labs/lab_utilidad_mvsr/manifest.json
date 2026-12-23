@@ -1,0 +1,131 @@
+{
+  "id": "lab_utilidad_mvsr",
+  "name": "Lab: utility sobre ofertas (MVS-R)",
+  "version": "0.1.0",
+  "description": "M80.5: el utility puntúa el catálogo de agencia (el mismo del humano) y el consumidor ejecuta la mejor oferta. Un tirador con tres blancos a distinta distancia y pesos `dano`+`cercania` elige el más cercano y dispara por `ejecutar_oferta`.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 11,
+  "mapa": "maps/utilidad.map",
+  "solidos": "#",
+  "jugador": "tirador",
+  "proyectiles": [
+    {
+      "id": "piedra",
+      "vel": 1024,
+      "ttl": 20,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "fric": 0
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "tirador",
+        "symbol": "T",
+        "color": [
+          120,
+          180,
+          255
+        ],
+        "pos": [
+          2560,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "utilidad": {
+          "pesos": {
+            "dano": 1,
+            "cercania": 1
+          },
+          "verbo": "atacar"
+        },
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 0,
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 20480,
+              "cadencia": 20,
+              "proyectil": "piedra"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco_a",
+        "symbol": "a",
+        "color": [
+          220,
+          120,
+          120
+        ],
+        "pos": [
+          5632,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "hp": 2
+      },
+      {
+        "id": "blanco_b",
+        "symbol": "b",
+        "color": [
+          220,
+          120,
+          120
+        ],
+        "pos": [
+          7680,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "hp": 2
+      },
+      {
+        "id": "blanco_c",
+        "symbol": "c",
+        "color": [
+          220,
+          120,
+          120
+        ],
+        "pos": [
+          9728,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "hp": 2
+      }
+    ]
+  },
+  "ayuda": "Lab de utility: el tirador elige el blanco más cercano del catálogo."
+}

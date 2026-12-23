@@ -1,0 +1,100 @@
+{
+  "id": "lab_destruccion_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: daño a celdas por impacto",
+  "description": "Un muro declara vida como var de casilla y al_cero a escombro con una piedra. El jugador dispara a la celda del muro (M99): el proyectil `todo` choca, `al_impactar` resta vida y al cero el muro cae, deja de bloquear y suelta su drop. El segundo disparo se hace tras la cadencia.",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "mapa": "maps/destruccion.map",
+  "tiles": {
+    "floor": {
+      "name": "Piso"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true,
+      "casilla": {
+        "vars": {
+          "vida": { "init": 2, "min": 0, "max": 2 }
+        },
+        "al_cero": {
+          "var": "vida",
+          "tile": "escombro",
+          "drops": [
+            { "item": "piedra", "chance": 100, "count": 1 }
+          ]
+        }
+      }
+    },
+    "escombro": {
+      "name": "Escombro"
+    }
+  },
+  "tile_ids": {
+    ".": "floor",
+    "#": "muro",
+    "M": "muro"
+  },
+  "items": {
+    "piedra": {
+      "name": "Piedra"
+    }
+  },
+  "proyectiles": [
+    {
+      "id": "bala",
+      "vel": 2048,
+      "ttl": 8,
+      "danio": 0,
+      "radio": 128,
+      "colision": "todo",
+      "al_impactar": {
+        "var": "vida",
+        "danio": 1
+      }
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [
+          233,
+          207,
+          110
+        ],
+        "pos": [
+          3584,
+          3584
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2048,
+        "giro": 1024,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "ataque": {
+              "id": "bala",
+              "tipo": "proyectil",
+              "alcance": 6144,
+              "cadencia": 10,
+              "proyectil": "bala"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "ayuda": "Apunta y dispara con clic/F o `disparar 7 3` dos veces (10 ticks entre tiros): el muro de (7,3) pierde vida, cae a escombro y suelta una piedra."
+}

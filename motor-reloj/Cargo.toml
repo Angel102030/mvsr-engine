@@ -1,0 +1,18 @@
+[package]
+name = "motor-reloj"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+description = "Motor realtime determinista en punto fijo: mundo, contenido y simulación por ticks."
+
+[dependencies]
+anyhow = "1.0.104"
+comun = { path = "../comun" }
+formato-mapa = { path = "../formato-mapa" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+vocabulario = { path = "../vocabulario" }
+
+
+[dev-dependencies]
+mapa-mvsr = { path = "../mapa-mvsr" }

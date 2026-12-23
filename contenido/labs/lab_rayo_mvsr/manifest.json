@@ -1,0 +1,111 @@
+{
+  "id": "lab_rayo_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab rayo: instantáneo y línea de visión",
+  "description": "Un tirador con ataque instantáneo `solo_objetivo` y objetivo cercano: el blanco detrás de la columna sólida nunca entra en lock (sin línea de visión) y sale ileso; el blanco visible por el hueco inferior recibe el rayo en el tick. Corte 3 shooter: el rayo cargado consume este mismo resolver. MVS-R.",
+  "tick_hz": 20,
+  "seed": 5,
+  "jugador": "tirador",
+  "mapa": "maps/rayo.map",
+  "solidos": "#",
+  "spawn": {
+    "entities": [
+      {
+        "id": "tirador",
+        "name": "Tirador",
+        "symbol": "@",
+        "color": [
+          233,
+          207,
+          110
+        ],
+        "pos": [
+          1536,
+          1536
+        ],
+        "hp": 10,
+        "bando": "azul",
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "blanco_detras",
+                "blanco_visible"
+              ],
+              "radio": 16384
+            },
+            "ataque": {
+              "id": "rayo",
+              "tipo": "instantaneo",
+              "alcance": 16384,
+              "cadencia": 5,
+              "danio": 2,
+              "colision": "solo_objetivo"
+            }
+          }
+        ],
+        "dominios": [
+          "suelo"
+        ]
+      },
+      {
+        "id": "blanco_detras",
+        "name": "Blanco detrás del muro",
+        "symbol": "B",
+        "color": [
+          220,
+          90,
+          90
+        ],
+        "pos": [
+          8704,
+          1536
+        ],
+        "hp": 10,
+        "bando": "rojo"
+      },
+      {
+        "id": "blanco_visible",
+        "name": "Blanco visible",
+        "symbol": "b",
+        "color": [
+          220,
+          160,
+          90
+        ],
+        "pos": [
+          8704,
+          8704
+        ],
+        "hp": 10,
+        "bando": "rojo"
+      }
+    ]
+  },
+  "stocks": {
+    "azul": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    },
+    "rojo": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    }
+  },
+  "dominios": [
+    "suelo"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "lab_wire",
+  "name": "Lab: wire",
+  "version": "0.1.0",
+  "description": "Dos entidades, una caminante: determinismo del motor (engine mvsr, fijo 1024).",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 0,
+  "jugador": "caminante",
+  "spawn": {
+    "entities": [
+      { "id": "caminante", "symbol": "c", "color": [200, 200, 200], "pos": [0, 0], "vel": [1024, 0] },
+      { "id": "quieta", "symbol": "q", "color": [150, 150, 150], "pos": [10240, 4096], "vel": [0, 0] }
+    ]
+  },
+  "vars": {
+    "creditos": { "init": 10, "min": 0, "max": 99 }
+  },
+  "hud_vars": ["creditos"]
+}

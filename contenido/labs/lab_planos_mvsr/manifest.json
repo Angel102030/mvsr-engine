@@ -1,0 +1,72 @@
+{
+  "id": "lab_planos_mvsr",
+  "name": "Lab: planos de construcción",
+  "version": "0.1.0",
+  "description": "Un plano de muro con `uso` dirigido: `usar plano_muro 4 2` levanta el muro a dos celdas, cobra 2 maderas y conserva el plano. Fuera de rango o con la celda ocupada no cobra. Prueba la primitiva de M98.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/planos.map",
+  "jugador": "jugador",
+  "tiles": {
+    "suelo": {
+      "name": "Suelo"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    ".": "suelo",
+    "#": "muro"
+  },
+  "items": {
+    "madera": {
+      "name": "Madera",
+      "symbol": "w"
+    },
+    "plano_muro": {
+      "name": "Plano de muro",
+      "symbol": "P",
+      "description": "Muro de madera a alcance 2; cuesta 2 maderas y el plano queda.",
+      "uso": {
+        "rango": 2,
+        "coste": {
+          "madera": 2
+        },
+        "efectos": [
+          {
+            "action": "set_tile",
+            "tile": "muro"
+          }
+        ]
+      }
+    }
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [220, 220, 220],
+        "pos": [2560, 2560],
+        "vel": [0, 0],
+        "vel_max": 1024,
+        "agilidad": 1024,
+        "hp": 10,
+        "radio": 300,
+        "contenedores": {
+          "principal": {
+            "contents": {
+              "madera": 3,
+              "plano_muro": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  "ayuda": "`usar plano_muro 4 2` levanta un muro a dos celdas (cuesta 2 maderas). Fuera de rango o con la celda ocupada no cobra; el plano queda."
+}

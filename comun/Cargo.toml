@@ -1,0 +1,8 @@
+[package]
+name = "comun"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+description = "Utilidades puras compartidas: RNG xorshift64* determinista."
+
+[dependencies]

@@ -1,0 +1,73 @@
+{
+  "id": "lab_drops_mvsr",
+  "name": "Lab: drops por celda (MVS-R)",
+  "version": "0.1.0",
+  "description": "M91: una rata suelta rama y madera en su celda; el jugador las toma desde la celda vecina por oferta y el stack sobrevive al save v29.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/drops.map",
+  "tiles": {
+    "prado": {
+      "name": "Prado"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    ".": "prado",
+    "#": "muro"
+  },
+  "items": {
+    "rama": {
+      "name": "Rama",
+      "symbol": "/",
+      "description": "Botín de la rata."
+    },
+    "madera": {
+      "name": "Madera",
+      "symbol": "=",
+      "description": "Botín de la rata."
+    }
+  },
+  "jugador": "jugador",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "pos": [1536, 1536],
+        "hp": 5,
+        "radio": 409,
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "canon": 0,
+            "ataque": {
+              "id": "puno",
+              "tipo": "instantaneo",
+              "alcance": 1024,
+              "cadencia": 20,
+              "danio": 1,
+              "colision": "todo"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rata",
+        "pos": [2560, 1536],
+        "hp": 1,
+        "radio": 200,
+        "drops": [
+          { "item": "rama", "chance": 100, "count": 2 },
+          { "item": "madera", "chance": 100, "count": 1 }
+        ]
+      }
+    ]
+  },
+  "ayuda": "Ataca a la rata (`ofertas` → `atacar`) y recoge sus drops con `tomar:celda:2:1:...` desde (1,1).",
+  "_comentario": "M91: lab del mapa sparse de drops y el pickup por celda. La rata muere con el primer golpe; el drop no es una entidad y el stack viaja en save v29."
+}

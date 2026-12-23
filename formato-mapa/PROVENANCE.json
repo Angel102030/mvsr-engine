@@ -1,0 +1,4 @@
+{
+  "origen": "Formato binario neutral de mapas",
+  "nota": "Código propio del proyecto: cabecera, estratos, RLE y lector/escritor sin dependencias del motor."
+}

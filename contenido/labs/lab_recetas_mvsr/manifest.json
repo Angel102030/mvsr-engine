@@ -1,0 +1,130 @@
+{
+  "id": "lab_recetas_mvsr",
+  "name": "Lab: recetas de estación (MVS-R)",
+  "version": "0.1.0",
+  "description": "M80.8: una estación con `recetas` publica ofertas de elaboración al catálogo del actor. La mesa consume rama×2 + fibra y produce una antorcha; `calentarse` consume madera y aplica `frio = 0`. El ejecutor re-valida, cobra y produce en la bolsa del actor.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 17,
+  "mapa": "maps/recetas.map",
+  "solidos": "#",
+  "jugador": "jugador",
+  "vars": {
+    "frio": {
+      "init": 80,
+      "min": 0,
+      "max": 100
+    },
+    "antorcha_activa": {
+      "init": 0,
+      "min": 0,
+      "max": 300
+    }
+  },
+  "items": {
+    "rama": {
+      "name": "Rama",
+      "symbol": "/",
+      "description": "Rama seca."
+    },
+    "fibra": {
+      "name": "Fibra",
+      "symbol": "x",
+      "description": "Fibra vegetal."
+    },
+    "madera": {
+      "name": "Madera",
+      "symbol": "w",
+      "description": "Tronco."
+    },
+    "antorcha": {
+      "name": "Antorcha",
+      "symbol": "!",
+      "description": "Antorcha de rama y fibra. Al usarla prende 240 ticks.",
+      "give_vars": {
+        "antorcha_activa": 240
+      }
+    },
+    "vendaje": {
+      "name": "Vendaje",
+      "symbol": "+",
+      "description": "Cura 3 HP.",
+      "heal": 3
+    }
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [
+          220,
+          220,
+          220
+        ],
+        "pos": [
+          2560,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "contents": {
+          "rama": 2,
+          "fibra": 1,
+          "madera": 1,
+          "vendaje": 1
+        },
+        "hp": 3,
+        "hp_max": 5
+      },
+      {
+        "id": "mesa",
+        "symbol": "m",
+        "color": [
+          170,
+          130,
+          80
+        ],
+        "pos": [
+          3584,
+          4608
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 420,
+        "anclado": true,
+        "recetas": [
+          {
+            "id": "antorcha",
+            "consume": {
+              "rama": 2,
+              "fibra": 1
+            },
+            "produce": {
+              "antorcha": 1
+            }
+          },
+          {
+            "id": "calentarse",
+            "consume": {
+              "madera": 1
+            },
+            "vars": [
+              {
+                "var": "frio",
+                "op": "set",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "ayuda": "Lab de recetas: la mesa cobra de la bolsa y produce en ella; calentarse apaga el frío."
+}

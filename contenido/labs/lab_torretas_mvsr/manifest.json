@@ -1,0 +1,274 @@
+{
+  "id": "lab_torretas_mvsr",
+  "name": "Lab: torretas (MVS-R)",
+  "version": "0.1.0",
+  "description": "Faro del Corte 6c-3: torre fija que apunta con lock a cosos que cazan al jugador + tanque de 3 torretas del caso de calibración (principal 360° + dos traseras 45° asimétricas) + jugador twin-stick (WASD + ratón). El misil perseguidor llegará en 6b.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "mapa": "maps/ciudad.map",
+  "solidos": "#",
+  "sprites": {
+    "wall": "gfx/wall.png",
+    "floor": "gfx/floor.png"
+  },
+  "proyectiles": [
+    {
+      "id": "piedra",
+      "gfx": "gfx/piedra.png",
+      "vel": 4096,
+      "ttl": 120,
+      "danio": 1,
+      "radio": 128
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "torre",
+        "symbol": "T",
+        "color": [
+          190,
+          210,
+          160
+        ],
+        "pos": [
+          14336,
+          10240
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "gfx": "gfx/torre.png",
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 192,
+            "canon": 96,
+            "descanso": {
+              "velocidad": 8,
+              "apertura": 1024
+            },
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "ogro",
+                "jabali",
+                "ogro2"
+              ]
+            },
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 10240,
+              "cadencia": 5,
+              "proyectil": "piedra"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tanque",
+        "symbol": "M",
+        "color": [
+          160,
+          180,
+          110
+        ],
+        "pos": [
+          5120,
+          4096
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "gfx": "gfx/tanque.png",
+        "giro": 128,
+        "vel_max": 1024,
+        "avanza": true,
+        "perseguir": "ogro",
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 384,
+            "canon": 64,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "ogro",
+                "jabali",
+                "ogro2"
+              ]
+            },
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 10240,
+              "cadencia": 4,
+              "proyectil": "piedra"
+            }
+          },
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 512,
+            "arco": {
+              "centro": 480,
+              "apertura": 128
+            },
+            "canon": 16,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "ogro",
+                "jabali",
+                "ogro2"
+              ]
+            },
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 10240,
+              "cadencia": 2,
+              "proyectil": "piedra"
+            }
+          },
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 512,
+            "arco": {
+              "centro": 544,
+              "apertura": 128
+            },
+            "canon": 16,
+            "objetivo": {
+              "cercano": true,
+              "en": [
+                "ogro",
+                "jabali",
+                "ogro2"
+              ]
+            },
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 10240,
+              "cadencia": 2,
+              "proyectil": "piedra"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [
+          233,
+          207,
+          110
+        ],
+        "pos": [
+          8192,
+          13312
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "gfx": "gfx/jugador.png",
+        "vel_max": 2048,
+        "fric": 64,
+        "giro": 1024,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 0
+          }
+        ]
+      },
+      {
+        "id": "ogro",
+        "symbol": "o",
+        "color": [
+          196,
+          90,
+          64
+        ],
+        "pos": [
+          25600,
+          3072
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "gfx": "gfx/ogro.png",
+        "vel_max": 1792,
+        "agilidad": 384,
+        "perseguir": "jugador",
+        "hp": 2
+      },
+      {
+        "id": "jabali",
+        "symbol": "j",
+        "color": [
+          217,
+          140,
+          60
+        ],
+        "pos": [
+          22528,
+          13312
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "gfx": "gfx/jabali.png",
+        "vel_max": 2560,
+        "agilidad": 128,
+        "perseguir": "jugador",
+        "hp": 1
+      },
+      {
+        "id": "ogro2",
+        "symbol": "o",
+        "color": [
+          196,
+          90,
+          64
+        ],
+        "pos": [
+          3072,
+          8192
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "gfx": "gfx/ogro.png",
+        "vel_max": 1792,
+        "agilidad": 384,
+        "perseguir": "jugador",
+        "hp": 2
+      }
+    ]
+  }
+}

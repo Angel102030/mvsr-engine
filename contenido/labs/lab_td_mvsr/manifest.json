@@ -1,0 +1,735 @@
+{
+  "id": "lab_td_mvsr",
+  "name": "Lab: tower defense (MVS-R)",
+  "version": "0.1.0",
+  "description": "Tower defense: el cristal, al final del camino, no se mueve; las oleadas caminan una ruta declarada (`ruta` en el manifiesto) desde el portal del noroeste hasta el cristal; el jugador (cuerpo `jugador`, twin-stick: WASD mueve y el ratón apunta) construye torres con clic (costo en créditos, Corte 7) que auto-disparan vía targeting del Corte 6c-3; no se construye sobre el camino (el motor lo rechaza). Victoria = limpiar todas las oleadas; derrota = cualquier coso llega al final del camino (toca el cristal).",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "mapa": "maps/arena.map",
+  "solidos": "#",
+  "sprites": {
+    "wall": "gfx/wall.png",
+    "floor": "gfx/floor.png"
+  },
+  "proyectiles": [
+    {
+      "id": "piedra",
+      "gfx": "gfx/piedra.png",
+      "vel": 4096,
+      "ttl": 120,
+      "danio": 1,
+      "radio": 128
+    },
+    {
+      "id": "misil",
+      "gfx": "gfx/piedra.png",
+      "vel": 4096,
+      "ttl": 180,
+      "danio": 2,
+      "radio": 128,
+      "guiado": 96,
+      "colision": "solo_objetivo"
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "cristal",
+        "symbol": "◆",
+        "color": [
+          130,
+          220,
+          255
+        ],
+        "pos": [
+          27136,
+          13824
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "hp": 1000,
+        "anclado": true,
+        "gfx": "gfx/cristal.png"
+      },
+      {
+        "id": "jugador",
+        "symbol": "@",
+        "color": [
+          233,
+          207,
+          110
+        ],
+        "pos": [
+          27136,
+          14848
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 2048,
+        "giro": 1024,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 0,
+            "canon": 0,
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 8192,
+              "cadencia": 10,
+              "proyectil": "piedra"
+            }
+          }
+        ],
+        "engendrables": [
+          {
+            "def": "torre",
+            "var": "creditos",
+            "costo": 30
+          },
+          {
+            "def": "tanque",
+            "var": "creditos",
+            "costo": 65
+          }
+        ]
+      }
+    ]
+  },
+  "plantillas": [
+    {
+      "id": "torre",
+      "symbol": "T",
+      "color": [
+        190,
+        210,
+        160
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "gfx": "gfx/torre.png",
+      "torretas": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "giro": 384,
+          "canon": 128,
+          "objetivo": {
+            "cercano": true,
+            "en": [
+              "jabali",
+              "ogro",
+              "ogro2"
+            ]
+          },
+          "ataque": {
+            "id": "misil",
+            "tipo": "proyectil",
+            "alcance": 10240,
+            "cadencia": 4,
+            "proyectil": "misil"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tanque",
+      "symbol": "M",
+      "color": [
+        160,
+        180,
+        110
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "gfx": "gfx/tanque.png",
+      "hp": 50,
+      "torretas": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "giro": 192,
+          "canon": 64,
+          "objetivo": {
+            "cercano": true,
+            "en": [
+              "jabali",
+              "ogro",
+              "ogro2"
+            ]
+          },
+          "ataque": {
+            "id": "misil",
+            "tipo": "proyectil",
+            "alcance": 8192,
+            "cadencia": 8,
+            "proyectil": "misil"
+          }
+        }
+      ]
+    },
+    {
+      "id": "jabali",
+      "symbol": "j",
+      "color": [
+        217,
+        140,
+        60
+      ],
+      "tags": [
+        "enemigo"
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "gfx": "gfx/jabali.png",
+      "vel_max": 2560,
+      "agilidad": 128,
+      "hp": 1,
+      "seguir_ruta": true
+    },
+    {
+      "id": "ogro",
+      "symbol": "o",
+      "color": [
+        196,
+        90,
+        64
+      ],
+      "tags": [
+        "enemigo"
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "gfx": "gfx/ogro.png",
+      "vel_max": 1792,
+      "agilidad": 384,
+      "hp": 2,
+      "seguir_ruta": true
+    },
+    {
+      "id": "ogro2",
+      "symbol": "o",
+      "color": [
+        196,
+        90,
+        64
+      ],
+      "tags": [
+        "enemigo"
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "gfx": "gfx/ogro.png",
+      "vel_max": 1792,
+      "agilidad": 384,
+      "hp": 2,
+      "seguir_ruta": true
+    }
+  ],
+  "cron": [
+    {
+      "tick": 120,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 480,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 840,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 1200,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            3,
+            2
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 1560,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            3,
+            2
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 1920,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            3,
+            2
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 2280,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            4,
+            1
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "tick": 2640,
+      "hacer": [
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            2,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            2,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "ogro",
+          "at": [
+            3,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            4,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            4,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            5,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "jabali",
+          "at": [
+            5,
+            2
+          ]
+        },
+        {
+          "action": "add_var",
+          "var": "oleadas_hechas",
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "vars": {
+    "creditos": {
+      "init": 60,
+      "min": 0,
+      "max": 9999
+    },
+    "oleadas_hechas": {
+      "init": 0,
+      "min": 0
+    },
+    "filtraciones": {
+      "init": 0,
+      "min": 0,
+      "max": 1
+    }
+  },
+  "eventos": [
+    {
+      "cuando": {
+        "evento": "fin_ruta"
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "filtraciones",
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "fin": {
+    "derrota": {
+      "cuando": {
+        "cond": "var",
+        "var": "filtraciones",
+        "gte": 1,
+        "lte": 1
+      },
+      "mensaje": "Un coso llegó al cristal."
+    },
+    "victoria": {
+      "cuando": {
+        "cond": "var",
+        "var": "oleadas_hechas",
+        "gte": 8,
+        "lte": 8
+      },
+      "mensaje": "¡Limpiaste las ocho oleadas!"
+    }
+  },
+  "hud_vars": [
+    "creditos",
+    "oleadas_hechas"
+  ],
+  "recompensa_kill": 4,
+  "recompensa_oleada": 15,
+  "bandas": {
+    "ambiente": 5,
+    "activo": 2,
+    "rango_ambiente": 16384,
+    "rango_activo": 8192,
+    "histeresis": 2048,
+    "anclas": [
+      "cristal",
+      "jugador"
+    ]
+  },
+  "ruta": [
+    [
+      2560,
+      1536
+    ],
+    [
+      28160,
+      1536
+    ],
+    [
+      28160,
+      4608
+    ],
+    [
+      2560,
+      4608
+    ],
+    [
+      2560,
+      7680
+    ],
+    [
+      28160,
+      7680
+    ],
+    [
+      28160,
+      10752
+    ],
+    [
+      2560,
+      10752
+    ],
+    [
+      2560,
+      13824
+    ],
+    [
+      27136,
+      13824
+    ]
+  ]
+}

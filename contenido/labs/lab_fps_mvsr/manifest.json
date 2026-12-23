@@ -1,0 +1,113 @@
+{
+  "id": "lab_fps_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: FPS chiquito de puntería",
+  "description": "Arena top-down para calar proyectiles, apuntado y el modo Enfocar (M96): el jugador dispara con bala (alcance largo, cadencia 5), mantiene clic derecho para enfocar (512/1024 de velocidad) y puede disparar a una celda libre con `disparar <x> <y>`. Los blancos tienen 2 hp y las cajas declaran vida: `al_impactar` las rompe a piso. No es un core 3D.",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "mapa": "maps/arena.map",
+  "tiles": {
+    "floor": {
+      "name": "Piso"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    },
+    "caja": {
+      "name": "Caja",
+      "blocks": true,
+      "casilla": {
+        "vars": {
+          "vida": { "init": 2, "min": 0, "max": 2 }
+        },
+        "al_cero": {
+          "var": "vida",
+          "tile": "floor"
+        }
+      }
+    }
+  },
+  "tile_ids": {
+    ".": "floor",
+    "#": "muro",
+    "C": "caja"
+  },
+  "proyectiles": [
+    {
+      "id": "bala",
+      "vel": 3072,
+      "ttl": 60,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "al_impactar": {
+        "var": "vida",
+        "danio": 1
+      }
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [233, 207, 110],
+        "pos": [3584, 6656],
+        "vel": [0, 0],
+        "vel_max": 2048,
+        "enfocar": { "vel_max": 512 },
+        "giro": 1024,
+        "hp": 10,
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "auto": false,
+            "ataque": {
+              "id": "pistola",
+              "tipo": "proyectil",
+              "alcance": 49152,
+              "cadencia": 5,
+              "proyectil": "bala"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco_a",
+        "name": "Blanco norte",
+        "symbol": "o",
+        "color": [220, 90, 90],
+        "pos": [12800, 3584],
+        "vel": [0, 0],
+        "anclado": true,
+        "hp": 2
+      },
+      {
+        "id": "blanco_b",
+        "name": "Blanco sur",
+        "symbol": "o",
+        "color": [220, 90, 90],
+        "pos": [12800, 9728],
+        "vel": [0, 0],
+        "anclado": true,
+        "hp": 2
+      },
+      {
+        "id": "blanco_c",
+        "name": "Blanco este",
+        "symbol": "o",
+        "color": [220, 90, 90],
+        "pos": [19968, 6656],
+        "vel": [0, 0],
+        "anclado": true,
+        "hp": 2
+      }
+    ]
+  },
+  "ayuda": "WASD mueve, ratón apunta, clic/F dispara (a un blanco o a la celda/punto). Mantén clic derecho para enfocar: 512/1024 de velocidad. `disparar <x> <y>` dispara a una celda y `disparar punto <x> <y>` a unidades 1024 exactas; las cajas de (3,2)/(3,10) se rompen a tiros. Blancos: 2 hp."
+}

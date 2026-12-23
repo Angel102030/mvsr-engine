@@ -1,0 +1,8766 @@
+{
+  "id": "lab_batalla_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: batalla masiva L1 (MVS-R)",
+  "description": "Banco de medicion L1 del frente de escala: mapa 1000x1000 tipo ciudad y 1024 soldados (512 por bando) desplegados por cron que persiguen y disparan con perseguir/torretas automaticas del motor, mas un spawn de jugador azul para entrar como un soldado mas (comandante humano = fase tardia del juego, no de este lab). Mide ms por tick, fraccion en contacto (locks) y proyectiles por tick; sin general todavia.",
+  "tick_hz": 30,
+  "seed": 13,
+  "mapa": "maps/batalla.map",
+  "tiles": {
+    "floor": {
+      "name": "Piso"
+    },
+    "muro": {
+      "name": "Muro",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    ".": "floor",
+    "#": "muro"
+  },
+  "proyectiles": [
+    {
+      "id": "bala",
+      "vel": 2048,
+      "ttl": 12,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "fric": 0
+    }
+  ],
+  "plantillas": [
+    {
+      "id": "soldado_azul",
+      "bando": "azul",
+      "name": "Soldado azul",
+      "symbol": "s",
+      "color": [
+        90,
+        170,
+        255
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "vel_max": 256,
+      "agilidad": 512,
+      "giro": 1024,
+      "radio": 300,
+      "hp": 10,
+      "percibe": {
+        "en": [
+          "soldado_rojo"
+        ],
+        "radio": 409600
+      },
+      "reacciones": [
+        {
+          "cuando": {
+            "cond": "objetivo_cerca",
+            "radio": 6144
+          },
+          "hacer": {
+            "intencion": "quieto"
+          }
+        },
+        {
+          "cuando": {
+            "cond": "siempre"
+          },
+          "hacer": {
+            "intencion": "perseguir",
+            "de": "objetivo"
+          }
+        }
+      ],
+      "torretas": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "giro": 1024,
+          "canon": 0,
+          "objetivo": {
+            "cercano": true,
+            "en": [
+              "soldado_rojo"
+            ],
+            "radio": 14336
+          },
+          "ataque": {
+            "id": "bala",
+            "tipo": "proyectil",
+            "alcance": 14336,
+            "cadencia": 10,
+            "proyectil": "bala"
+          }
+        }
+      ]
+    },
+    {
+      "id": "soldado_rojo",
+      "bando": "rojo",
+      "name": "Soldado rojo",
+      "symbol": "s",
+      "color": [
+        210,
+        90,
+        90
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "vel": [
+        0,
+        0
+      ],
+      "vel_max": 256,
+      "agilidad": 512,
+      "giro": 1024,
+      "radio": 300,
+      "hp": 10,
+      "percibe": {
+        "en": [
+          "soldado_azul"
+        ],
+        "radio": 409600
+      },
+      "reacciones": [
+        {
+          "cuando": {
+            "cond": "objetivo_cerca",
+            "radio": 6144
+          },
+          "hacer": {
+            "intencion": "quieto"
+          }
+        },
+        {
+          "cuando": {
+            "cond": "siempre"
+          },
+          "hacer": {
+            "intencion": "perseguir",
+            "de": "objetivo"
+          }
+        }
+      ],
+      "torretas": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "giro": 1024,
+          "canon": 0,
+          "objetivo": {
+            "cercano": true,
+            "en": [
+              "soldado_azul"
+            ],
+            "radio": 14336
+          },
+          "ataque": {
+            "id": "bala",
+            "tipo": "proyectil",
+            "alcance": 14336,
+            "cadencia": 10,
+            "proyectil": "bala"
+          }
+        }
+      ]
+    }
+  ],
+  "stocks": {
+    "azul": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    },
+    "rojo": {
+      "chatarra": {
+        "init": 0,
+        "min": 0,
+        "max": 100
+      }
+    }
+  },
+  "jugador": "jugador",
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "bando": "azul",
+        "name": "Jugador",
+        "symbol": "@",
+        "color": [
+          255,
+          220,
+          120
+        ],
+        "pos": [
+          2560,
+          1536
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "vel_max": 256,
+        "agilidad": 512,
+        "giro": 1024,
+        "radio": 300,
+        "hp": 10,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 0,
+            "ataque": {
+              "id": "bala",
+              "tipo": "proyectil",
+              "alcance": 10240,
+              "cadencia": 30,
+              "proyectil": "bala"
+            }
+          }
+        ]
+      },
+      {
+        "id": "foco_azul",
+        "bando": "azul",
+        "name": "Foco azul",
+        "symbol": "F",
+        "color": [
+          90,
+          170,
+          255
+        ],
+        "pos": [
+          154112,
+          512512
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 512,
+        "anclado": true
+      },
+      {
+        "id": "foco_rojo",
+        "bando": "rojo",
+        "name": "Foco rojo",
+        "symbol": "F",
+        "color": [
+          210,
+          90,
+          90
+        ],
+        "pos": [
+          870912,
+          512512
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 512,
+        "anclado": true
+      }
+    ]
+  },
+  "vars": {
+    "desplegado": {
+      "init": 0,
+      "min": 0,
+      "max": 1
+    },
+    "puntos_azul": {
+      "init": 0,
+      "min": 0,
+      "max": 100000
+    },
+    "puntos_rojo": {
+      "init": 0,
+      "min": 0,
+      "max": 100000
+    }
+  },
+  "bandas": {
+    "ambiente": 6,
+    "activo": 2,
+    "rango_ambiente": 614400,
+    "rango_activo": 368640,
+    "histeresis": 32768,
+    "anclas": [
+      "foco_azul",
+      "foco_rojo"
+    ]
+  },
+  "fin": {
+    "victoria": {
+      "cuando": {
+        "cond": "var",
+        "var": "puntos_azul",
+        "gte": 100
+      },
+      "mensaje": "Dominacion azul: control sostenido de zonas."
+    },
+    "derrota": {
+      "cuando": {
+        "cond": "var",
+        "var": "puntos_rojo",
+        "gte": 100
+      },
+      "mensaje": "Dominacion roja: control sostenido de zonas."
+    }
+  },
+  "cron": [
+    {
+      "cada_ticks": 30,
+      "cuando": {
+        "cond": "all",
+        "list": [
+          {
+            "cond": "count",
+            "bando": "azul",
+            "area": [
+              334,
+              0,
+              334,
+              334
+            ],
+            "gte": 8
+          },
+          {
+            "cond": "count",
+            "bando": "rojo",
+            "area": [
+              334,
+              0,
+              334,
+              334
+            ],
+            "lte": 7
+          }
+        ]
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "puntos_azul",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 30,
+      "cuando": {
+        "cond": "all",
+        "list": [
+          {
+            "cond": "count",
+            "bando": "rojo",
+            "area": [
+              334,
+              0,
+              334,
+              334
+            ],
+            "gte": 8
+          },
+          {
+            "cond": "count",
+            "bando": "azul",
+            "area": [
+              334,
+              0,
+              334,
+              334
+            ],
+            "lte": 7
+          }
+        ]
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "puntos_rojo",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 30,
+      "cuando": {
+        "cond": "all",
+        "list": [
+          {
+            "cond": "count",
+            "bando": "azul",
+            "area": [
+              334,
+              334,
+              334,
+              334
+            ],
+            "gte": 8
+          },
+          {
+            "cond": "count",
+            "bando": "rojo",
+            "area": [
+              334,
+              334,
+              334,
+              334
+            ],
+            "lte": 7
+          }
+        ]
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "puntos_azul",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 30,
+      "cuando": {
+        "cond": "all",
+        "list": [
+          {
+            "cond": "count",
+            "bando": "rojo",
+            "area": [
+              334,
+              334,
+              334,
+              334
+            ],
+            "gte": 8
+          },
+          {
+            "cond": "count",
+            "bando": "azul",
+            "area": [
+              334,
+              334,
+              334,
+              334
+            ],
+            "lte": 7
+          }
+        ]
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "puntos_rojo",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 30,
+      "cuando": {
+        "cond": "all",
+        "list": [
+          {
+            "cond": "count",
+            "bando": "azul",
+            "area": [
+              334,
+              668,
+              334,
+              332
+            ],
+            "gte": 8
+          },
+          {
+            "cond": "count",
+            "bando": "rojo",
+            "area": [
+              334,
+              668,
+              334,
+              332
+            ],
+            "lte": 7
+          }
+        ]
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "puntos_azul",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 30,
+      "cuando": {
+        "cond": "all",
+        "list": [
+          {
+            "cond": "count",
+            "bando": "rojo",
+            "area": [
+              334,
+              668,
+              334,
+              332
+            ],
+            "gte": 8
+          },
+          {
+            "cond": "count",
+            "bando": "azul",
+            "area": [
+              334,
+              668,
+              334,
+              332
+            ],
+            "lte": 7
+          }
+        ]
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "puntos_rojo",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "cada_ticks": 1,
+      "cuando": {
+        "cond": "var",
+        "var": "desplegado",
+        "lte": 0
+      },
+      "hacer": [
+        {
+          "action": "add_var",
+          "var": "desplegado",
+          "value": 1
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            420,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            369,
+            4
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            318,
+            6
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            260,
+            8
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            204,
+            10
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            153,
+            12
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            103,
+            14
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            52,
+            16
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            3,
+            18
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            421,
+            19
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            370,
+            21
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            319,
+            23
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            254,
+            25
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            205,
+            27
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            154,
+            29
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            104,
+            31
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            23,
+            34
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            442,
+            35
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            392,
+            37
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            341,
+            39
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            276,
+            41
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            227,
+            43
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            176,
+            45
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            125,
+            47
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            75,
+            49
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            24,
+            51
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            443,
+            52
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            393,
+            54
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            332,
+            56
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            277,
+            58
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            228,
+            60
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            177,
+            62
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            97,
+            65
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            46,
+            67
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            465,
+            68
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            414,
+            70
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            353,
+            72
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            299,
+            74
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            248,
+            76
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            199,
+            78
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            148,
+            80
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            98,
+            82
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            47,
+            84
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            466,
+            85
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            415,
+            87
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            350,
+            89
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            300,
+            91
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            250,
+            93
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            200,
+            95
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            119,
+            98
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            69,
+            100
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            18,
+            102
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            437,
+            103
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            372,
+            105
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            322,
+            107
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            271,
+            109
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            221,
+            111
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            171,
+            113
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            120,
+            115
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            70,
+            117
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            20,
+            119
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            425,
+            120
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            373,
+            122
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            323,
+            124
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            272,
+            126
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            193,
+            129
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            142,
+            131
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            91,
+            133
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            41,
+            135
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            446,
+            136
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            395,
+            138
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            344,
+            140
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            294,
+            142
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            244,
+            144
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            194,
+            146
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            143,
+            148
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            92,
+            150
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            41,
+            152
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            446,
+            153
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            396,
+            155
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            345,
+            157
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            295,
+            159
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            215,
+            162
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            165,
+            164
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            114,
+            166
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            62,
+            168
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            468,
+            169
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            418,
+            171
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            367,
+            173
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            316,
+            175
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            266,
+            177
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            216,
+            179
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            166,
+            181
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            115,
+            183
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            50,
+            185
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            469,
+            186
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            419,
+            188
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            368,
+            190
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            287,
+            193
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            238,
+            195
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            187,
+            197
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            137,
+            199
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            72,
+            201
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            21,
+            203
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            440,
+            204
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            390,
+            206
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            339,
+            208
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            289,
+            210
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            239,
+            212
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            188,
+            214
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            134,
+            216
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            73,
+            218
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            22,
+            220
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            441,
+            221
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            391,
+            223
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            310,
+            226
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            260,
+            228
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            210,
+            230
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            155,
+            232
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            94,
+            234
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            44,
+            236
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            463,
+            237
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            412,
+            239
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            362,
+            241
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            311,
+            243
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            261,
+            245
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            211,
+            247
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            146,
+            249
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            95,
+            251
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            45,
+            253
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            464,
+            254
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            383,
+            257
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            333,
+            259
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            282,
+            261
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            233,
+            263
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            168,
+            265
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            117,
+            267
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            67,
+            269
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            16,
+            271
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            435,
+            272
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            385,
+            274
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            334,
+            276
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            283,
+            278
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            227,
+            280
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            169,
+            282
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            118,
+            284
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            68,
+            286
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            264,
+            288
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            406,
+            290
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            356,
+            292
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            305,
+            294
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            247,
+            296
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            190,
+            298
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            140,
+            300
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            89,
+            302
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            39,
+            304
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            458,
+            305
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            407,
+            307
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            357,
+            309
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            306,
+            311
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            242,
+            313
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            191,
+            315
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            141,
+            317
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            90,
+            319
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            10,
+            322
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            429,
+            323
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            378,
+            325
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            328,
+            327
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            263,
+            329
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            213,
+            331
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            163,
+            333
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            112,
+            335
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            61,
+            337
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            12,
+            339
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            430,
+            340
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            379,
+            342
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            319,
+            344
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            264,
+            346
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            214,
+            348
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            164,
+            350
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            83,
+            353
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            33,
+            355
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            452,
+            356
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            401,
+            358
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            340,
+            360
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            285,
+            362
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            236,
+            364
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            185,
+            366
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            135,
+            368
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            84,
+            370
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            34,
+            372
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            453,
+            373
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            402,
+            375
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            337,
+            377
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            286,
+            379
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            237,
+            381
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            186,
+            383
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            106,
+            386
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            55,
+            388
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            6,
+            390
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            424,
+            391
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            359,
+            393
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            308,
+            395
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            258,
+            397
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            208,
+            399
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            157,
+            401
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            107,
+            403
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            56,
+            405
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            7,
+            407
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            412,
+            408
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            360,
+            410
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            309,
+            412
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            259,
+            414
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            179,
+            417
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            129,
+            419
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            78,
+            421
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            27,
+            423
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            433,
+            424
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            381,
+            426
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            331,
+            428
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            280,
+            430
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            231,
+            432
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            180,
+            434
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            130,
+            436
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            79,
+            438
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            28,
+            440
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            433,
+            441
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            382,
+            443
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            332,
+            445
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            281,
+            447
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            202,
+            450
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            151,
+            452
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            101,
+            454
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            49,
+            456
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            455,
+            457
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            404,
+            459
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            354,
+            461
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            303,
+            463
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            252,
+            465
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            203,
+            467
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            152,
+            469
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            102,
+            471
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            37,
+            473
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            456,
+            474
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            405,
+            476
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            355,
+            478
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            274,
+            481
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            225,
+            483
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            174,
+            485
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            123,
+            487
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            58,
+            489
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            8,
+            491
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            427,
+            492
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            376,
+            494
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            326,
+            496
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            275,
+            498
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            226,
+            500
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            175,
+            502
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            121,
+            504
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            59,
+            506
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            10,
+            508
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            428,
+            509
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            377,
+            511
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            297,
+            514
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            246,
+            516
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            197,
+            518
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            142,
+            520
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            81,
+            522
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            30,
+            524
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            450,
+            525
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            399,
+            527
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            348,
+            529
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            298,
+            531
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            248,
+            533
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            198,
+            535
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            133,
+            537
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            82,
+            539
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            31,
+            541
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            451,
+            542
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            370,
+            545
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            319,
+            547
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            269,
+            549
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            219,
+            551
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            154,
+            553
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            104,
+            555
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            53,
+            557
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            4,
+            559
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            422,
+            560
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            371,
+            562
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            321,
+            564
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            270,
+            566
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            214,
+            568
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            155,
+            570
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            105,
+            572
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            54,
+            574
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            56,
+            576
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            393,
+            578
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            342,
+            580
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            292,
+            582
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            235,
+            584
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            177,
+            586
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            126,
+            588
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            76,
+            590
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            25,
+            592
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            444,
+            593
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            394,
+            595
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            343,
+            597
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            293,
+            599
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            229,
+            601
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            178,
+            603
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            127,
+            605
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            77,
+            607
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            465,
+            609
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            415,
+            611
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            365,
+            613
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            314,
+            615
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            249,
+            617
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            200,
+            619
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            149,
+            621
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            99,
+            623
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            48,
+            625
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            467,
+            626
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            417,
+            628
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            366,
+            630
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            306,
+            632
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            250,
+            634
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            201,
+            636
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            150,
+            638
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            70,
+            641
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            19,
+            643
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            438,
+            644
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            388,
+            646
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            327,
+            648
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            272,
+            650
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            222,
+            652
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            172,
+            654
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            121,
+            656
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            71,
+            658
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            20,
+            660
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            439,
+            661
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            389,
+            663
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            324,
+            665
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            273,
+            667
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            223,
+            669
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            173,
+            671
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            92,
+            674
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            42,
+            676
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            461,
+            677
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            410,
+            679
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            345,
+            681
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            295,
+            683
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            244,
+            685
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            195,
+            687
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            144,
+            689
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            93,
+            691
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            43,
+            693
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            462,
+            694
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            399,
+            696
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            346,
+            698
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            296,
+            700
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            246,
+            702
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            166,
+            705
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            115,
+            707
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            65,
+            709
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            14,
+            711
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            420,
+            712
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            368,
+            714
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            317,
+            716
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            267,
+            718
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            217,
+            720
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            167,
+            722
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            116,
+            724
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            66,
+            726
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            16,
+            728
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            420,
+            729
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            369,
+            731
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            318,
+            733
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            268,
+            735
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            188,
+            738
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            138,
+            740
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            87,
+            742
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            36,
+            744
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            441,
+            745
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            391,
+            747
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            340,
+            749
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            290,
+            751
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            240,
+            753
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            189,
+            755
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            139,
+            757
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            88,
+            759
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            23,
+            761
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            442,
+            762
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            392,
+            764
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            341,
+            766
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            261,
+            769
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            211,
+            771
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            161,
+            773
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            110,
+            775
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            45,
+            777
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            464,
+            778
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            413,
+            780
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            363,
+            782
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            312,
+            784
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            262,
+            786
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            212,
+            788
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            162,
+            790
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            108,
+            792
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            46,
+            794
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            465,
+            795
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            414,
+            797
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            364,
+            799
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            283,
+            802
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            233,
+            804
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            183,
+            806
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            129,
+            808
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            68,
+            810
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            17,
+            812
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            436,
+            813
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            386,
+            815
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            335,
+            817
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            284,
+            819
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            235,
+            821
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            184,
+            823
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            119,
+            825
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            69,
+            827
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            18,
+            829
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            437,
+            830
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            357,
+            833
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            306,
+            835
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            255,
+            837
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            206,
+            839
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            141,
+            841
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            90,
+            843
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            40,
+            845
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            459,
+            846
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            408,
+            848
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            358,
+            850
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            307,
+            852
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            257,
+            854
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            201,
+            856
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            142,
+            858
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            91,
+            860
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            41,
+            862
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            460,
+            863
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            379,
+            866
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            329,
+            868
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            278,
+            870
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            222,
+            872
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            164,
+            874
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            113,
+            876
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            62,
+            878
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            12,
+            880
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            431,
+            881
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            380,
+            883
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            330,
+            885
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            279,
+            887
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            215,
+            889
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            165,
+            891
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            114,
+            893
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            63,
+            895
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            453,
+            897
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            402,
+            899
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            351,
+            901
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            301,
+            903
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            236,
+            905
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            186,
+            907
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            136,
+            909
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            85,
+            911
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            35,
+            913
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            454,
+            914
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            403,
+            916
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            353,
+            918
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            293,
+            920
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            238,
+            922
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            187,
+            924
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            137,
+            926
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            56,
+            929
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            6,
+            931
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            425,
+            932
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            374,
+            934
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            314,
+            936
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            259,
+            938
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            209,
+            940
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            158,
+            942
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            108,
+            944
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            57,
+            946
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            8,
+            948
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            426,
+            949
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            375,
+            951
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            310,
+            953
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            260,
+            955
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            210,
+            957
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            159,
+            959
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            79,
+            962
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            28,
+            964
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            447,
+            965
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            397,
+            967
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            332,
+            969
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            281,
+            971
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            232,
+            973
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            181,
+            975
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            131,
+            977
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            80,
+            979
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            29,
+            981
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            449,
+            982
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            386,
+            984
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            333,
+            986
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            282,
+            988
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            233,
+            990
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            152,
+            993
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            102,
+            995
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_azul",
+          "at": [
+            51,
+            997
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            530,
+            1
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            949,
+            2
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            901,
+            4
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            852,
+            6
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            795,
+            8
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            740,
+            10
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            691,
+            12
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            643,
+            14
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            595,
+            16
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            547,
+            18
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            966,
+            19
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            917,
+            21
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            869,
+            23
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            805,
+            25
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            756,
+            27
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            709,
+            29
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            660,
+            31
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            582,
+            34
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            533,
+            36
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            952,
+            37
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            904,
+            39
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            840,
+            41
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            792,
+            43
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            744,
+            45
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            695,
+            47
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            647,
+            49
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            598,
+            51
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            550,
+            53
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            969,
+            54
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            909,
+            56
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            857,
+            58
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            809,
+            60
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            760,
+            62
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            682,
+            65
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            633,
+            67
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            585,
+            69
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            537,
+            71
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            943,
+            72
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            892,
+            74
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            844,
+            76
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            795,
+            78
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            747,
+            80
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            698,
+            82
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            651,
+            84
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            602,
+            86
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            553,
+            88
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            957,
+            89
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            909,
+            91
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            860,
+            93
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            812,
+            95
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            734,
+            98
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            686,
+            100
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            637,
+            102
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            587,
+            104
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            993,
+            105
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            944,
+            107
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            895,
+            109
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            848,
+            111
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            799,
+            113
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            751,
+            115
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            702,
+            117
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            654,
+            119
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            590,
+            121
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            541,
+            123
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            962,
+            124
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            913,
+            126
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            835,
+            129
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            786,
+            131
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            738,
+            133
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            689,
+            135
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            625,
+            137
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            577,
+            139
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            997,
+            140
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            948,
+            142
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            900,
+            144
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            851,
+            146
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            803,
+            148
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            754,
+            150
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            700,
+            152
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            643,
+            154
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            594,
+            156
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            546,
+            158
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            965,
+            159
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            886,
+            162
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            838,
+            164
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            789,
+            166
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            735,
+            168
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            678,
+            170
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            629,
+            172
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            581,
+            174
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            532,
+            176
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            951,
+            177
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            903,
+            179
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            855,
+            181
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            807,
+            183
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            743,
+            185
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            694,
+            187
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            646,
+            189
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            597,
+            191
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            986,
+            193
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            939,
+            195
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            890,
+            197
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            842,
+            199
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            778,
+            201
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            729,
+            203
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            681,
+            205
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            632,
+            207
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            585,
+            209
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            536,
+            211
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            955,
+            212
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            907,
+            214
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            848,
+            216
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            794,
+            218
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            746,
+            220
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            698,
+            222
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            620,
+            225
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            571,
+            227
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            990,
+            228
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            942,
+            230
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            882,
+            232
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            829,
+            234
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            782,
+            236
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            733,
+            238
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            685,
+            240
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            636,
+            242
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            588,
+            244
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            539,
+            246
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            958,
+            247
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            895,
+            249
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            847,
+            251
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            798,
+            253
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            750,
+            255
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            671,
+            258
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            623,
+            260
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            574,
+            262
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            994,
+            263
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            931,
+            265
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            882,
+            267
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            834,
+            269
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            785,
+            271
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            737,
+            273
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            688,
+            275
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            639,
+            277
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            592,
+            279
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            996,
+            280
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            947,
+            282
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            899,
+            284
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            850,
+            286
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            772,
+            289
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            723,
+            291
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            676,
+            293
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            627,
+            295
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            563,
+            297
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            982,
+            298
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            934,
+            300
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            885,
+            302
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            837,
+            304
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            789,
+            306
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            741,
+            308
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            692,
+            310
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            640,
+            312
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            580,
+            314
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            531,
+            316
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            950,
+            317
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            903,
+            319
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            824,
+            322
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            776,
+            324
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            727,
+            326
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            674,
+            328
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            615,
+            330
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            566,
+            332
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            986,
+            333
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            938,
+            335
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            889,
+            337
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            841,
+            339
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            792,
+            341
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            744,
+            343
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            680,
+            345
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            632,
+            347
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            584,
+            349
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            535,
+            351
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            924,
+            353
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            876,
+            355
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            827,
+            357
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            779,
+            359
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            716,
+            361
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            667,
+            363
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            619,
+            365
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            570,
+            367
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            989,
+            368
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            941,
+            370
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            892,
+            372
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            845,
+            374
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            788,
+            376
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            732,
+            378
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            684,
+            380
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            635,
+            382
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            557,
+            385
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            976,
+            386
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            927,
+            388
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            880,
+            390
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            822,
+            392
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            767,
+            394
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            719,
+            396
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            670,
+            398
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            622,
+            400
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            573,
+            402
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            994,
+            403
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            945,
+            405
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            897,
+            407
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            833,
+            409
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            784,
+            411
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            735,
+            413
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            687,
+            415
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            610,
+            418
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            561,
+            420
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            980,
+            421
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            932,
+            423
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            868,
+            425
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            819,
+            427
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            771,
+            429
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            723,
+            431
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            675,
+            433
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            626,
+            435
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            578,
+            437
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            997,
+            438
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            935,
+            440
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            884,
+            442
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            837,
+            444
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            788,
+            446
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            710,
+            449
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            661,
+            451
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            613,
+            453
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            564,
+            455
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            969,
+            456
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            920,
+            458
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            872,
+            460
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            823,
+            462
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            775,
+            464
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            726,
+            466
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            678,
+            468
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            629,
+            470
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            580,
+            472
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            985,
+            473
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            937,
+            475
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            888,
+            477
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            840,
+            479
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            761,
+            482
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            713,
+            484
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            665,
+            486
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            614,
+            488
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            553,
+            490
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            972,
+            491
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            923,
+            493
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            875,
+            495
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            826,
+            497
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            779,
+            499
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            730,
+            501
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            682,
+            503
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            618,
+            505
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            569,
+            507
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            988,
+            508
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            940,
+            510
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            861,
+            513
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            814,
+            515
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            765,
+            517
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            717,
+            519
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            653,
+            521
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            604,
+            523
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            556,
+            525
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            975,
+            526
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            927,
+            528
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            879,
+            530
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            830,
+            532
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            782,
+            534
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            727,
+            536
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            669,
+            538
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            621,
+            540
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            573,
+            542
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            993,
+            543
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            914,
+            546
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            866,
+            548
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            817,
+            550
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            761,
+            552
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            705,
+            554
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            657,
+            556
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            609,
+            558
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            560,
+            560
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            979,
+            561
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            931,
+            563
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            882,
+            565
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            834,
+            567
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            771,
+            569
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            722,
+            571
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            674,
+            573
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            625,
+            575
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            547,
+            578
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            966,
+            579
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            917,
+            581
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            870,
+            583
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            806,
+            585
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            757,
+            587
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            709,
+            589
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            660,
+            591
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            612,
+            593
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            563,
+            595
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            983,
+            596
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            935,
+            598
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            875,
+            600
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            822,
+            602
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            774,
+            604
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            725,
+            606
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            647,
+            609
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            599,
+            611
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            551,
+            613
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            970,
+            614
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            909,
+            616
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            857,
+            618
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            809,
+            620
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            760,
+            622
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            713,
+            624
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            664,
+            626
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            616,
+            628
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            567,
+            630
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            986,
+            631
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            922,
+            633
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            874,
+            635
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            825,
+            637
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            778,
+            639
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            699,
+            642
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            651,
+            644
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            602,
+            646
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            553,
+            648
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            957,
+            649
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            909,
+            651
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            861,
+            653
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            813,
+            655
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            764,
+            657
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            716,
+            659
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            667,
+            661
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            619,
+            663
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            555,
+            665
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            975,
+            666
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            926,
+            668
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            878,
+            670
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            799,
+            673
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            751,
+            675
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            702,
+            677
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            654,
+            679
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            591,
+            681
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            542,
+            683
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            962,
+            684
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            913,
+            686
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            865,
+            688
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            816,
+            690
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            767,
+            692
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            720,
+            694
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            667,
+            696
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            607,
+            698
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            559,
+            700
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            978,
+            701
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            930,
+            703
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            851,
+            706
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            804,
+            708
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            755,
+            710
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            701,
+            712
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            643,
+            714
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            594,
+            716
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            546,
+            718
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            965,
+            719
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            917,
+            721
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            869,
+            723
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            820,
+            725
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            772,
+            727
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            708,
+            729
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            659,
+            731
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            611,
+            733
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            563,
+            735
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            952,
+            737
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            904,
+            739
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            855,
+            741
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            807,
+            743
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            743,
+            745
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            694,
+            747
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            647,
+            749
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            598,
+            751
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            550,
+            753
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            969,
+            754
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            920,
+            756
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            872,
+            758
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            814,
+            760
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            759,
+            762
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            712,
+            764
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            663,
+            766
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            585,
+            769
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            536,
+            771
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            955,
+            772
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            907,
+            774
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            848,
+            776
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            795,
+            778
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            747,
+            780
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            698,
+            782
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            650,
+            784
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            601,
+            786
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            553,
+            788
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            972,
+            789
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            924,
+            791
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            860,
+            793
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            812,
+            795
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            763,
+            797
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            715,
+            799
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            636,
+            802
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            588,
+            804
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            540,
+            806
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            959,
+            807
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            895,
+            809
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            847,
+            811
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            798,
+            813
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            750,
+            815
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            701,
+            817
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            654,
+            819
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            605,
+            821
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            557,
+            823
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            962,
+            824
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            912,
+            826
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            863,
+            828
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            815,
+            830
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            738,
+            833
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            689,
+            835
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            641,
+            837
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            592,
+            839
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            996,
+            840
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            947,
+            842
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            899,
+            844
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            851,
+            846
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            803,
+            848
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            754,
+            850
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            706,
+            852
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            657,
+            854
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            606,
+            856
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            545,
+            858
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            965,
+            859
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            916,
+            861
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            868,
+            863
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            789,
+            866
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            741,
+            868
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            692,
+            870
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            640,
+            872
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            581,
+            874
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            532,
+            876
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            951,
+            877
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            903,
+            879
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            854,
+            881
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            806,
+            883
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            757,
+            885
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            709,
+            887
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            646,
+            889
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            597,
+            891
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            549,
+            893
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            968,
+            894
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            889,
+            897
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            841,
+            899
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            792,
+            901
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            745,
+            903
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            681,
+            905
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            632,
+            907
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            584,
+            909
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            535,
+            911
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            954,
+            912
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            906,
+            914
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            858,
+            916
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            810,
+            918
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            754,
+            920
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            697,
+            922
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            649,
+            924
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            600,
+            926
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            872,
+            928
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            942,
+            930
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            893,
+            932
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            845,
+            934
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            788,
+            936
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            732,
+            938
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            684,
+            940
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            635,
+            942
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            588,
+            944
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            539,
+            946
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            958,
+            947
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            910,
+            949
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            861,
+            951
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            797,
+            953
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            749,
+            955
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            701,
+            957
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            653,
+            959
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            574,
+            962
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            994,
+            963
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            945,
+            965
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            897,
+            967
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            833,
+            969
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            785,
+            971
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            737,
+            973
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            688,
+            975
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            639,
+            977
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            591,
+            979
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            542,
+            981
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            962,
+            982
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            902,
+            984
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            850,
+            986
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            802,
+            988
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            753,
+            990
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            675,
+            993
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            626,
+            995
+          ]
+        },
+        {
+          "action": "spawn_entity",
+          "mob": "soldado_rojo",
+          "at": [
+            578,
+            997
+          ]
+        }
+      ]
+    }
+  ],
+  "ayuda": "Lab de medicion L1: ./tools/iniciar-web.sh no aplica; medir con el test ignorado l1_lab_batalla en tests/escala.rs (release)."
+}

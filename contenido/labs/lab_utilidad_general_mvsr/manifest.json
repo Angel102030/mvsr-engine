@@ -1,0 +1,80 @@
+{
+  "id": "lab_utilidad_general_mvsr",
+  "engine": "mvsr",
+  "version": "0.1.0",
+  "name": "Lab: utility general (MVS-R)",
+  "description": "M102: el utility puntúa ofertas discretas con rasgos reales. El agente empieza herido y con una venda: con `vida` en los pesos elige `Usar`; al curarse, elige `Atacar` contra el blanco. `verbo` filtra de verdad y las ofertas sin rasgo no se eligen.",
+  "tick_hz": 20,
+  "seed": 13,
+  "mapa": "maps/utilidad.map",
+  "jugador": "agente",
+  "items": {
+    "venda": {
+      "name": "Venda",
+      "symbol": "+",
+      "description": "Cura 3.",
+      "heal": 3
+    }
+  },
+  "proyectiles": [
+    {
+      "id": "piedra",
+      "vel": 1024,
+      "ttl": 20,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "fric": 0
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "agente",
+        "name": "Agente",
+        "symbol": "A",
+        "color": [120, 180, 255],
+        "pos": [1024, 1024],
+        "hp": 2,
+        "hp_max": 10,
+        "radio": 300,
+        "anclado": true,
+        "contents": {
+          "venda": 1
+        },
+        "utilidad": {
+          "pesos": {
+            "dano": 1,
+            "cercania": 0,
+            "vida": 1
+          }
+        },
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "canon": 0,
+            "ataque": {
+              "id": "piedra",
+              "tipo": "proyectil",
+              "alcance": 20480,
+              "cadencia": 20,
+              "proyectil": "piedra"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco",
+        "name": "Blanco",
+        "symbol": "B",
+        "color": [220, 90, 90],
+        "pos": [6144, 1024],
+        "hp": 10,
+        "radio": 300,
+        "anclado": true
+      }
+    ]
+  },
+  "ayuda": "El agente herido tiene una venda y un blanco: el utility elige curarse con `vida` y después atacar."
+}

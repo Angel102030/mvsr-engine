@@ -1,0 +1,3268 @@
+//! Save del motor (`mvsr-save`): sobre JSON versionado con posiciones en punto
+//! fijo, semilla, tick, siguiente id y el estado crudo del RNG.
+//!
+//! Cualquier cambio de esquema sube `VERSION` (nunca migra en silencio); los
+//! campos aditivos ausentes en versiones viejas se rehidratan o migran al
+//! cargar sobre un manifiesto. El schema público vive en
+//! `docs/schemas/mvsr-save.schema.json`.
+
+use std::collections::{BTreeMap, HashMap};
+
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::efectos::FinEstado;
+use crate::mundo::{
+    CasillaRuntime, Entidad, Id, ItemStack, Mundo, Objetivo, PosCapa, Proyectil, ProyectilDef,
+    Torreta, VarDef,
+};
+use crate::pos::Pos;
+
+/// Versión vigente del sobre; una sola fuente para guardar y tests.
+pub const VERSION: u32 = 65; // v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58 (M113): `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga M106 D6: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+
+
+/// Sobre de un save. `version` lleva la versión vigente:
+/// todo cambio de esquema sube `VERSION`, jamás migra en silencio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveMvsr {
+    /// Tipo de archivo: `mvsr-save`.
+    pub tipo: String,
+    pub version: u32,
+    #[serde(default)]
+    pub manifiesto_hash: String,
+    /// Revisión de agencia vigente al guardar (v17+). Ausente en v16
+    /// → 0; la foto se re-ancla al cargar.
+    #[serde(default)]
+    pub revision: u64,
+    /// Primer fin observado (v18+): una partida ganada no se reescribe
+    /// al recargar. Ausente en v17 y anteriores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fin: Option<FinEstado>,
+    pub tick: u64,
+    pub semilla: u64,
+    pub siguiente_id: u32,
+    pub rng_estado: u64,
+    pub entidades: Vec<EntidadGuardada>,
+    /// Proyectiles en vuelo (M62 Corte 6a). Ausente en v1/v2.
+    #[serde(default)]
+    pub proyectiles: Vec<ProyectilGuardado>,
+    /// Plantillas de proyectil del manifiesto; viajan en el save para
+    /// que un replay recargado dispare exactamente como antes.
+    #[serde(default, skip_serializing)]
+    pub plantillas_proy: Vec<DefinicionGuardada>,
+    /// Nombre de spawn → id; el steering del mundo lo necesita vivo.
+    #[serde(default)]
+    pub nombres: HashMap<String, u32>,
+    /// Defs de las vars globales (v7+): recorrido completo para
+    /// regenerar el recorte en una recarga.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub vars_globales_def: HashMap<String, VarDef>,
+    /// Estado de las vars globales (v7+).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub vars: HashMap<String, i64>,
+    /// Vars que el HUD pinta y en qué orden (v7+).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hud_vars: Vec<String>,
+    /// Defs de los stocks por bando (v13+).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub stocks_def: HashMap<String, HashMap<String, VarDef>>,
+    /// Estado de los stocks por bando (v13+).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub stocks: HashMap<String, HashMap<String, i64>>,
+    /// Casillas tocadas (v28): override de tile y vars sparse. El mapa
+    /// binario sigue siendo terreno estático; esto solo guarda el delta.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub casillas: Vec<CasillaGuardada>,
+    /// Drops por celda (v29, M91): sparse; ya no son entidades.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drops: Vec<DropCeldaGuardada>,
+    /// Anillo de noticias (v19): el `log` sobrevive a guardar/cargar.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noticias: Vec<NoticiaGuardada>,
+    /// Secuencia global de noticias (v19).
+    #[serde(default)]
+    pub seq_noticias: u64,
+}
+
+/// Ficha sparse de una casilla tocada (v28). La entrada de la pila
+/// (v31, M89) es el índice de estrato; ausente = cima en saves v≤30.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CasillaGuardada {
+    pub x: i32,
+    pub y: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrada: Option<u16>,
+    #[serde(
+        default,
+        deserialize_with = "tile_sin_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tile: Option<u16>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub vars: BTreeMap<String, i64>,
+}
+
+fn tile_sin_null<'de, D>(deserializer: D) -> Result<Option<u16>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let tile = Option::<u16>::deserialize(deserializer)?;
+    if tile.is_none() {
+        return Err(serde::de::Error::custom(
+            "casilla.tile: null no es válido; omite el campo",
+        ));
+    }
+    Ok(tile)
+}
+
+/// Drops de una celda (v29, M91): pilas ordenadas por ítem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DropCeldaGuardada {
+    pub x: i32,
+    pub y: i32,
+    /// Planta del drop (v48+, M107 Corte 2); ausente en v≤47 = cima al
+    /// cargar sobre el mapa. En 0 no serializa: la ausencia ya es 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capa: Option<u16>,
+    pub items: Vec<ItemStack>,
+}
+
+/// Noticia serializable del save v19. El sobre guarda el token tal
+/// cual (los tipos los declara el contenido vía cron; no hay
+/// re-validación de vocabulario al cargar).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoticiaGuardada {
+    pub seq: u64,
+    pub tick: u64,
+    pub tipo: String,
+    pub id: u64,
+    /// Dato del emisor; ausente en saves viejos = 0.
+    #[serde(default)]
+    pub valor: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntidadGuardada {
+    pub id: u32,
+    pub x: i32,
+    pub y: i32,
+    /// Capa discreta del cuerpo (v47+, M107). Ausente en v≤46 = 0 al
+    /// parsear; `cargar_sobre` la sube a la cima si la versión es < 47.
+    /// En cero no serializa (D7): la ausencia ya significa 0 en v47.
+    #[serde(default, skip_serializing_if = "es_cero_u16")]
+    pub capa: u16,
+    pub vx: i32,
+    pub vy: i32,
+    #[serde(default)]
+    pub vel_max: i32,
+    /// Corrección de velocidad por tick (antes `giro`; renombrado en
+    /// v4 para dejar `giro` a la orientación — la migración mueve la
+    /// clave en `from_str`, jamás un alias silencioso).
+    #[serde(default = "agilidad_por_defecto")]
+    pub agilidad: i32,
+    #[serde(default)]
+    pub fric: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perseguir: Option<Objetivo>,
+    /// Lock vigente del steering `cercano` (v6+; el `Fijo` no tiene
+    /// estado; la retención viaja para que una recarga no olvide a la
+    /// presa — suelta cuando la presa deja de existir).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perseguir_lock: Option<u32>,
+    /// Memoria del agente (v21+): objetivo/amenaza/casa. En v20 y
+    /// anteriores el objetivo viajaba en `perseguir_lock`; al cargar se
+    /// migra a `memoria.objetivo` y la casa cae a la posición guardada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memoria: Option<MemoriaGuardada>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp: Option<i32>,
+    /// Tope de HP (v23+, M80.10); ausente en v22 y anteriores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_max: Option<i32>,
+    #[serde(default = "radio_por_defecto")]
+    pub radio: i32,
+    /// Facing y su deseado, en 1/1024 de vuelta (v4+; el estado del
+    /// giro a medias viaja para reproducir el tick exacto).
+    #[serde(default)]
+    pub rumbo: i32,
+    #[serde(default)]
+    pub rumbo_deseado: i32,
+    /// El facing lo fijó una orden `Rumbo` (manda sobre destino y
+    /// arco); sin campo en saves viejos = falso, comportamiento previo.
+    #[serde(default)]
+    pub rumbo_manual: bool,
+    /// Transporte: vehículo que lo contiene si va suspendido como
+    /// pasajero; ausente en saves viejos = libre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dentro_de: Option<u32>,
+    /// Pasajeros embarcados en orden de abordaje (vehículos).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pasajeros: Vec<u32>,
+    /// Embarque pendiente y su límite en ticks; ausentes = sin
+    /// persecución de abordaje al cargar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embarcando: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_cero_u64")]
+    pub embarque_limite: u64,
+    /// Orientación: `None` = cuerpo sin ella; `Some(c)` cadencia.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub giro: Option<i32>,
+    /// Solo avanza/retrocede sobre su rumbo.
+    #[serde(default)]
+    pub avanza: bool,
+    /// Anclado: el solape lo empuja al otro cuerpo, no a él (v9+).
+    #[serde(default)]
+    pub anclado: bool,
+    /// Traspasable: los demás cuerpos lo atraviesan (v64+).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub traspasable: bool,
+    /// Los proyectiles chocan con el cuerpo (v65+, default true).
+    #[serde(default = "verdadero", skip_serializing_if = "es_verdadero")]
+    pub colision_proyectiles: bool,
+    /// No es elegible como blanco (v65+).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sin_blanco: bool,
+    /// No recibe efectos temporales (v65+).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sin_efectos: bool,
+    /// Campo de efecto móvil (v64+); ausente = sin campo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campo: Option<crate::mundo::CampoDef>,
+    /// Camina el camino del manifiesto (v10+).
+    #[serde(default)]
+    pub seguir_ruta: bool,
+    /// Waypoint vigente del camino (v10+).
+    #[serde(default)]
+    pub ruta_indice: u32,
+    /// Camino de una orden `MoverA` (v14+): waypoints resueltos por A*.
+    /// v47 guarda `[x, y, capa]`; en v≤46 venía `[x, y]` y se lee como
+    /// la capa de la entidad (la cima al migrar, en `cargar_sobre`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub camino: Vec<Vec<i32>>,
+    /// Waypoint vigente de `camino` (v14+).
+    #[serde(default)]
+    pub camino_indice: u32,
+    /// Id del spawn-def del que nació (v8+): la elección
+    /// `Cercano` exige pertenencia de def, no nombre único.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub def: Option<String>,
+    /// Bando del contenido (v13+); ausente = sin equipo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bando: Option<String>,
+    /// Puntos de disparo con su estado (v5+; v4 carga vacío).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub torretas: Vec<TorretaGuardada>,
+    /// Blanco manual del actor (v58+, M113): la designación mandaba el
+    /// apuntado y el destino de sus torretas; ausente = sin designación.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designacion: Option<u32>,
+    /// Estado de las vars de la entidad y sus recortes (v7+).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub vars: HashMap<String, i64>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub vars_def: HashMap<String, VarDef>,
+    /// Bolsas nombradas (v12+): `principal` y contenedores del contenido.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub contenedores: HashMap<String, HashMap<String, u32>>,
+    /// Solo migración v28: en v29 los drops van al mapa `drops` y el
+    /// campo se omite (siempre false en runtime).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub es_drop: bool,
+    /// Ticks en el estado FSM vigente (v40+, FSM v1); ausente = 0.
+    #[serde(default, skip_serializing_if = "es_cero_u32")]
+    pub fsm_ticks: u32,
+    /// Acumulador de la generación pasiva (v41+); ausente = 0.
+    #[serde(default, skip_serializing_if = "es_cero_u32")]
+    pub gen_acum: u32,
+    /// Escudo vigente (v44+); retirado en v52 (purga M106 P2
+    /// ruta B): solo lectura para migrar saves viejos, nunca se
+    /// escribe (la absorcion viaja como var de la entidad).
+    #[serde(default, skip_serializing)]
+    pub escudo: Option<i32>,
+    #[serde(default, skip_serializing)]
+    pub escudo_acum: i32,
+    /// Resto fraccionario de la autorregen de HP (v45+); retirado
+    /// en v50 (purga M106 D1): solo lectura para migrar saves
+    /// viejos, nunca se escribe.
+    #[serde(default, skip_serializing)]
+    pub regen_hp_acum: i32,
+}
+
+fn es_cero_u32(valor: &u32) -> bool {
+    *valor == 0
+}
+
+/// Memoria del agente (v21+, M80.4): slots de referencia del mismo
+/// lugar. Ausente en v20 y anteriores; al cargar, `perseguir_lock` se
+/// migra a `objetivo` y la casa cae a la posición guardada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoriaGuardada {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objetivo: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amenaza: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub casa: Option<[i32; 2]>,
+    /// Intención vigente (v22+, M80.5); ausente = `Quieto`.
+    #[serde(default, skip_serializing_if = "es_intencion_quieta")]
+    pub intencion: crate::mundo::Intencion,
+}
+
+fn es_intencion_quieta(intencion: &crate::mundo::Intencion) -> bool {
+    *intencion == crate::mundo::Intencion::Quieto
+}
+
+/// Punto de disparo guardado (v5): la def del contenido y el estado
+/// vivo del cañón viajan juntos; un replay recargado apunta igual.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TorretaGuardada {
+    #[serde(default, skip_serializing_if = "is_default_offset")]
+    pub offset: [i32; 2],
+    #[serde(default, skip_serializing_if = "is_cero")]
+    pub giro: i32,
+    /// Sector `(centro, apertura)` relativo al casco; ausente = 360°.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arco: Option<(i32, i32)>,
+    #[serde(default, skip_serializing_if = "is_cero")]
+    pub canon: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disparar: Option<DisparoAutoGuardada>,
+    /// Ataque declarativo (M82, v24+); el legacy `disparar` se migra
+    /// al cargar. Ausente en v23 y anteriores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ataque: Option<crate::mundo::AtaqueDef>,
+    /// Selector de objetivo del punto (v6+); ausente = dispara solo
+    /// por orden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objetivo: Option<Objetivo>,
+    #[serde(default, skip_serializing_if = "is_cero")]
+    pub rumbo: i32,
+    #[serde(default, skip_serializing_if = "is_cero_u32")]
+    pub cooldown: u32,
+    /// Carga acumulada 0..=1024 (v33+, M97); el ataque dispara y la
+    /// vuelve a 0. Ausente en saves <=32 = 0.
+    #[serde(default, skip_serializing_if = "is_cero")]
+    pub carga: i32,
+    /// Lock vigente de la IA (v6+); viaja para que una recarga no
+    /// olvide a la presa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock: Option<u32>,
+    /// Legado v57: origen del lock (`manual`/`auto`). Solo se lee para
+    /// migrar el manual a `EntidadGuardada.designacion`; nunca se escribe.
+    #[serde(default, rename = "lock_origen", skip_serializing)]
+    pub lock_origen_legado: Option<OrigenLockLegado>,
+    /// Guarda de fuego (v26+, M83): política de contenido; se rehidrata
+    /// por def y también viaja para el replay/standalone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuando: Option<vocabulario::events::Condition>,
+    /// Fuego automático encendido (v27+, M83.2); default true.
+    #[serde(default = "verdadero")]
+    pub auto: bool,
+    /// Slot/ítem que materializó la torreta (v30+, M92.5b); ausente =
+    /// torreta base del cuerpo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origen: Option<crate::mundo::OrigenTorreta>,
+    /// Retorno al reposo declarado (contenido): viaja también para
+    /// replay/standalone; al cargar sobre manifiesto manda la def.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retorno: Option<u32>,
+    /// Apuntado manual vigente y su vigencia restante; ausentes =
+    /// sin manual (saves viejos incluidos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_rumbo: Option<i32>,
+    #[serde(default, skip_serializing_if = "is_cero_u32")]
+    pub manual_ticks: u32,
+    /// Ticks seguidos sin lock válido (cuenta para el retorno).
+    #[serde(default, skip_serializing_if = "is_cero_u32")]
+    pub ticks_sin_lock: u32,
+    /// Descanso declarado (v60+; `apertura` v61+): gira/barre sin blanco;
+    /// viaja también para replay/standalone; al cargar sobre manifiesto
+    /// manda la def.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descanso: Option<crate::mundo::DescansoDef>,
+    /// Estado de descanso (v60+): 0 = fuera/sin iniciar; ±1 = activo
+    /// (sentido del barrido parcial o signo de velocidad en giro 360).
+    #[serde(default, skip_serializing_if = "is_cero_i8")]
+    pub descanso_dir: i8,
+    /// Ticks de pausa restantes en un extremo del barrido (v60+).
+    #[serde(default, skip_serializing_if = "is_cero_u32")]
+    pub descanso_pausa: u32,
+}
+
+fn verdadero() -> bool {
+    true
+}
+
+fn is_cero_i8(valor: &i8) -> bool {
+    *valor == 0
+}
+
+/// Valor serializado de `TorretaGuardada.lock_origen` en saves v57
+/// (campo retirado del contrato vigente, solo lectura de migración).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigenLockLegado {
+    Manual,
+    Auto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisparoAutoGuardada {
+    pub plantilla: String,
+    pub rango: i32,
+    pub cooldown: u32,
+}
+
+fn is_cero(valor: &i32) -> bool {
+    *valor == 0
+}
+
+fn is_cero_u32(valor: &u32) -> bool {
+    *valor == 0
+}
+
+fn is_cero_u64(valor: &u64) -> bool {
+    *valor == 0
+}
+
+fn is_false(valor: &bool) -> bool {
+    !*valor
+}
+
+fn es_verdadero(valor: &bool) -> bool {
+    *valor
+}
+
+fn is_default_offset(valor: &[i32; 2]) -> bool {
+    *valor == [0, 0]
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProyectilGuardado {
+    pub def_id: String,
+    pub x: i32,
+    pub y: i32,
+    pub vx: i32,
+    pub vy: i32,
+    /// Altura en unidades fijas (v49+, M107 Corte 3): 1024 = una capa.
+    /// Ausente en v≤48 = centro de la cima al cargar sobre manifiesto.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub z: i32,
+    /// Velocidad vertical (v49+); ausente = 0 (sin gravedad jamás).
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub vz: i32,
+    pub danio: i32,
+    /// Tipo del daño (v34+, M90); ausente = sin tipo (neutro).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canal: Option<String>,
+    pub ttl: u32,
+    pub radio: i32,
+    /// Entidad que lo disparó (v5+; v4 carga `None` y no excluye a
+    /// nadie en el impacto).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dueño: Option<u32>,
+    /// Víctima fijada por la IA al disparar (v6+; `None` = disparo por
+    /// orden). El perseguidor (Corte 6b) la usa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<u32>,
+    /// Máscara de dominios del arma (v39+, M106); ausente = sin filtro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dominios_ataque: Option<u64>,
+    /// Punto fijo de llegada (v46+, M106); ausente = sin tiro a punto.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destino: Option<[i32; 2]>,
+    /// Punto de nacimiento real [x, y] (v59+, 2026-12-22): boca del
+    /// cañón o centro del cuerpo; ausente en saves viejos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origen: Option<[i32; 2]>,
+    /// Política de bando del ataque que lo disparó (v56+); ausente =
+    /// `false` (solo hostiles).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub admite_mismo_bando: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefinicionGuardada {
+    pub id: String,
+    pub vel: i32,
+    pub ttl: u32,
+    pub danio: i32,
+    /// Tipo del daño (v34+, M90); ausente = sin tipo (neutro).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canal: Option<String>,
+    #[serde(default = "radio_proyectil_por_defecto")]
+    pub radio: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gfx: Option<String>,
+    /// Cadencia de viraje hacia el target (v8+: guiado — M62 Corte 6b);
+    /// ausente = balístico.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guiado: Option<i32>,
+    /// Colisión del proyectil (v11+, M62 Corte 14): `todo` (default) ·
+    /// `solo_objetivo` · `ninguna`.
+    #[serde(default)]
+    pub colision: crate::mundo::Colision,
+    /// Rozamiento del proyectil (v20+, M80.3): el mismo eje de inercia
+    /// del cuerpo; ausente en v19 y anteriores = 0.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub fric: i32,
+    /// Rampa de velocidad (v36+, M106): magnitud al nacer y
+    /// aceleración por tick hasta `vel`; ausentes = sin rampa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vel_inicial: Option<i32>,
+    /// Componente vertical al nacer (v49+, M107 Corte 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vel_z_inicial: Option<i32>,
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub acel: i32,
+    /// Daño en área al expirar (v25+, M82.2); ausente = sin área.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub al_expirar: Option<crate::mundo::ImpactoArea>,
+    /// Tiro a punto fijo (v46+, M106); ausente = explosión al TTL.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub punto_llegada: bool,
+    /// Dispersión del punto (v46+, M106); ausente = tiro exacto.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub dispersion: i32,
+    /// Dispersión de velocidad (v46+, M106); ausente = sin variar.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub dispersion_vel: i32,
+    /// Medio-cono angular (Corte 1 shooter); ausente en saves viejos
+    /// = tiro recto.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub dispersion_angulo: i32,
+    /// Var de escala de la dispersión (Corte 2 shooter); ausente = ×1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispersion_escala_var: Option<String>,
+    /// Daño a la celda del muro que detiene el proyectil (v32, M99).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub al_impactar: Option<crate::mundo::DanioCelda>,
+    #[serde(default, skip_serializing)]
+    pub spawn_al_morir: Option<String>,
+    /// Hijos al morir el proyectil (v43+); ausente = sin split.
+    #[serde(default, skip_serializing)]
+    pub al_morir_proyectiles: Vec<serde_json::Value>,
+}
+
+
+
+fn es_cero(valor: &i32) -> bool {
+    *valor == 0
+}
+
+fn es_cero_u16(valor: &u16) -> bool {
+    *valor == 0
+}
+
+fn agilidad_por_defecto() -> i32 {
+    1024
+}
+
+fn radio_por_defecto() -> i32 {
+    409
+}
+
+fn radio_proyectil_por_defecto() -> i32 {
+    128
+}
+
+/// Partes del save una vez validado; `SaveMvsr::partes` las entrega
+/// a los dos caminos de carga (crudo y manifiesto+save).
+struct Partes {
+    entidades: Vec<Entidad>,
+    proyectiles: Vec<Proyectil>,
+    nombres: HashMap<String, Id>,
+    plantillas_proy: Vec<ProyectilDef>,
+    drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
+}
+
+impl SaveMvsr {
+    pub fn guardar(mundo: &Mundo) -> Self {
+        let (semilla, rng_estado, tick, siguiente_id) = mundo.vientre();
+        let (vars_globales_def, vars, hud_vars) = mundo.vars_globales_guardados();
+        let (stocks_def, stocks) = mundo.stocks_guardados();
+        let nombres = mundo
+            .nombres()
+            .into_iter()
+            .map(|(nombre, id)| (nombre, id.0))
+            .collect();
+        Self {
+            tipo: "mvsr-save".into(),
+            version: VERSION,
+            manifiesto_hash: mundo.manifiesto_hash.clone(),
+            revision: mundo.revision(),
+            fin: mundo.ultimo_fin.clone(),
+            tick,
+            semilla,
+            siguiente_id,
+            rng_estado,
+            entidades: mundo
+                .entidades()
+                .iter()
+                .map(|entidad| EntidadGuardada {
+                    id: entidad.id.0,
+                    x: entidad.pos.x,
+                    y: entidad.pos.y,
+                    capa: entidad.capa,
+                    vx: entidad.vel.0,
+                    vy: entidad.vel.1,
+                    vel_max: entidad.vel_max,
+                    agilidad: entidad.agilidad,
+                    fric: entidad.fric,
+                    perseguir: entidad.perseguir.clone(),
+                    perseguir_lock: None,
+                    memoria: Some(MemoriaGuardada {
+                        objetivo: entidad.memoria.objetivo.map(|id| id.0),
+                        amenaza: entidad.memoria.amenaza.map(|id| id.0),
+                        casa: entidad.memoria.casa.map(|pos| [pos.x, pos.y]),
+                        intencion: entidad.memoria.intencion,
+                    }),
+                    def: entidad.def.clone(),
+                    bando: entidad.bando.clone(),
+                    hp: entidad.hp,
+                    hp_max: entidad.hp_max,
+                    radio: entidad.radio,
+                    rumbo: entidad.rumbo,
+                    rumbo_deseado: entidad.rumbo_deseado,
+                    rumbo_manual: entidad.rumbo_manual,
+                    dentro_de: match entidad.ubicacion {
+                        crate::mundo::Ubicacion::Libre => None,
+                        crate::mundo::Ubicacion::DentroDe(v) => Some(v.0),
+                    },
+                    pasajeros: entidad.pasajeros.iter().map(|id| id.0).collect(),
+                    embarcando: entidad.embarcando.map(|id| id.0),
+                    embarque_limite: entidad.embarque_limite,
+                    giro: entidad.giro,
+                    avanza: entidad.avanza,
+                    anclado: entidad.anclado,
+                    traspasable: entidad.traspasable,
+                    colision_proyectiles: entidad.colision_proyectiles,
+                    sin_blanco: entidad.sin_blanco,
+                    sin_efectos: entidad.sin_efectos,
+                    campo: entidad.campo.clone(),
+                    seguir_ruta: entidad.seguir_ruta,
+                    ruta_indice: entidad.ruta_indice,
+                    // Largo 2 cuando el waypoint vive en la capa de la
+                    // entidad (así un save 2D no se infla, D7); largo 3
+                    // solo al cruzar de planta.
+                    camino: entidad
+                        .camino
+                        .iter()
+                        .map(|pos| {
+                            if pos.capa == entidad.capa {
+                                vec![pos.pos.x, pos.pos.y]
+                            } else {
+                                vec![pos.pos.x, pos.pos.y, pos.capa as i32]
+                            }
+                        })
+                        .collect(),
+                    camino_indice: entidad.camino_indice,
+                    vars: entidad.vars.clone(),
+                    vars_def: entidad.vars_def.clone(),
+                    contenedores: entidad.contenedores.clone(),
+                    es_drop: false,
+                    fsm_ticks: entidad.fsm_ticks,
+                    gen_acum: entidad.gen_acum,
+                    escudo: None,
+                    escudo_acum: 0,
+                    regen_hp_acum: 0,
+                    torretas: entidad
+                        .torretas
+                        .iter()
+                        .map(|punto| TorretaGuardada {
+                            offset: [punto.offset.0, punto.offset.1],
+                            giro: punto.giro,
+                            arco: punto.arco,
+                            canon: punto.canon,
+                            ataque: punto.ataque.clone(),
+                            // v24 no escribe el legacy; solo lo lee de
+                            // saves v23 para migrarlo.
+                            disparar: None,
+                            objetivo: punto.objetivo.clone(),
+                            rumbo: punto.rumbo,
+                            cooldown: punto.cooldown,
+                            carga: punto.carga,
+                            lock: punto.lock.map(|id| id.0),
+                            lock_origen_legado: None,
+                            cuando: punto.cuando.clone(),
+                            auto: punto.auto,
+                            origen: punto.origen.clone(),
+                            retorno: punto.retorno,
+                            manual_rumbo: punto.manual_rumbo,
+                            manual_ticks: punto.manual_ticks,
+                            ticks_sin_lock: punto.ticks_sin_lock,
+                            descanso: punto.descanso,
+                            descanso_dir: punto.descanso_dir,
+                            descanso_pausa: punto.descanso_pausa,
+                        })
+                        .collect(),
+                    designacion: entidad.designacion.map(|id| id.0),
+                })
+                .collect(),
+            proyectiles: mundo
+                .proyectiles()
+                .iter()
+                .map(|proyectil| ProyectilGuardado {
+                    def_id: proyectil.def_id.clone(),
+                    x: proyectil.pos.x,
+                    y: proyectil.pos.y,
+                    vx: proyectil.vel.0,
+                    vy: proyectil.vel.1,
+                    z: proyectil.z,
+                    vz: proyectil.vz,
+                    danio: proyectil.danio,
+                    canal: proyectil.canal.clone(),
+                    ttl: proyectil.ttl,
+                    radio: proyectil.radio,
+                    dueño: proyectil.dueño.map(|id| id.0),
+                    target: proyectil.target.map(|id| id.0),
+                    dominios_ataque: proyectil.dominios_ataque,
+                    destino: proyectil.destino.map(|pos| [pos.x, pos.y]),
+                    origen: proyectil.origen.map(|pos| [pos.x, pos.y]),
+                    admite_mismo_bando: proyectil.admite_mismo_bando,
+                })
+                .collect(),
+            plantillas_proy: Vec::new(),
+            nombres,
+            vars_globales_def,
+            vars,
+            hud_vars,
+            stocks_def,
+            stocks,
+            casillas: mundo
+                .casillas_guardadas()
+                .into_iter()
+                .map(|((x, y, entrada), casilla)| CasillaGuardada {
+                    x,
+                    y,
+                    entrada: Some(entrada),
+                    tile: casilla.tile,
+                    vars: casilla.vars,
+                })
+                .collect(),
+            drops: mundo
+                .drops
+                .iter()
+                .map(|((x, y, capa), items)| DropCeldaGuardada {
+                    x: *x,
+                    y: *y,
+                    capa: (*capa != 0).then_some(*capa),
+                    items: items.clone(),
+                })
+                .collect(),
+            noticias: mundo
+                .noticias()
+                .map(|noticia| NoticiaGuardada {
+                    seq: noticia.seq,
+                    tick: noticia.tick,
+                    tipo: noticia.tipo.clone(),
+                    id: noticia.id,
+                    valor: noticia.valor,
+                })
+                .collect(),
+            seq_noticias: mundo.ultima_seq_noticia(),
+        }
+    }
+
+    /// Unsave ya validado, con las entidades y el estado serializados
+    /// una vez; lo consumen el camino crudo (`cargar`, tests) y el
+    /// camino manifiesto+save (`cargar_sobre`, ciclo CLI).
+    fn partes(&self) -> anyhow::Result<Partes> {
+        anyhow::ensure!(self.tipo == "mvsr-save", "no es un save de MVS-R");
+        anyhow::ensure!(
+            (1..=VERSION).contains(&self.version),
+            "versión {} no soportada (solo 1 a {VERSION})",
+            self.version
+        );
+        // Camino por waypoint (M107): largo 2 ([x, y], v≤46 o capa de
+        // la entidad) o 3 ([x, y, capa] ≥ 0). Todo lo demás es save
+        // corrupto: error duro aquí, jamás un panic al indexar.
+        for entidad in &self.entidades {
+            for punto in &entidad.camino {
+                anyhow::ensure!(
+                    (2..=3).contains(&punto.len()),
+                    "save v{}: waypoint de camino de la entidad {} con largo {} (esperado [x, y] o [x, y, capa])",
+                    self.version,
+                    entidad.id,
+                    punto.len()
+                );
+                if let Some(capa) = punto.get(2) {
+                    anyhow::ensure!(
+                        *capa >= 0,
+                        "save v{}: capa de waypoint negativa ({capa}) en la entidad {}",
+                        self.version,
+                        entidad.id
+                    );
+                }
+            }
+        }
+        let nombres: HashMap<String, Id> = self
+            .nombres
+            .iter()
+            .map(|(nombre, id)| (nombre.clone(), Id(*id)))
+            .collect();
+        let plantillas_proy: Vec<ProyectilDef> = self
+            .plantillas_proy
+            .iter()
+            .map(|plantilla| ProyectilDef {
+                hereda_velocidad: 0,
+                id: plantilla.id.clone(),
+                vel: plantilla.vel,
+                ttl: plantilla.ttl,
+                danio: plantilla.danio,
+                canal: plantilla.canal.clone(),
+                radio: plantilla.radio,
+                gfx: plantilla.gfx.clone(),
+                guiado: plantilla.guiado,
+                colision: plantilla.colision,
+                fric: plantilla.fric,
+                vel_inicial: plantilla.vel_inicial,
+                vel_z_inicial: plantilla.vel_z_inicial,
+                acel: plantilla.acel,
+                al_expirar: plantilla.al_expirar.clone(),
+                punto_llegada: plantilla.punto_llegada,
+                dispersion: plantilla.dispersion,
+                dispersion_vel: plantilla.dispersion_vel,
+                dispersion_angulo: plantilla.dispersion_angulo,
+                dispersion_escala_var: plantilla.dispersion_escala_var.clone(),
+                al_impactar: plantilla.al_impactar.clone(),
+            })
+            .collect();
+        let mut drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>> = BTreeMap::new();
+        for celda in &self.drops {
+            for stack in &celda.items {
+                crate::mundo::agregar_stack(&mut drops, celda.x, celda.y, celda.capa.unwrap_or(0), &stack.item, stack.count);
+            }
+        }
+        let entidades = self
+            .entidades
+            .iter()
+            .filter(|entidad| {
+                if !entidad.es_drop {
+                    return true;
+                }
+                for bolsa in entidad.contenedores.values() {
+                    for (item, count) in bolsa {
+                        crate::mundo::agregar_stack(
+                            &mut drops,
+                            entidad.x.div_euclid(1024),
+                            entidad.y.div_euclid(1024),
+                            entidad.capa,
+                            item,
+                            *count,
+                        );
+                    }
+                }
+                false
+            })
+            .map(|entidad| {
+                // Migración v57→v58 (M113): el primer lock manual con
+                // blanco de una torreta se vuelve designación del actor.
+                // Varios manuales viejos colapsan al primero (un solo
+                // blanco por actor a partir de v58).
+                let designacion = entidad.designacion.or_else(|| {
+                    (self.version < 58)
+                        .then(|| {
+                            entidad
+                                .torretas
+                                .iter()
+                                .find(|t| {
+                                    matches!(t.lock_origen_legado, Some(OrigenLockLegado::Manual))
+                                })
+                                .and_then(|t| t.lock)
+                        })
+                        .flatten()
+                });
+                Entidad {
+                id: Id(entidad.id),
+                banda: crate::Banda::Dormido, // la banda se re-deriva de distancia al ancla al cargar
+                pos: Pos::new(entidad.x, entidad.y),
+                capa: entidad.capa,
+                cruza_capas: false,
+                vel: (entidad.vx, entidad.vy),
+                efectos: Vec::new(), // transitorio: no viaja en el save
+                vel_max: entidad.vel_max,
+                vel_min: 0, // contenido por def: se rehidrata abajo al cargar
+                enfocar: None,
+                enfocando: false,
+                agilidad: entidad.agilidad,
+                fric: entidad.fric,
+                perseguir: entidad.perseguir.clone(),
+                memoria: match &entidad.memoria {
+                    Some(memoria) => crate::mundo::Memoria {
+                        objetivo: memoria.objetivo.map(Id),
+                        amenaza: memoria.amenaza.map(Id),
+                        casa: memoria.casa.map(|[x, y]| Pos::new(x, y)),
+                        intencion: memoria.intencion,
+                        ticks_sin_ver: 0,
+                    },
+                    None => crate::mundo::Memoria {
+                        objetivo: entidad.perseguir_lock.map(Id),
+                        amenaza: None,
+                        casa: Some(Pos::new(entidad.x, entidad.y)),
+                        intencion: crate::mundo::Intencion::Quieto,
+                        ticks_sin_ver: 0,
+                    },
+                },
+                percepcion: None,
+                reacciones: Vec::new(),
+                utilidad: None,
+                drops: Vec::new(),
+                recetas: Vec::new(),
+                engendrables: Vec::new(),
+                def: entidad.def.clone(),
+                bando: entidad.bando.clone(),
+                hp: entidad.hp,
+                hp_max: entidad.hp_max,
+                radio: entidad.radio,
+                masa: 1, // contenido por def: se rehidrata abajo al cargar
+                rumbo: entidad.rumbo,
+                rumbo_deseado: entidad.rumbo_deseado,
+                rumbo_manual: entidad.rumbo_manual,
+                ubicacion: match entidad.dentro_de {
+                    Some(v) => crate::mundo::Ubicacion::DentroDe(crate::mundo::Id(v)),
+                    None => crate::mundo::Ubicacion::Libre,
+                },
+                pasajeros: entidad.pasajeros.iter().map(|id| crate::mundo::Id(*id)).collect(),
+                volumen: 1,
+                capacidad_volumen: 0,
+                radio_embarque: 2048,
+                transporte_al_morir: crate::mundo::TransporteAlMorir::Eyectar,
+                embarcando: entidad.embarcando.map(crate::mundo::Id),
+                embarque_limite: entidad.embarque_limite,
+                embarque_ultima_dist2: i64::MAX,
+                embarque_sin_progreso: 0,
+                desviacion_max: 0, // contenido por def: se rehidrata abajo al cargar
+                giro_en_sitio: true, // contenido por def: se rehidrata abajo al cargar
+                vel_giro: None, // contenido por def: se rehidrata abajo al cargar
+                giro_por_velocidad: Vec::new(), // contenido por def: se rehidrata abajo al cargar
+                giro: entidad.giro,
+                avanza: entidad.avanza,
+                anclado: entidad.anclado,
+                traspasable: entidad.traspasable,
+                colision_proyectiles: entidad.colision_proyectiles,
+                sin_blanco: entidad.sin_blanco,
+                sin_efectos: entidad.sin_efectos,
+                campo: entidad.campo.clone(),
+                seguir_ruta: entidad.seguir_ruta,
+                dominios: 0,
+                vista: 0,
+                vista_presupuesto: None,
+                resistencias: HashMap::new(),
+                ruta_indice: entidad.ruta_indice,
+                camino: entidad
+                    .camino
+                    .iter()
+                    .map(|pos| {
+                        // Largo validado arriba (2..=3): 2 = capa de la
+                        // entidad guardada; 3 = su capa declarada.
+                        PosCapa::new(
+                            Pos::new(pos[0], pos[1]),
+                            pos.get(2).map(|c| *c as u16).unwrap_or(entidad.capa),
+                        )
+                    })
+                    .collect(),
+                camino_indice: entidad.camino_indice,
+                vars: entidad.vars.clone(),
+                vars_def: entidad.vars_def.clone(),
+                fsm_ticks: entidad.fsm_ticks,
+                gen_acum: entidad.gen_acum,
+                contenedores: entidad.contenedores.clone(),
+                contenedores_def: HashMap::new(),
+                designacion: designacion.map(Id),
+                torretas: entidad
+                    .torretas
+                    .iter()
+                    .map(|punto| Torreta {
+                        offset: (punto.offset[0], punto.offset[1]),
+                        giro: punto.giro,
+                        arco: punto.arco,
+                        canon: punto.canon,
+                        ataque: punto.ataque.clone().or_else(|| {
+                            punto.disparar.as_ref().map(|d| crate::mundo::AtaqueDef {
+                                id: d.plantilla.clone(),
+                                tipo: crate::mundo::TipoAtaque::Proyectil,
+                                alcance: d.rango,
+                                cadencia: d.cooldown,
+                                danio: 0,
+                                canal: None,
+                                colision: crate::mundo::Colision::Todo,
+                                proyectil: Some(d.plantilla.clone()),
+                                area: None,
+                                centro: None,
+                                carga: None,
+                                dominios_ataque: None,
+                                admite_mismo_bando: false,
+                                empuje_tirador: 0,
+                                cuesta_var: None,
+                                cuesta_cantidad: 0, cuesta_item: None, cuesta_item_cantidad: 0, efectos: Vec::new(), solo_mismo_bando: false, })
+                        }),
+                        objetivo: punto.objetivo.clone(),
+                        origen: punto.origen.clone(),
+                        retorno: punto.retorno,
+                        manual_rumbo: punto.manual_rumbo,
+                        manual_ticks: punto.manual_ticks,
+                        ticks_sin_lock: punto.ticks_sin_lock,
+                        descanso: punto.descanso,
+                        descanso_dir: punto.descanso_dir,
+                        descanso_pausa: punto.descanso_pausa,
+                        rumbo: punto.rumbo,
+                        cooldown: punto.cooldown,
+                        // Un save manipulado no rompe el invariante 0..=1024.
+                        carga: punto.carga.clamp(0, 1024),
+                        cargando: false,
+                        lock: punto.lock.map(Id),
+                        cuando: punto.cuando.clone(),
+                        auto: punto.auto,
+                    })
+                    .collect(),
+                }
+            })
+            .collect();
+        let proyectiles = self
+            .proyectiles
+            .iter()
+            .map(|proyectil| Proyectil {
+                def_id: proyectil.def_id.clone(),
+                pos: Pos::new(proyectil.x, proyectil.y),
+                origen: proyectil.origen.map(|[x, y]| Pos::new(x, y)),
+                vel: (proyectil.vx, proyectil.vy),
+                z: proyectil.z,
+                vz: proyectil.vz,
+                danio: proyectil.danio,
+                canal: proyectil.canal.clone(),
+                ttl: proyectil.ttl,
+                radio: proyectil.radio,
+                dueño: proyectil.dueño.map(Id),
+                target: proyectil.target.map(Id),
+                dominios_ataque: proyectil.dominios_ataque,
+                destino: proyectil.destino.map(|[x, y]| Pos::new(x, y)),
+                admite_mismo_bando: proyectil.admite_mismo_bando,
+            })
+            .collect();
+        Ok(Partes {
+            entidades,
+            proyectiles,
+            nombres,
+            plantillas_proy,
+            drops,
+        })
+    }
+
+    pub fn cargar(&self) -> anyhow::Result<Mundo> {
+        let partes = self.partes()?;
+        let mut mundo = Mundo::desde_guardado(
+            self.semilla,
+            self.tick,
+            self.siguiente_id,
+            self.rng_estado,
+            partes.entidades,
+            partes.proyectiles,
+            partes.nombres,
+            partes.plantillas_proy,
+            self.vars_globales_def.clone(),
+            self.vars.clone(),
+            self.hud_vars.clone(),
+            self.stocks_def.clone(),
+            self.stocks.clone(),
+        );
+        mundo.restaurar_drops(partes.drops);
+        mundo.restaurar_casillas(self.casillas_como_mapa()?)?;
+        mundo.restaurar_noticias(
+            self.noticias
+                .iter()
+                .map(|noticia| {
+                    (
+                        noticia.seq,
+                        noticia.tick,
+                        noticia.tipo.clone(),
+                        noticia.id,
+                        noticia.valor,
+                    )
+                })
+                .collect(),
+            self.seq_noticias,
+        );
+        mundo.restaurar_revision(self.revision);
+        mundo.ultimo_fin = self.fin.clone();
+        // C4 (purga M106): en standalone no hay spawn_defs; una
+        // entidad con estado FSM/genera vivo no puede avanzar sin
+        // su def. Error duro nombrándola en vez de inercia silenciosa
+        // (las entidades sin ese estado cargan con sus campos
+        // serializados, como hasta ahora).
+        for entidad in mundo.entidades() {
+            if (entidad.fsm_ticks > 0 || entidad.gen_acum > 0)
+                && let Some(def) = &entidad.def
+                && !mundo.spawn_defs.contains_key(def)
+            {
+                return Err(anyhow::anyhow!(
+                    "save standalone: la entidad {:?} trae la def '{def}' con estado FSM/genera que no puede avanzar sin manifiesto (spawn_defs ausente); cargar sobre el manifiesto",
+                    entidad.id
+                ));
+            }
+        }
+        Ok(mundo)
+    }
+
+    /// Carga el save **sobre un mundo fresco del manifiesto** (M62
+    /// Corte 11): el manifiesto manda en mapa, camino, defs de spawn y
+    /// cron; el save manda en estado (tick, rng, entidades). Un `tick`
+    /// de cron igual al del save queda pendiente y dispara en el
+    /// siguiente paso; uno pasado no se repite (sus spawns ya viajan en
+    /// las entidades guardadas).
+    pub fn cargar_sobre(&self, manifiesto: Mundo) -> anyhow::Result<Mundo> {
+        // D6 (purga M106): el save es relativo al manifiesto; si trae
+        // huella y no coincide con el destino, error duro.
+        if !self.manifiesto_hash.is_empty()
+            && self.manifiesto_hash != manifiesto.manifiesto_hash
+        {
+            return Err(anyhow::anyhow!(
+                "save sobre manifiesto: la huella del save ({}) no coincide con el manifiesto destino ({}); contenido distinto, carga abortada",
+                self.manifiesto_hash,
+                if manifiesto.manifiesto_hash.is_empty() {
+                    "<sin huella>".to_string()
+                } else {
+                    manifiesto.manifiesto_hash.clone()
+                }
+            ));
+        }
+        let partes = self.partes()?;
+        let mut mundo = manifiesto;
+        // Mundo reciclado: ninguna caché de navegación sobrevive al cambio.
+        mundo.invalidar_campos();
+        mundo.tick = self.tick;
+        mundo.semilla = self.semilla;
+        mundo.siguiente_id = self.siguiente_id;
+        mundo.restaurar_estado_rng(self.rng_estado);
+        mundo.entidades = partes.entidades;
+        mundo.ordenar_objetivos_guardados();
+        mundo.restaurar_drops(partes.drops);
+        // Capas (M107): un save v≤46 no trae capa —el cuerpo estaba en
+        // la cima bajo la semántica anterior— y uno v47+ se recorta a
+        // la pila del mapa destino (nunca fuera de ella).
+        {
+            let cima = mundo.capa_superior();
+            let migrada = self.version < 47;
+            for entidad in &mut mundo.entidades {
+                entidad.capa = if migrada {
+                    cima
+                } else {
+                    entidad.capa.min(cima)
+                };
+                for punto in &mut entidad.camino {
+                    punto.capa = if migrada {
+                        cima
+                    } else if punto.capa == crate::mundo::CAPA_ACTUAL {
+                        entidad.capa
+                    } else {
+                        punto.capa.min(cima)
+                    };
+                }
+            }
+        }
+        {
+            // Drops: pre-v48 no traían planta (vivían en la cima) y en
+            // v48+ la capa se recorta a la pila del mapa destino,
+            // fusionando por pila si dos capas convergen (M107 C2).
+            let cima = mundo.capa_superior();
+            let viejos = std::mem::take(&mut mundo.drops);
+            let mut recortados: BTreeMap<(i32, i32, u16), Vec<ItemStack>> = BTreeMap::new();
+            for ((x, y, capa), items) in viejos {
+                let capa = if self.version < 48 {
+                    cima
+                } else {
+                    capa.min(cima)
+                };
+                for stack in &items {
+                    crate::mundo::agregar_stack(
+                        &mut recortados,
+                        x,
+                        y,
+                        capa,
+                        &stack.item,
+                        stack.count,
+                    );
+                }
+            }
+            mundo.drops = recortados;
+        }
+        // Las políticas reactivas son contenido: no viajan en el save;
+        // se rehidratan por `def` desde los spawn defs del manifiesto.
+        let spawn_defs = &mundo.spawn_defs;
+        let plantillas_ids: Vec<String> = mundo
+            .plantillas_proy
+            .iter()
+            .map(|plantilla| plantilla.id.clone())
+            .collect();
+        for entidad in &mut mundo.entidades {
+            let Some(cuerpo) = entidad.def.as_ref().and_then(|def| spawn_defs.get(def)) else {
+                // C4 (purga M106): sin la def en el manifiesto, el
+                // estado FSM/genera de la entidad no puede avanzar
+                // (quedaria inerte en silencio). Error duro con el
+                // nombre de la def, no no-op. Sin ese estado, la
+                // carga sigue con los campos serializados, como
+                // antes (el alcance de C4 es FSM/genera, no toda
+                // politica rehidratable).
+                if let Some(def) = &entidad.def {
+                    if entidad.fsm_ticks > 0 || entidad.gen_acum > 0 {
+                        return Err(anyhow::anyhow!(
+                            "save sobre manifiesto: la entidad {:?} trae la def '{def}' con estado FSM/genera que no existe en el manifiesto; ese estado no puede avanzar",
+                            entidad.id
+                        ));
+                    }
+                    continue;
+                }
+                continue;
+            };
+            entidad.percepcion = cuerpo.percepcion.clone();
+            entidad.reacciones = cuerpo.reacciones.clone();
+            entidad.utilidad = cuerpo.utilidad.clone();
+            entidad.drops = cuerpo.drops.clone();
+            entidad.recetas = cuerpo.recetas.clone();
+            entidad.engendrables = cuerpo.engendrables.clone();
+            entidad.enfocar = cuerpo.enfocar.clone();
+            entidad.enfocando = false;
+            entidad.dominios = cuerpo.dominios;
+            entidad.vel_min = cuerpo.vel_min.max(0);
+            entidad.desviacion_max = cuerpo.desviacion_max.clamp(0, 512);
+            entidad.giro_en_sitio = cuerpo.giro_en_sitio;
+            entidad.vel_giro = cuerpo.vel_giro;
+            entidad.giro_por_velocidad = cuerpo.giro_por_velocidad.clone();
+            entidad.volumen = cuerpo.volumen.max(0);
+            entidad.capacidad_volumen = cuerpo.capacidad_volumen.max(0);
+            entidad.radio_embarque = cuerpo.radio_embarque.max(0);
+            entidad.masa = cuerpo.masa.max(1);
+            entidad.transporte_al_morir = cuerpo.transporte_al_morir;
+            entidad.cruza_capas = cuerpo.cruza_capas;
+            entidad.traspasable = cuerpo.traspasable;
+            entidad.colision_proyectiles = cuerpo.colision_proyectiles;
+            entidad.sin_blanco = cuerpo.sin_blanco;
+            entidad.sin_efectos = cuerpo.sin_efectos;
+            entidad.campo = cuerpo.campo.clone();
+            entidad.vista = cuerpo.vista;
+            entidad.vista_presupuesto = cuerpo.vista_presupuesto;
+            entidad.resistencias = cuerpo.resistencias.clone();
+            // La config de contenedores es contenido; el estado (ítems)
+            // manda desde el save (M92.2).
+            entidad.contenedores_def = cuerpo.contenedores_def.clone();
+            // M82: el ataque es def del contenido; el save manda en el
+            // estado (rumbo/cooldown/lock). Un save v23 sin `ataque`
+            // hereda el ataque nuevo del manifiesto (p. ej. el puño
+            // instantáneo de un cuerpo)) en vez de perderlo. La migración de
+            // v23 apunta a la plantilla vieja; si el manifiesto ya no
+            // la declara, el ataque migrado queda muerto y manda la def.
+            for (torreta, def_torreta) in
+                entidad.torretas.iter_mut().zip(cuerpo.torretas.iter())
+            {
+                // El retorno es def del contenido: manda el manifiesto.
+                torreta.retorno = def_torreta.retorno;
+                torreta.descanso = def_torreta.descanso;
+                let migrado_muerto = torreta.ataque.as_ref().is_some_and(|ataque| {
+                    ataque.tipo == crate::mundo::TipoAtaque::Proyectil
+                        && ataque
+                            .proyectil
+                            .as_ref()
+                            .is_some_and(|id| !plantillas_ids.contains(id))
+                });
+                if torreta.ataque.is_none() || migrado_muerto {
+                    torreta.ataque = def_torreta.ataque.clone();
+                } else if let (Some(ataque), Some(def_ataque)) =
+                    (torreta.ataque.as_mut(), def_torreta.ataque.as_ref())
+                {
+                    // La máscara es def del contenido: un save anterior
+                    // a declararla no debe conservar la ausencia.
+                    ataque.dominios_ataque = def_ataque.dominios_ataque;
+                    ataque.admite_mismo_bando = def_ataque.admite_mismo_bando;
+                    ataque.solo_mismo_bando = def_ataque.solo_mismo_bando;
+                    ataque.efectos = def_ataque.efectos.clone();
+                    ataque.cuesta_var = def_ataque.cuesta_var.clone();
+                    ataque.cuesta_cantidad = def_ataque.cuesta_cantidad;
+                    ataque.cuesta_item = def_ataque.cuesta_item.clone();
+                    ataque.cuesta_item_cantidad = def_ataque.cuesta_item_cantidad;
+                    if let (Some(area), Some(def_area)) =
+                        (ataque.area.as_mut(), def_ataque.area.as_ref())
+                    {
+                        area.dominios_ataque = def_area.dominios_ataque;
+                        area.admite_mismo_bando = def_area.admite_mismo_bando;
+                    }
+                }
+            }
+            // v22 no trae `hp_max`: el tope del def no puede recortar la
+            // vida actual (el QA cargó hp 14 con tope 10 y el vendaje le
+            // bajó 4). Un save con `hp_max` explícito conserva esa base:
+            // la vida puede superarla por un modificador de equipo y el
+            // efectivo (M92.4) lo explica.
+            let base = entidad.hp_max.or(cuerpo.hp_max.or(cuerpo.hp));
+            entidad.hp_max = base.map(|max| {
+                if entidad.hp_max.is_some() {
+                    max
+                } else {
+                    entidad.hp.map_or(max, |hp| max.max(hp))
+                }
+            });
+        }
+        // La percepción rehidratada del manifiesto también debe quedar
+        // ordenada para la búsqueda binaria de `EvalCercano`.
+        mundo.ordenar_objetivos_guardados();
+        // Las torretas de arma son estado derivado del equipo: se
+        // reconstruyen con la config fresca del manifiesto (M92.5b).
+        let ids: Vec<Id> = mundo.entidades.iter().map(|entidad| entidad.id).collect();
+        for id in ids {
+            mundo.reconciliar_torretas(id);
+        }
+        mundo.proyectiles = partes.proyectiles;
+        // Proyectiles (M107 Corte 3): pre-v49 no traían altura —van al
+        // centro de la cima— y toda altura se recorta a la pila destino.
+        {
+            let cima = mundo.capa_superior();
+            let z_cima = mundo.z_de_capa(cima);
+            let max_z = mundo
+                .mapa()
+                .map(|mapa| mapa.estratos() as i32 * 1024 - 1)
+                .unwrap_or(0);
+            for proyectil in &mut mundo.proyectiles {
+                if self.version < 49 {
+                    proyectil.z = z_cima;
+                    proyectil.vz = 0;
+                }
+                proyectil.z = proyectil.z.clamp(0, max_z.max(0));
+            }
+        }
+        mundo.nombres = partes.nombres;
+        // El save manda en el estado de las vars; el manifiesto sigue
+        // mandando en sus defs si el save trae algunas (vía v7+).
+        if !self.vars_globales_def.is_empty() {
+            mundo.vars_globales_def = self.vars_globales_def.clone();
+        }
+        mundo.vars = self.vars.clone();
+        if !self.stocks_def.is_empty() {
+            mundo.stocks_def = self.stocks_def.clone();
+        }
+        if !self.stocks.is_empty() {
+            mundo.stocks = self.stocks.clone();
+        }
+        if !self.hud_vars.is_empty() {
+            mundo.hud_vars = self.hud_vars.clone();
+        }
+        // El cron es del manifiesto y no viaja; el save solo fija el
+        // tick. Un `tick` igual al del save queda pendiente y dispara
+        // en el siguiente paso; uno pasado no se repite.
+        mundo.cron_aplicado = None;
+        mundo.recalcular_bandas();
+        mundo.restaurar_casillas_sobre_mapa(self.casillas_como_mapa()?)?;
+        mundo.restaurar_noticias(
+            self.noticias
+                .iter()
+                .map(|noticia| {
+                    (
+                        noticia.seq,
+                        noticia.tick,
+                        noticia.tipo.clone(),
+                        noticia.id,
+                        noticia.valor,
+                    )
+                })
+                .collect(),
+            self.seq_noticias,
+        );
+        mundo.restaurar_revision(self.revision);
+        mundo.ultimo_fin = self.fin.clone();
+        Ok(mundo)
+    }
+
+    /// Fichas por celda y entrada. `None` = cima (v≤30), que resuelve
+    /// cada camino de carga: el crudo no tiene mapa y cae al fondo.
+    fn casillas_como_mapa(
+        &self,
+    ) -> anyhow::Result<BTreeMap<(i32, i32, Option<u16>), CasillaRuntime>> {
+        let mut casillas = BTreeMap::new();
+        for guardada in &self.casillas {
+            anyhow::ensure!(
+                casillas
+                    .insert(
+                        (guardada.x, guardada.y, guardada.entrada),
+                        CasillaRuntime {
+                            tile: guardada.tile,
+                            vars: guardada.vars.clone(),
+                        },
+                    )
+                    .is_none(),
+                "casilla duplicada en el save: ({}, {}, {:?})",
+                guardada.x,
+                guardada.y,
+                guardada.entrada
+            );
+        }
+        Ok(casillas)
+    }
+
+    pub fn to_string(&self) -> anyhow::Result<String> {
+        serde_json::to_string(self).map_err(|error| anyhow::anyhow!("save JSON: {error}"))
+    }
+
+    pub fn from_str(texto: &str) -> anyhow::Result<Self> {
+        let mut valor: serde_json::Value =
+            serde_json::from_str(texto).map_err(|error| anyhow::anyhow!("save JSON inválido: {error}"))?;
+        // Migración explícita v1–v3 → v4: en esos formatos la clave
+        // `giro` de cada entidad era la agilidad; v4 la renombra y
+        // `giro` pasa a ser la orientación. La clave se mueve a mano —
+        // un alias silencioso dejaría el campo con dos significados.
+        let version = valor["version"].as_u64().unwrap_or(0);
+        if (1..=3).contains(&version)
+            && let Some(entidades) = valor.get_mut("entidades").and_then(serde_json::Value::as_array_mut)
+        {
+            for entidad in entidades {
+                if let Some(objeto) = entidad.as_object_mut()
+                    && let Some(vieja) = objeto.remove("giro")
+                {
+                    objeto.insert("agilidad".to_string(), vieja);
+                }
+            }
+        }
+        serde_json::from_value(valor).map_err(|error| anyhow::anyhow!("save JSON inválido: {error}"))
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    use crate::mundo::{Colision, Cuerpo};
+
+    #[test]
+    fn la_carga_de_la_torreta_sobrevive_al_save() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[1].torretas[0].carga = 640;
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.entidades[1].torretas[0].carga, 640);
+        let cargado = SaveMvsr::from_str(&save.to_string().unwrap())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert_eq!(
+            cargado.entidades()[1].torretas[0].carga, 640,
+            "la carga a media arma viaja en v33"
+        );
+    }
+
+    #[test]
+    fn un_save_v32_sin_carga_lee_cero() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[1].torretas[0].carga = 410;
+        let save = SaveMvsr::guardar(&mundo);
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&save.to_string().unwrap()).unwrap();
+        valor["version"] = serde_json::json!(32);
+        for entidad in valor["entidades"].as_array_mut().unwrap() {
+            let Some(torretas) = entidad
+                .get_mut("torretas")
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                continue;
+            };
+            for torreta in torretas {
+                torreta.as_object_mut().unwrap().remove("carga");
+            }
+        }
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert_eq!(
+            cargado.entidades()[1].torretas[0].carga, 0,
+            "v32 no tenía carga; el default es 0"
+        );
+    }
+
+    #[test]
+    fn la_carga_se_recorta_al_cargar_un_save_manipulado() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[1].torretas[0].carga = 5000;
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(
+            cargado.entidades()[1].torretas[0].carga, 1024,
+            "el runtime recorta la carga a 0..=1024"
+        );
+    }
+
+    fn mundo_de_prueba() -> Mundo {
+        let mut mundo = Mundo::nuevo(7);
+        let id = mundo.engendrar_def(
+            Pos::desde_celda(2, 3),
+            (1024, -512),
+            "raton",
+            Cuerpo {
+                vel_max: 2560,
+                agilidad: 512,
+                fric: 64,
+                hp: Some(3),
+                radio: 500,
+                giro: Some(64),
+                avanza: true,
+                bando: Some("azul".into()),
+                perseguir: Some(crate::mundo::Objetivo::Cercano {
+                    cercano: true,
+                    en: vec!["monturo".into()],
+                    radio: None,
+                    memoria: None,
+                }),
+                // Var de entidad (v7): estado y recorte viajan en el save.
+                vars: std::collections::HashMap::from([(
+                    "rondas".to_string(),
+                    crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 0, min: Some(0), max: Some(99) },
+                )]),
+                contenedores: HashMap::from([(
+                    "principal".to_string(),
+                    HashMap::from([("pocion".to_string(), 2)]),
+                )]),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let _ = id;
+        // Entidad con punto de disparo (v5): la def y el estado viajan.
+        mundo.engendrar_def(
+            Pos::desde_celda(10, 4),
+            (0, 0),
+            "monturo",
+            Cuerpo {
+                torretas: vec![Torreta {
+                    offset: (512, 0),
+                    giro: 64,
+                    arco: Some((256, 512)),
+                    canon: 128,
+                    ataque: Some(crate::mundo::AtaqueDef {
+                            id: "piedra".into(),
+                            tipo: crate::mundo::TipoAtaque::Proyectil,
+                            alcance: 8192,
+                            cadencia: 10,
+                            danio: 0,
+                            canal: None,
+                            colision: crate::mundo::Colision::Todo,
+                            proyectil: Some("piedra".into()),
+                            area: None,
+                            centro: None,
+
+                            carga: None,
+                            dominios_ataque: None,
+                            admite_mismo_bando: true,
+                            empuje_tirador: 0,
+                            cuesta_var: None,
+                            cuesta_cantidad: 0, cuesta_item: None, cuesta_item_cantidad: 0, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    objetivo: Some(crate::mundo::Objetivo::Cercano {
+                        cercano: true,
+                        en: vec!["raton".into()],
+                        radio: None,
+                        memoria: None,
+                    }),
+                    rumbo: 300,
+                    cooldown: 6,
+                    lock: Some(Id(0)),
+                    cuando: Some(vocabulario::events::Condition::Var {
+                        var: "creditos".into(),
+                        gte: Some(0),
+                        lte: None,
+                        scope: None,
+                    }),
+                    auto: false,
+                    origen: None,
+                    retorno: Some(9),
+                    manual_rumbo: Some(300),
+                    manual_ticks: 7,
+                    ticks_sin_lock: 3,
+
+                    cargando: false,
+
+                    carga: 0,
+
+                    descanso: None,
+                    descanso_dir: 0,
+                    descanso_pausa: 0,
+                }],
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.entidades[1].designacion = Some(Id(0));
+        let plantillas = vec![ProyectilDef {
+            hereda_velocidad: 0,
+            id: "piedra".into(),
+            vel: 4096,
+            vel_inicial: None,
+            vel_z_inicial: None,
+            acel: 0,
+            ttl: 120,
+            danio: 1,
+            canal: None,
+            radio: 128,
+            gfx: None,
+            guiado: None,
+            fric: 0,
+            colision: Colision::Todo,
+            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, admite_mismo_bando: None }),
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+        }];
+        let mut mundo = mundo
+            .con_proyectiles(plantillas)
+            .con_vars_globales(
+                vec![(
+                    "creditos".to_string(),
+                    crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 20, min: Some(0), max: Some(99) },
+                )],
+                vec!["creditos".to_string()],
+            )
+            .con_stocks(HashMap::from([(
+                "azul".to_string(),
+                HashMap::from([(
+                    "chatarra".to_string(),
+                    crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 10, min: Some(0), max: Some(50) },
+                )]),
+            )]));
+        // El giro a medias y el acelerador viajan en el save (v4).
+        mundo.paso(&[
+            crate::mundo::Orden::Rumbo { id: crate::mundo::Id(0), angulo: 300 },
+            crate::mundo::Orden::Avance { id: crate::mundo::Id(0), nivel: 2560 },
+            crate::mundo::Orden::Var {
+                destino: crate::mundo::VarDestino::Global,
+                nombre: "creditos".to_string(),
+                op: crate::mundo::VarOp::Add,
+                valor: 7,
+            },
+            crate::mundo::Orden::Var {
+                destino: crate::mundo::VarDestino::Entidad(crate::mundo::Id(0)),
+                nombre: "rondas".to_string(),
+                op: crate::mundo::VarOp::Add,
+                valor: 2,
+            },
+            crate::mundo::Orden::Var {
+                destino: crate::mundo::VarDestino::Bando("azul".to_string()),
+                nombre: "chatarra".to_string(),
+                op: crate::mundo::VarOp::Add,
+                valor: 7,
+            },
+            crate::mundo::Orden::MoverA {
+                id: crate::mundo::Id(0),
+                destino: Pos::desde_celda(6, 3).into(),
+            },
+        ]);
+        mundo.paso(&[crate::mundo::Orden::Disparo {
+            id: crate::mundo::Id(0),
+            def: "piedra".to_string(),
+            rumbo: (1024, 1024),
+            torreta: 0,
+        }]);
+        if let Some(proyectil) = mundo.proyectiles.first_mut() {
+            proyectil.admite_mismo_bando = true;
+        }
+        // Pasajero suspendido del monturo: el roundtrip lo conserva.
+        mundo.entidades[0].ubicacion =
+            crate::mundo::Ubicacion::DentroDe(crate::mundo::Id(1));
+        mundo.entidades[1].pasajeros.push(crate::mundo::Id(0));
+        mundo
+    }
+
+    #[test]
+    fn guardar_y_cargar_roundtrip_bit_exacto() {
+        let mundo = mundo_de_prueba();
+        assert_ne!(mundo.entidades()[0].rumbo, 0, "el test debe ejercitar el facing");
+        assert_ne!(mundo.entidades()[0].rumbo_deseado, 0, "el test debe ejercitar el deseado");
+        assert!(
+            mundo.entidades()[1].torretas[0].ataque.is_some(),
+            "el test debe ejercitar el ataque declarado"
+        );
+        assert_eq!(mundo.vars().get("creditos"), Some(&27), "la var global ejercita el clip floor de la prueba");
+        assert_eq!(mundo.entidades()[0].vars.get("rondas"), Some(&2), "la var de entidad ejercita su save propio");
+        assert_eq!(
+            mundo.stock_de("azul").and_then(|stock| stock.get("chatarra")),
+            Some(&17),
+            "el stock por bando ejercita su save propio"
+        );
+        assert!(
+            !mundo.entidades()[0].camino.is_empty(),
+            "la orden MoverA ejercita el camino en el save"
+        );
+        assert_eq!(
+            mundo.entidades()[0]
+                .contenedores
+                .get("principal")
+                .and_then(|bolsa| bolsa.get("pocion")),
+            Some(&2),
+            "la bolsa principal ejercita su save propio"
+        );
+        assert_eq!(
+            mundo.entidades()[1].torretas[0].lock,
+            Some(crate::mundo::Id(0)),
+            "el test debe ejercitar el lock de punto"
+        );
+        assert_eq!(
+            mundo.entidades()[1].designacion,
+            Some(crate::mundo::Id(0)),
+            "el test debe ejercitar la designación del actor (v58)"
+        );
+        assert!(
+            mundo.entidades()[1].torretas[0]
+                .ataque
+                .as_ref()
+                .expect("ataque")
+                .admite_mismo_bando,
+            "el test debe ejercitar la política de bando true (v56)"
+        );
+        assert!(
+            mundo.proyectiles.iter().any(|p| p.admite_mismo_bando),
+            "el test debe ejercitar la política de bando true en proyectil (v56)"
+        );
+        assert!(
+            mundo.proyectiles.iter().all(|p| p.origen.is_some()),
+            "el proyectil guarda su punto de nacimiento real (v59)"
+        );
+        assert_eq!(
+            mundo.entidades()[0].memoria.objetivo,
+            Some(crate::mundo::Id(1)),
+            "el test debe ejercitar el lock de steering cercano"
+        );
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        // `spawn_defs`/`cron` son registries runtime del faro — no
+        // viajan en save (una recarga no puede producir más spawns);
+        // el resto de la superficie persistible es bit-exacto.
+        assert_eq!(cargado.spawn_defs.len(), 0);
+        assert_eq!(cargado.cron.len(), 0);
+        assert_eq!(cargado.tick, mundo.tick);
+        assert_eq!(cargado.semilla, mundo.semilla);
+        assert_eq!(cargado.siguiente_id, mundo.siguiente_id);
+        assert_eq!(cargado.entidades, mundo.entidades);
+        assert_eq!(cargado.proyectiles, mundo.proyectiles);
+        assert_eq!(cargado.plantillas_proy, Vec::new(), "D6: las defs nunca viajan en el save");
+        assert_eq!(cargado.nombres, mundo.nombres);
+        assert_eq!(cargado.vars_globales_def, mundo.vars_globales_def);
+        assert_eq!(cargado.vars, mundo.vars);
+        assert_eq!(cargado.hud_vars, mundo.hud_vars);
+        assert_eq!(cargado.stocks_def, mundo.stocks_def);
+        assert_eq!(cargado.stocks, mundo.stocks);
+        assert_eq!(
+            cargado.casillas_guardadas(),
+            mundo.casillas_guardadas(),
+            "las casillas sparse también sobreviven al roundtrip"
+        );
+        assert_eq!(cargado.revision(), mundo.revision());
+    }
+
+    #[test]
+    fn save_v57_migra_lock_manual_a_designacion() {
+        let mundo = mundo_de_prueba();
+        let base: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        let cargar_con = |origen: &str| {
+            let mut valor = base.clone();
+            valor["version"] = serde_json::json!(57);
+            for entidad in valor["entidades"].as_array_mut().unwrap() {
+                let id = entidad["id"].as_u64();
+                entidad.as_object_mut().unwrap().remove("designacion");
+                if let Some(torretas) = entidad
+                    .get_mut("torretas")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    for torreta in torretas {
+                        if id == Some(1) {
+                            torreta
+                                .as_object_mut()
+                                .unwrap()
+                                .insert("lock_origen".into(), serde_json::json!(origen));
+                        }
+                    }
+                }
+            }
+            SaveMvsr::from_str(&valor.to_string())
+                .unwrap()
+                .cargar()
+                .unwrap()
+        };
+        let manual = cargar_con("manual");
+        assert_eq!(
+            manual.entidades()[1].designacion,
+            Some(Id(0)),
+            "v57 manual migra al blanco de su lock como designación"
+        );
+        let auto = cargar_con("auto");
+        assert_eq!(
+            auto.entidades()[1].designacion, None,
+            "v57 auto no crea designación manual"
+        );
+        let texto = SaveMvsr::guardar(&manual).to_string().unwrap();
+        let valor: serde_json::Value = serde_json::from_str(&texto).unwrap();
+        let entidad = valor["entidades"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == 1)
+            .expect("monturo");
+        assert_eq!(entidad["designacion"], 0);
+        assert!(
+            entidad["torretas"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|t| t.get("lock_origen").is_none()),
+            "el escritor v58 no emite lock_origen"
+        );
+    }
+
+    #[test]
+    fn save_viejo_sin_politica_de_bando_ni_origen_lee_defaults() {
+        let mundo = mundo_de_prueba();
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["version"] = serde_json::json!(55);
+        for entidad in valor["entidades"].as_array_mut().unwrap() {
+            entidad.as_object_mut().unwrap().remove("designacion");
+            let Some(torretas) = entidad
+                .get_mut("torretas")
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                continue;
+            };
+            for torreta in torretas {
+                if let Some(ataque) = torreta
+                    .get_mut("ataque")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    ataque.remove("admite_mismo_bando");
+                }
+            }
+        }
+        if let Some(proyectiles) = valor["proyectiles"].as_array_mut() {
+            for proyectil in proyectiles {
+                proyectil.as_object_mut().unwrap().remove("admite_mismo_bando");
+            }
+        }
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert!(
+            !cargado.entidades()[1].torretas[0]
+                .ataque
+                .as_ref()
+                .expect("ataque")
+                .admite_mismo_bando,
+            "v55 sin campo = solo hostiles"
+        );
+        assert_eq!(
+            cargado.entidades()[1].designacion, None,
+            "v55 sin `designacion` ni `lock_origen` manual = sin designación"
+        );
+        assert!(
+            cargado.proyectiles.iter().all(|p| !p.admite_mismo_bando),
+            "v55 sin campo en proyectil = solo hostiles"
+        );
+    }
+
+    #[test]
+    fn la_revision_sobrevive_a_cargar_y_no_sube_por_cargar() {
+        let mut mundo = Mundo::nuevo(7);
+        mundo.engendrar_def(
+            Pos::new(1024, 1024),
+            (256, 0),
+            "mueve",
+            crate::Cuerpo::nuevo(),
+        );
+        let mut mundo = mundo.con_foto_inicial();
+        mundo.paso(&[]);
+        let antes = mundo.revision();
+        assert!(antes > 0, "el paso con velocidad mueve la revisión");
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+
+        let mut cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(cargado.revision(), antes, "cargar conserva la revisión");
+        cargado.paso(&[]);
+        assert_eq!(
+            cargado.revision(),
+            antes + 1,
+            "el primer paso tras cargar cuenta una mutación, no el baseline"
+        );
+
+        let sobre = SaveMvsr::from_str(&texto).unwrap();
+        let mut sobre_manifiesto = sobre.cargar_sobre(Mundo::nuevo(7)).unwrap();
+        assert_eq!(sobre_manifiesto.revision(), antes, "cargar_sobre conserva la revisión");
+        sobre_manifiesto.paso(&[]);
+        assert_eq!(sobre_manifiesto.revision(), antes + 1);
+    }
+
+    #[test]
+    fn el_catalogo_de_tiles_es_contenido_y_sobrevive_al_cargar_sobre() {
+        let catalogo = std::collections::BTreeMap::from([(
+            1,
+            crate::TileDef {
+                id: "piso".into(),
+                name: Some("Piso".into()),
+                blocks: false,
+                casilla: None,
+                efecto: None,
+                ofertas: Vec::new(),
+                ..crate::TileDef::default()
+            },
+        )]);
+        let base = Mundo::nuevo(7).con_tiles(catalogo.clone());
+        let texto = SaveMvsr::guardar(&base).to_string().unwrap();
+        assert!(
+            !texto.contains("\"tiles\""),
+            "el catálogo no viaja en el save"
+        );
+        let crudo = SaveMvsr::from_str(&texto).unwrap();
+        assert!(crudo.cargar().unwrap().tiles().is_empty());
+        let recargado = crudo.cargar_sobre(base).unwrap();
+        assert_eq!(recargado.tiles(), &catalogo);
+    }
+
+    #[test]
+    fn casilla_guardada_rechaza_tile_null() {
+        let texto = r#"{"tipo":"mvsr-save","version":28,"tick":0,"semilla":7,"siguiente_id":0,"rng_estado":1,"entidades":[],"casillas":[{"x":1,"y":2,"tile":null}]}"#;
+        assert!(SaveMvsr::from_str(texto).is_err(), "el schema no admite null");
+    }
+
+    fn mundo_de_dos_estratos() -> Mundo {
+        use crate::mapa::Mapa;
+        let mut tiles = crate::TileCatalog::new();
+        tiles.insert(
+            1,
+            crate::TileDef {
+                id: "piso".into(),
+                ..Default::default()
+            },
+        );
+        tiles.insert(
+            2,
+            crate::TileDef {
+                id: "techo".into(),
+                ..Default::default()
+            },
+        );
+        tiles.insert(
+            3,
+            crate::TileDef {
+                id: "bloque".into(),
+                blocks: true,
+                ..Default::default()
+            },
+        );
+        let mapa = Mapa::desde_planos(2, 1, vec![vec![1, 1], vec![2, 2]], vec![false, false]);
+        Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles)
+    }
+
+    #[test]
+    fn el_save_conserva_la_entrada_de_la_pila() {
+        let mut mundo = mundo_de_dos_estratos();
+        mundo.set_tile_en(0, 0, 0, 3).unwrap();
+        assert_eq!(mundo.tile_en(0, 0, 0), Some(3));
+        assert_eq!(mundo.tile_actual(0, 0), Some(2));
+
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.version, VERSION);
+
+        assert_eq!(save.casillas.len(), 1);
+        assert_eq!(save.casillas[0].entrada, Some(0));
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"entrada\":0"), "la entrada viaja explícita");
+
+        // Camino crudo: la ficha conserva su entrada aunque no haya mapa.
+        let crudo = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(crudo.casillas_guardadas()[0].0, (0, 0, 0));
+
+        // Sobre el manifiesto: el override vuelve a su capa.
+        let recargado = save.cargar_sobre(mundo_de_dos_estratos()).unwrap();
+        assert_eq!(recargado.tile_en(0, 0, 0), Some(3));
+        assert_eq!(recargado.tile_actual(0, 0), Some(2), "la cima sigue intacta");
+    }
+
+    #[test]
+    fn el_save_conserva_el_danio_a_celdas() {
+        use crate::mundo::{DanioCelda, FalloffArea, ImpactoArea};
+        let plantilla = crate::mundo::ProyectilDef {
+            hereda_velocidad: 0,
+            id: "carga".into(),
+            vel: 1024,
+            vel_inicial: None,
+            vel_z_inicial: None,
+            acel: 0,
+            ttl: 10,
+            danio: 0,
+            canal: None,
+            radio: 128,
+            gfx: None,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            al_expirar: Some(ImpactoArea {
+                radio: 1024,
+                danio: 0,
+                celdas: Some(DanioCelda {
+                    var: "vida".into(),
+                    danio: 2,
+                    canal: None,
+                }),
+                falloff: Some(FalloffArea { piso: 50 }),
+                dominios_ataque: None,
+
+                efectos: vec![],
+
+                bloquea: false,
+                admite_mismo_bando: None,
+            }),
+            al_impactar: Some(DanioCelda {
+                var: "vida".into(),
+                danio: 1,
+                canal: None,
+            }),
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+        };
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla.clone()]);
+        mundo.engendrar_def(
+            Pos::desde_celda(1, 1),
+            (0, 0),
+            "tirador",
+            crate::Cuerpo {
+                torretas: vec![crate::mundo::Torreta {
+                    offset: (0, 0),
+                    giro: 1024,
+                    arco: None,
+                    canon: 0,
+                    ataque: Some(crate::mundo::AtaqueDef {
+                        id: "golpe".into(),
+                        tipo: crate::mundo::TipoAtaque::Instantaneo,
+                        alcance: 1024,
+                        cadencia: 10,
+                        danio: 1,
+                        canal: None,
+                        colision: crate::mundo::Colision::Todo,
+                        proyectil: None,
+                        area: Some(ImpactoArea {
+                            radio: 1024,
+                            danio: 0,
+                            celdas: Some(DanioCelda {
+                                var: "vida".into(),
+                                danio: 1,
+                                canal: None,
+                            }),
+                            falloff: None,
+                            dominios_ataque: None,
+
+                            efectos: vec![],
+
+                            bloquea: false,
+                            admite_mismo_bando: None,
+                        }),
+                        centro: Some(crate::mundo::CentroArea::Objetivo),
+
+                        carga: None,
+                        dominios_ataque: Some(2),
+
+                        empuje_tirador: 0,
+                        cuesta_var: None,
+                        cuesta_cantidad: 0,
+                        cuesta_item: None,
+                        cuesta_item_cantidad: 0,
+                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    objetivo: None,
+                    rumbo: 0,
+                    cooldown: 0,
+                    lock: None,
+                    cuando: None,
+                    auto: true,
+                    origen: None,
+                    retorno: None,
+                    manual_rumbo: None,
+                    manual_ticks: 0,
+                    ticks_sin_lock: 0,
+
+                    cargando: false,
+
+                    carga: 0,
+
+                    descanso: None,
+                    descanso_dir: 0,
+                    descanso_pausa: 0,
+                }],
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.version, VERSION);
+
+        let texto = save.to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(Mundo::nuevo(7).con_proyectiles(vec![plantilla.clone()]))
+            .unwrap();
+        let recuperada = &cargado.plantillas_proy()[0];
+        assert_eq!(recuperada.al_impactar, plantilla.al_impactar);
+        assert_eq!(
+            recuperada
+                .al_expirar
+                .as_ref()
+                .and_then(|area| area.celdas.as_ref()),
+            plantilla
+                .al_expirar
+                .as_ref()
+                .and_then(|area| area.celdas.as_ref())
+        );
+        assert_eq!(
+            recuperada.al_expirar, plantilla.al_expirar,
+            "el falloff viaja en el save (v37) y vuelve intacto"
+        );
+        let ataque = cargado.entidades()[0]
+            .torretas[0]
+            .ataque
+            .as_ref()
+            .expect("la torreta viaja en el save");
+        assert_eq!(
+            ataque
+                .area
+                .as_ref()
+                .and_then(|area| area.celdas.as_ref())
+                .map(|celdas| (celdas.var.as_str(), celdas.danio)),
+            Some(("vida", 1)),
+            "el área de celdas de un ataque viaja en el save"
+        );
+        assert_eq!(
+            ataque.dominios_ataque,
+            Some(2),
+            "la máscara de dominios del ataque viaja en el save (v38+)"
+        );
+    }
+
+    #[test]
+    fn cargar_sobre_rehidrata_la_mascara_desde_el_manifiesto() {
+        // Regresión: un save anterior
+        // a declarar `dominios_ataque` no debe conservar la ausencia al
+        // cargar sobre un manifiesto que sí la declara.
+        let ataque_con = |mascara: Option<u64>| crate::mundo::AtaqueDef {
+            id: "aa".into(),
+            tipo: crate::mundo::TipoAtaque::Instantaneo,
+            alcance: 8192,
+            cadencia: 5,
+            danio: 1,
+            canal: None,
+            colision: crate::mundo::Colision::SoloObjetivo,
+            proyectil: None,
+            area: None,
+            centro: None,
+            carga: None,
+            dominios_ataque: mascara,
+
+            empuje_tirador: 0,
+            cuesta_var: None,
+            cuesta_cantidad: 0,
+            cuesta_item: None,
+            cuesta_item_cantidad: 0,
+            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        let cuerpo_con = |mascara: Option<u64>| crate::Cuerpo {
+            hp: Some(10),
+            torretas: vec![crate::mundo::Torreta {
+                offset: (0, 0),
+                giro: 1024,
+                arco: None,
+                canon: 0,
+                ataque: Some(ataque_con(mascara)),
+                objetivo: None,
+                rumbo: 0,
+                cooldown: 0,
+                lock: None,
+                cuando: None,
+                auto: true,
+                origen: None,
+                retorno: None,
+                manual_rumbo: None,
+                manual_ticks: 0,
+                ticks_sin_lock: 0,
+                cargando: false,
+                carga: 0,
+
+                descanso: None,
+                descanso_dir: 0,
+                descanso_pausa: 0,
+            }],
+            ..crate::Cuerpo::nuevo()
+        };
+        let mut viejo = Mundo::nuevo(7);
+        viejo.engendrar_def(Pos::new(1024, 1024), (0, 0), "canon", cuerpo_con(None));
+        let save = SaveMvsr::guardar(&viejo);
+        let mut fresco = Mundo::nuevo(7);
+        fresco.spawn_defs.insert("canon".into(), cuerpo_con(Some(2)));
+        let cargado = save.cargar_sobre(fresco).expect("carga sobre manifiesto nuevo");
+        assert_eq!(
+            cargado.entidades()[0].torretas[0]
+                .ataque
+                .as_ref()
+                .expect("el ataque viaja")
+                .dominios_ataque,
+            Some(2),
+            "la máscara se rehidrata desde la def fresca"
+        );
+    }
+
+    #[test]
+    fn cargar_sobre_rehidrata_campos_de_giro_desde_la_def() {
+        let mut viejo = Mundo::nuevo(7);
+        viejo.engendrar_def(
+            Pos::new(1024, 1024),
+            (0, 0),
+            "nave",
+            crate::Cuerpo {
+                giro: Some(5),
+                avanza: true,
+                vel_max: 512,
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let save = SaveMvsr::guardar(&viejo);
+        let mut fresco = Mundo::nuevo(7);
+        fresco.spawn_defs.insert(
+            "nave".into(),
+            crate::Cuerpo {
+                giro: Some(9),
+                avanza: true,
+                vel_max: 512,
+                giro_en_sitio: false,
+                vel_giro: Some(123),
+                giro_por_velocidad: vec![(0, 1024), (512, 512)],
+                desviacion_max: 200,
+                masa: 50,
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let cargado = save.cargar_sobre(fresco).expect("carga sobre manifiesto nuevo");
+        let e = &cargado.entidades()[0];
+        assert!(!e.giro_en_sitio);
+        assert_eq!(e.vel_giro, Some(123));
+        assert_eq!(e.giro_por_velocidad, vec![(0, 1024), (512, 512)]);
+        assert_eq!(e.desviacion_max, 200);
+        assert_eq!(e.masa, 50);
+    }
+
+    #[test]
+    fn el_save_v30_sin_entrada_cae_en_la_cima() {
+        let texto = r#"{"tipo":"mvsr-save","version":30,"tick":0,"semilla":7,"siguiente_id":0,"rng_estado":1,"entidades":[],"casillas":[{"x":0,"y":0,"tile":3}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        let mundo = save.cargar_sobre(mundo_de_dos_estratos()).unwrap();
+        assert_eq!(mundo.tile_en(0, 0, 1), Some(3), "sin entrada = cima");
+        assert_eq!(mundo.tile_en(0, 0, 0), Some(1), "la base queda virgen");
+        assert!(
+            mundo.mapa().unwrap().es_solida(0, 0),
+            "el tile bloqueante de la cima sí cuenta"
+        );
+    }
+
+    #[test]
+    fn una_ficha_sin_entrada_y_otra_en_la_cima_es_duplicada() {
+        let texto = r#"{"tipo":"mvsr-save","version":31,"tick":0,"semilla":7,"siguiente_id":0,"rng_estado":1,"entidades":[],"casillas":[{"x":0,"y":0,"tile":1},{"x":0,"y":0,"entrada":1,"tile":2}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        assert!(
+            save.cargar_sobre(mundo_de_dos_estratos()).is_err(),
+            "ausente y cima explícita son la misma ficha"
+        );
+    }
+
+    #[test]
+    fn la_version_del_save_y_sus_campos_estan_en_el_schema() {
+        let ruta = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/schemas/mvsr-save.schema.json");
+        let texto = std::fs::read_to_string(ruta).expect("schema legible");
+        let schema: serde_json::Value = serde_json::from_str(&texto).expect("schema JSON");
+        let versiones = schema["properties"]["version"]["enum"]
+            .as_array()
+            .expect("enum de versiones");
+        let save = SaveMvsr::guardar(&mundo_de_prueba());
+        assert!(
+            versiones
+                .iter()
+                .any(|version| version.as_u64() == Some(save.version as u64)),
+            "la versión {} debe estar en el schema",
+            save.version
+        );
+        assert!(
+            schema["properties"]["revision"].is_object(),
+            "el schema declara revision (v17)"
+        );
+        assert!(
+            schema["properties"]["fin"].is_object(),
+            "el schema declara fin (v18)"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
+                .is_object(),
+            "el schema declara al_expirar (v25)"
+        );
+        assert_eq!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
+                ["properties"]["danio"]["minimum"],
+            0,
+            "M99: `al_expirar` acepta danio 0 con celdas"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
+                ["anyOf"]
+                .is_array(),
+            "M99: `al_expirar` exige danio > 0 o celdas"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["al_impactar"]
+                .is_object(),
+            "el schema declara al_impactar (v32, M99)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["carga"].is_object(),
+            "el schema declara carga (v33, M97)"
+        );
+        assert_eq!(
+            schema["$defs"]["torretaGuardada"]["properties"]["carga"]["maximum"],
+            1024,
+            "la carga va de 0 a 1024"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["carga"]
+                .is_object(),
+            "el schema declara la curva de carga del ataque (M97)"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
+                ["properties"]["celdas"]
+                .is_object(),
+            "el schema declara las celdas del área (v32, M99)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["cuando"].is_object(),
+            "el schema declara la guarda de torreta (v26)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["auto"].is_object(),
+            "el schema declara el auto de torreta (v27)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["origen"].is_object(),
+            "el schema declara el origen del arma (v30, M92.5b)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["descanso"].is_object(),
+            "el schema declara el descanso de torreta (v60)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["descanso"]["properties"]["apertura"]
+                .is_object(),
+            "el schema declara la apertura propia del descanso (v61)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["descanso_dir"].is_object(),
+            "el schema declara el sentido del barrido de descanso (v60)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["descanso_pausa"].is_object(),
+            "el schema declara la pausa del barrido de descanso (v60)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["area"]
+                .is_object(),
+            "el schema declara el área instantánea (v30, M92.5)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["centro"]
+                .is_object(),
+            "el schema declara el centro del área (v30, M92.5)"
+        );
+        assert_eq!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]
+                ["danio"]["minimum"],
+            0,
+            "el schema acepta el `danio: 0` que guarda un ataque de proyectil"
+        );
+        assert!(
+            schema["properties"]["casillas"]["items"]["properties"]["vars"].is_object(),
+            "el schema declara las vars sparse de casilla (v28)"
+        );
+        assert!(
+            schema["properties"]["casillas"]["items"]["properties"]["entrada"].is_object(),
+            "el schema declara la entrada de la pila (v31, M89)"
+        );
+        assert!(
+            schema["properties"]["drops"]["items"]["properties"]["items"].is_object(),
+            "el schema declara los drops por celda (v29)"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["origen"].is_object(),
+            "el schema declara el origen de nacimiento del proyectil (v59)"
+        );
+    }
+
+    #[test]
+    fn el_log_sobrevive_al_save_y_cargar_sobre() {
+        let mut mundo = Mundo::nuevo(7);
+        mundo.encolar_noticia("muerte", 42);
+        mundo.encolar_noticia("aparicion", 43);
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        let noticias: Vec<_> = cargado.noticias().cloned().collect();
+        assert_eq!(noticias.len(), 2);
+        assert_eq!(noticias[0].tipo, "muerte");
+        assert_eq!(noticias[1].id, 43);
+        assert_eq!(cargado.ultima_seq_noticia(), 2);
+
+        let sobre = SaveMvsr::from_str(&texto).unwrap();
+        let sobre_manifiesto = sobre.cargar_sobre(Mundo::nuevo(7)).unwrap();
+        assert_eq!(sobre_manifiesto.ultima_seq_noticia(), 2);
+        assert_eq!(sobre_manifiesto.noticias().count(), 2);
+    }
+
+    #[test]
+    fn el_primer_fin_sobrevive_al_save_y_cargar_sobre() {
+        let mut mundo = mundo_de_prueba();
+        mundo.ultimo_fin = Some(FinEstado {
+            victoria: true,
+            mensaje: "victoria".into(),
+        });
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(cargado.ultimo_fin, mundo.ultimo_fin);
+        let fin = crate::faro::FinJuego::default();
+        assert!(
+            cargado.fin_declarado(&fin).expect("fin guardado").victoria,
+            "el latch devuelve el fin del sobre, no reevalúa"
+        );
+
+        let sobre = SaveMvsr::from_str(&texto).unwrap();
+        let sobre_manifiesto = sobre.cargar_sobre(Mundo::nuevo(7)).unwrap();
+        assert_eq!(sobre_manifiesto.ultimo_fin, mundo.ultimo_fin);
+    }
+
+    #[test]
+    fn el_save_v3_restaura_proyectiles_y_plantillas() {
+        let mundo = mundo_de_prueba();
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(cargado.proyectiles().len(), 1);
+        assert_eq!(cargado.proyectiles()[0].def_id, "piedra");
+        assert!(cargado.plantillas_proy().is_empty(), "D6: las defs nunca viajan en el save");
+        assert_eq!(cargado.entidades()[0].hp, Some(3));
+        assert_eq!(cargado.entidades()[0].radio, 500);
+    }
+
+    #[test]
+    fn cargar_rechaza_version_y_tipo_ajenos() {
+        let mut save = SaveMvsr::guardar(&mundo_de_prueba());
+        save.version = 99;
+        assert!(save.cargar().is_err());
+        save = SaveMvsr::guardar(&mundo_de_prueba());
+        save.tipo = "save".into();
+        assert!(save.cargar().is_err());
+    }
+
+    #[test]
+    fn el_drop_del_suelo_migra_al_mapa_y_el_v29_no_escribe_es_drop() {
+        let texto = r#"{"tipo":"mvsr-save","version":28,"tick":0,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[{"id":0,"x":0,"y":0,"vx":0,"vy":0,"es_drop":true,"contenedores":{"principal":{"rama":1}}}]}"#;
+        let mundo = SaveMvsr::from_str(texto).unwrap().cargar().unwrap();
+        assert!(mundo.entidades().is_empty(), "el drop no queda en el censo");
+        assert_eq!(mundo.drops_en(0, 0).len(), 1);
+        assert_eq!(mundo.drops_en(0, 0)[0].item, "rama");
+        assert_eq!(mundo.drops_en(0, 0)[0].count, 1);
+        let guardado = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        assert!(!guardado.contains("\"es_drop\""), "{guardado}");
+        assert!(guardado.contains("\"drops\""), "{guardado}");
+        let viejo = r#"{"tipo":"mvsr-save","version":1,"tick":0,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[{"id":0,"x":0,"y":0,"vx":0,"vy":0}]}"#;
+        let mundo = SaveMvsr::from_str(viejo).unwrap().cargar().unwrap();
+        assert!(mundo.drops_en(0, 0).is_empty());
+    }
+
+    #[test]
+    fn carga_de_save_v1_acepta_y_reproduce() {
+        // Un save v1 real (sin campos nuevos) se acepta con defaults.
+        let texto = r#"{"tipo":"mvsr-save","version":1,"tick":3,"semilla":7,"siguiente_id":2,"rng_estado":12345,"entidades":[{"id":0,"x":2048,"y":3072,"vx":1024,"vy":512},{"id":1,"x":10240,"y":4096,"vx":0,"vy":0}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        let mundo = save.cargar().unwrap();
+        assert_eq!(mundo.tick(), 3);
+        assert_eq!(mundo.entidades().len(), 2);
+        assert_eq!(mundo.entidades()[0].agilidad, 1024);
+        assert_eq!(mundo.entidades()[0].giro, None);
+        assert_eq!(mundo.entidades()[0].avanza, false);
+        assert_eq!(mundo.entidades()[0].vel_max, 0);
+        assert_eq!(mundo.entidades()[0].hp, None);
+        assert_eq!(mundo.entidades()[0].radio, 409);
+    }
+
+    #[test]
+    fn el_save_v3_migra_la_clave_giro_a_agilidad() {
+        // En v1–v3 la clave `giro` era la agilidad: la migración la
+        // mueve a mano (sin alias silencioso) y la orientación no existía.
+        let texto = r#"{"tipo":"mvsr-save","version":3,"tick":1,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[{"id":0,"x":2048,"y":3072,"vx":0,"vy":0,"giro":128}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        let mundo = save.cargar().unwrap();
+        assert_eq!(mundo.entidades()[0].agilidad, 128);
+        assert_eq!(mundo.entidades()[0].giro, None);
+        assert_eq!(mundo.entidades()[0].rumbo, 0);
+        assert_eq!(mundo.entidades()[0].avanza, false);
+    }
+
+    #[test]
+    fn carga_de_save_v5_acepta_perseguir_el_string_como_fijo() {
+        // v5 guarda `perseguir` como string plano: v6 lo carga como
+        // Objetivo::Fijo (untagged), sin migración — misma forma en disco.
+        let texto = r#"{"tipo":"mvsr-save","version":5,"tick":1,"semilla":7,"siguiente_id":2,"rng_estado":9,"entidades":[{"id":0,"x":2048,"y":3072,"vx":0,"vy":0,"perseguir":"raton"}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        let mundo = save.cargar().unwrap();
+        assert_eq!(
+            mundo.entidades()[0].perseguir,
+            Some(crate::mundo::Objetivo::Fijo("raton".into()))
+        );
+        assert_eq!(mundo.entidades()[0].memoria.objetivo, None);
+
+        // y el v4 with defaults de v6: objetivo ausente, locks None, target None.
+        let texto = r#"{"tipo":"mvsr-save","version":4,"tick":1,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[{"id":0,"x":2048,"y":3072,"vx":0,"vy":0,"agilidad":128}],"proyectiles":[{"def_id":"piedra","x":2048,"y":3072,"vx":1024,"vy":0,"danio":1,"ttl":10,"radio":128}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        let mundo = save.cargar().unwrap();
+        assert_eq!(mundo.entidades()[0].torretas.len(), 0);
+        assert_eq!(mundo.proyectiles()[0].dueño, None);
+        assert_eq!(mundo.proyectiles()[0].origen, None, "save viejo sin origen de nacimiento");
+        assert_eq!(mundo.proyectiles()[0].target, None);
+    }
+
+    #[test]
+    fn el_save_v20_migra_el_lock_a_la_memoria() {
+        // v20 no tiene `memoria`: el `perseguir_lock` viaja en el sobre y
+        // al cargar se mueve a `memoria.objetivo`; la casa cae a la
+        // posición guardada (el origen real no está en el save viejo).
+        let texto = r#"{"tipo":"mvsr-save","version":20,"tick":1,"semilla":7,"siguiente_id":2,"rng_estado":9,"entidades":[{"id":0,"x":0,"y":0,"vx":0,"vy":0,"perseguir_lock":1},{"id":1,"x":1024,"y":0,"vx":0,"vy":0}]}"#;
+        let mundo = SaveMvsr::from_str(texto).unwrap().cargar().unwrap();
+        assert_eq!(mundo.entidades()[0].memoria.objetivo, Some(Id(1)));
+        assert_eq!(mundo.entidades()[0].memoria.amenaza, None);
+        assert_eq!(mundo.entidades()[0].memoria.casa, Some(Pos::new(0, 0)));
+    }
+
+    #[test]
+    fn el_save_v22_con_hp_sobre_el_max_no_pierde_vida() {
+        // El QA guardó hp 14 con un manifiesto anterior; al cargar con el
+        // hp_max 10 del def no se le puede recortar la vida (el vendaje
+        // le bajaba 4). El tope se eleva a la vida guardada.
+        let mut base = Mundo::nuevo(7);
+        base.registrar_spawn_def(
+            "x".into(),
+            crate::mundo::Cuerpo {
+                hp: Some(10),
+                hp_max: Some(10),
+                ..crate::mundo::Cuerpo::nuevo()
+            },
+        );
+        let texto = r#"{"tipo":"mvsr-save","version":22,"tick":1,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[{"id":0,"x":0,"y":0,"vx":0,"vy":0,"hp":14,"def":"x"}]}"#;
+        let save = SaveMvsr::from_str(texto).unwrap();
+        let mut mundo = save.cargar_sobre(base).unwrap();
+        let entidad = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == Id(0))
+            .expect("la entidad vive");
+        assert_eq!(entidad.hp, Some(14));
+        assert_eq!(entidad.hp_max, Some(14), "el tope no recorta la vida");
+        mundo.curar(Id(0), 1);
+        let entidad = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == Id(0))
+            .expect("la entidad vive");
+        assert_eq!(entidad.hp, Some(14), "curar no la baja");
+    }
+
+    #[test]
+    fn el_save_v21_carga_memoria_sin_intencion() {
+        // v21 tiene `memoria` pero no `intencion` (M80.5): el default es
+        // `Quieto`; el resto de los slots se conserva.
+        let texto = r#"{"tipo":"mvsr-save","version":21,"tick":1,"semilla":7,"siguiente_id":2,"rng_estado":9,"entidades":[{"id":0,"x":0,"y":0,"vx":0,"vy":0,"memoria":{"objetivo":1,"casa":[0,0]}},{"id":1,"x":1024,"y":0,"vx":0,"vy":0}]}"#;
+        let mundo = SaveMvsr::from_str(texto).unwrap().cargar().unwrap();
+        assert_eq!(mundo.entidades()[0].memoria.objetivo, Some(Id(1)));
+        assert_eq!(
+            mundo.entidades()[0].memoria.intencion,
+            crate::mundo::Intencion::Quieto
+        );
+    }
+
+    #[test]
+    fn save_v23_con_plantilla_muerta_hereda_el_ataque_del_def() {
+        // Un juego perdió sus plantillas en M82: un save v23 que migra
+        // `disparar` a `Proyectil("mordida")` apunta a un id que el
+        // manifiesto ya no declara. Debe caer al ataque nuevo del def,
+        // no quedarse con un ataque que no resuelve.
+        let mut manifiesto = Mundo::nuevo(1);
+        manifiesto.spawn_defs.insert(
+            "lobo".into(),
+            Cuerpo {
+                torretas: vec![Torreta {
+                    offset: (0, 0),
+                    giro: 0,
+                    arco: None,
+                    canon: 0,
+                    ataque: Some(crate::mundo::AtaqueDef {
+                        id: "mordida".into(),
+                        tipo: crate::mundo::TipoAtaque::Instantaneo,
+                        alcance: 1024,
+                        cadencia: 20,
+                        danio: 1,
+                        canal: None,
+                        colision: crate::mundo::Colision::Todo,
+                        proyectil: None,
+                        area: None,
+                        centro: None,
+
+                        carga: None,
+                        dominios_ataque: None,
+
+                        empuje_tirador: 0,
+                        cuesta_var: None,
+                        cuesta_cantidad: 0,
+                        cuesta_item: None,
+                        cuesta_item_cantidad: 0,
+                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    objetivo: None,
+                    rumbo: 0,
+                    cooldown: 0,
+                    lock: None,
+                    cuando: None,
+                                auto: true,
+    origen: None,
+    retorno: None,
+    manual_rumbo: None,
+    manual_ticks: 0,
+    ticks_sin_lock: 0,
+
+    cargando: false,
+
+    carga: 0,
+
+    descanso: None,
+    descanso_dir: 0,
+    descanso_pausa: 0,
+}],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let texto = r#"{"tipo":"mvsr-save","version":23,"tick":0,"semilla":1,"siguiente_id":1,"rng_estado":1,"entidades":[{"id":0,"x":1024,"y":1024,"vx":0,"vy":0,"def":"lobo","torretas":[{"offset":[0,0],"giro":0,"canon":0,"disparar":{"plantilla":"mordida","rango":2048,"cooldown":20},"rumbo":0,"cooldown":0}]}]}"#;
+        let mundo = SaveMvsr::from_str(texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        let ataque = mundo.entidades()[0].torretas[0]
+            .ataque
+            .clone()
+            .expect("el def presta su ataque");
+        assert_eq!(ataque.tipo, crate::mundo::TipoAtaque::Instantaneo);
+        assert_eq!(ataque.danio, 1);
+        assert_eq!(ataque.proyectil, None);
+    }
+
+    #[test]
+    fn cargar_sobre_rehidrata_las_obras_del_def() {
+        let obras = vec![crate::mundo::Engendrable {
+            def: "bloque".into(),
+            var: "creditos".into(),
+            costo: 30,
+        }];
+        let mut mundo = Mundo::nuevo(1);
+        mundo.spawn_defs.insert(
+            "obrero".into(),
+            Cuerpo {
+                engendrables: obras.clone(),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.engendrar_def(
+            Pos::desde_celda(1, 1),
+            (0, 0),
+            "obrero",
+            Cuerpo { ..Cuerpo::nuevo() },
+        );
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let mut manifiesto = Mundo::nuevo(1);
+        manifiesto.spawn_defs.insert(
+            "obrero".into(),
+            Cuerpo {
+                engendrables: obras.clone(),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        assert_eq!(cargado.entidades()[0].engendrables, obras);
+    }
+
+    #[test]
+    fn cargar_sobre_con_def_ausente_es_error_duro_c4() {
+        // C4 (purga M106): una entidad cuya def no existe en el
+        // manifiesto aborta la carga nombrándola; nada de politicas
+        // inertes en silencio.
+        let cuerpo_obrero = Cuerpo {
+            fsm: Some(crate::mundo::FsmDef {
+                transiciones: vec![crate::mundo::TransicionFsm {
+                    cuando: crate::mundo::CuandoFsm::Timer(9999),
+                    a: "obrero".into(),
+                }],
+            }),
+            ..Cuerpo::nuevo()
+        };
+        let mut mundo = Mundo::nuevo(1);
+        mundo.spawn_defs.insert("obrero".into(), cuerpo_obrero.clone());
+        mundo.engendrar_def(
+            Pos::desde_celda(1, 1),
+            (0, 0),
+            "obrero",
+            cuerpo_obrero,
+        );
+        mundo.paso(&[]);
+        mundo.paso(&[]);
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let manifiesto = Mundo::nuevo(1);
+        let err = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .expect_err("sin la def en el manifiesto debe abortar");
+        assert!(
+            err.to_string().contains("'obrero'"),
+            "el error nombra la def: {err}"
+        );
+    }
+
+    #[test]
+    fn cargar_standalone_con_estado_fsm_sin_def_es_error_duro_c4() {
+        // C4 (purga M106): en standalone, una entidad con fsm_ticks
+        // vivo y sin spawn_defs no puede avanzar su FSM: error duro
+        // nombrando la def, en vez de quedarse inerte.
+        let mut mundo = Mundo::nuevo(1);
+        mundo.spawn_defs.insert(
+            "obrero".into(),
+            Cuerpo {
+                fsm: Some(crate::mundo::FsmDef {
+                    transiciones: vec![crate::mundo::TransicionFsm {
+                        cuando: crate::mundo::CuandoFsm::Timer(9999),
+                        a: "obrero".into(),
+                    }],
+                }),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.engendrar_def(
+            Pos::desde_celda(1, 1),
+            (0, 0),
+            "obrero",
+            Cuerpo {
+                fsm: Some(crate::mundo::FsmDef {
+                    transiciones: vec![crate::mundo::TransicionFsm {
+                        cuando: crate::mundo::CuandoFsm::Timer(9999),
+                        a: "obrero".into(),
+                    }],
+                }),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[]);
+        mundo.paso(&[]);
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let err = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar()
+            .expect_err("con fsm_ticks vivo y sin manifiesto debe abortar");
+        assert!(
+            err.to_string().contains("'obrero'"),
+            "el error nombra la def: {err}"
+        );
+    }
+
+    #[test]
+    fn cargar_sobre_con_hash_distinto_es_error_duro_d6() {
+        let cuerpo_obrero = || Cuerpo {
+            ..Cuerpo::nuevo()
+        };
+        let mut mundo = Mundo::nuevo(1);
+        mundo.manifiesto_hash = "aaaa".into();
+        mundo.spawn_defs.insert("obrero".into(), cuerpo_obrero());
+        mundo.engendrar_def(Pos::desde_celda(1, 1), (0, 0), "obrero", cuerpo_obrero());
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let mut manifiesto = Mundo::nuevo(1);
+        manifiesto.manifiesto_hash = "bbbb".into();
+        manifiesto.spawn_defs.insert("obrero".into(), cuerpo_obrero());
+        let err = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .expect_err("huella distinta debe abortar");
+        assert!(err.to_string().contains("aaaa"), "el error nombra la huella: {err}");
+    }
+
+    #[test]
+    fn cargar_sobre_con_hash_coincidente_carga_d6() {
+        let cuerpo_obrero = || Cuerpo {
+            ..Cuerpo::nuevo()
+        };
+        let mut mundo = Mundo::nuevo(1);
+        mundo.manifiesto_hash = "cafe".into();
+        mundo.spawn_defs.insert("obrero".into(), cuerpo_obrero());
+        mundo.engendrar_def(Pos::desde_celda(1, 1), (0, 0), "obrero", cuerpo_obrero());
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let mut manifiesto = Mundo::nuevo(1);
+        manifiesto.manifiesto_hash = "cafe".into();
+        manifiesto.spawn_defs.insert("obrero".into(), cuerpo_obrero());
+        let cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .expect("huella coincidente carga");
+        assert_eq!(cargado.entidades().len(), 1);
+        assert_eq!(cargado.manifiesto_hash, "cafe");
+    }
+
+    #[test]
+    fn cargar_sobre_rehidrata_la_config_de_contenedores() {
+        let def = crate::mundo::ContenedorDef {
+            comun: vocabulario::ContenedorDef {
+                acepta: vec!["herramienta".into()],
+                max: Some(1),
+                capacidad: HashMap::new(),
+                equipo: true,
+                ..vocabulario::ContenedorDef::default()
+            },
+            emisor: None,
+            ..crate::mundo::ContenedorDef::default()
+        };
+        let talisman = crate::mundo::ContenedorDef {
+            comun: vocabulario::ContenedorDef {
+                acepta: vec!["talisman".into()],
+                max: Some(1),
+                capacidad: HashMap::new(),
+                equipo: true,
+                ..vocabulario::ContenedorDef::default()
+            },
+            emisor: None,
+            ..crate::mundo::ContenedorDef::default()
+        };
+        let cuerpo = Cuerpo {
+            hp: Some(7),
+            hp_max: Some(5),
+            contenedores: HashMap::from([(
+                "talisman".to_string(),
+                HashMap::from([("amuleto".to_string(), 1)]),
+            )]),
+            contenedores_def: HashMap::from([
+                ("mano".to_string(), def.clone()),
+                ("talisman".to_string(), talisman),
+            ]),
+            ..Cuerpo::nuevo()
+        };
+        let item = |tags: Vec<&str>| crate::mundo::ItemRuntime {
+            capas: Vec::new(),
+            da_var: Vec::new(),
+            heal: 0,
+            tags: tags.into_iter().map(String::from).collect(),
+            dimensiones: HashMap::new(),
+            modificadores: Vec::new(),
+            ataque: None,
+        };
+        let amuleto = || crate::mundo::ItemRuntime {
+            capas: Vec::new(),
+            da_var: Vec::new(),
+            heal: 0,
+            tags: vec!["talisman".into()],
+            dimensiones: HashMap::new(),
+            modificadores: vec![crate::item::Modificador {
+                stat: crate::item::Stat::HpMax,
+                op: crate::item::Op::Add,
+                valor: 2,
+            }],
+            ataque: None,
+        };
+        let mut mundo = Mundo::nuevo(1);
+        mundo.items.insert("hacha".into(), item(vec!["herramienta"]));
+        mundo.items.insert("pico".into(), item(vec!["herramienta"]));
+        mundo.items.insert("amuleto".into(), amuleto());
+        mundo.spawn_defs.insert("guarda".into(), cuerpo.clone());
+        mundo.engendrar_def(Pos::desde_celda(1, 1), (0, 0), "guarda", cuerpo.clone());
+
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let mut manifiesto = Mundo::nuevo(1);
+        manifiesto.items.insert("hacha".into(), item(vec!["herramienta"]));
+        manifiesto.items.insert("pico".into(), item(vec!["herramienta"]));
+        manifiesto.items.insert("amuleto".into(), amuleto());
+        manifiesto.spawn_defs.insert("guarda".into(), cuerpo);
+        let mut cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+
+        let id = cargado.entidades()[0].id;
+        assert_eq!(cargado.entidades()[0].contenedores_def["mano"], def);
+        assert_eq!(
+            cargado.estadisticas_de(id).and_then(|stats| stats.hp_max),
+            Some(7),
+            "el modificador equipado se recalcula tras cargar"
+        );
+        assert_eq!(
+            cargado.entidades()[0].hp_max,
+            Some(5),
+            "la base del save no cambia aunque la vida la supere por el equipo"
+        );
+        assert_eq!(cargado.entidades()[0].hp, Some(7));
+        assert!(cargado.puede_recibir(id, "mano", "hacha", 1).is_ok());
+        cargado.entidades[0]
+            .contenedores
+            .insert("mano".into(), HashMap::from([("hacha".to_string(), 1)]));
+        assert!(
+            cargado.puede_recibir(id, "mano", "pico", 1).is_err(),
+            "la config rehidratada sigue limitando tras cargar"
+        );
+    }
+
+    #[test]
+    fn cargar_sobre_rehidrata_las_torretas_de_arma() {
+        use crate::mundo::{
+            AtaqueDef, CargaDef, Colision, EmisorDef, OrigenTorreta, TipoAtaque, Torreta,
+        };
+        let ataque = |id: &str| AtaqueDef {
+            id: id.into(),
+            tipo: TipoAtaque::Instantaneo,
+            alcance: 4096,
+            cadencia: 5,
+            danio: 1,
+            canal: None,
+            colision: Colision::Todo,
+            proyectil: None,
+            area: None,
+            centro: None,
+
+            carga: None,
+            dominios_ataque: None,
+
+            empuje_tirador: 0,
+            cuesta_var: None,
+            cuesta_cantidad: 0,
+            cuesta_item: None,
+            cuesta_item_cantidad: 0,
+            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        let item = || {
+            let mut ataque = ataque("tiro");
+            ataque.carga = Some(CargaDef {
+                ticks_lleno: 4,
+                minimo: 0,
+                danio_max: Some(3),
+            });
+            crate::mundo::ItemRuntime {
+                capas: Vec::new(),
+                da_var: Vec::new(),
+                heal: 0,
+                tags: vec!["arma".into()],
+                dimensiones: HashMap::new(),
+                modificadores: Vec::new(),
+                ataque: Some(ataque),
+            }
+        };
+        let base = Torreta {
+            offset: (0, 0),
+            giro: 1024,
+            arco: None,
+            canon: 0,
+            ataque: Some(ataque("puno")),
+            objetivo: None,
+            rumbo: 0,
+            cooldown: 0,
+            lock: None,
+            cuando: None,
+            auto: true,
+            origen: None,
+            retorno: None,
+            manual_rumbo: None,
+            manual_ticks: 0,
+            ticks_sin_lock: 0,
+
+            carga: 0,
+            cargando: false,
+
+            descanso: None,
+            descanso_dir: 0,
+            descanso_pausa: 0,
+        };
+        let cuerpo = Cuerpo {
+            hp: Some(10),
+            torretas: vec![base],
+            contenedores: HashMap::from([(
+                "mano".to_string(),
+                HashMap::from([("pistola".to_string(), 1)]),
+            )]),
+            contenedores_def: HashMap::from([(
+                "mano".to_string(),
+                crate::mundo::ContenedorDef {
+                    comun: vocabulario::ContenedorDef {
+                        acepta: vec!["arma".into()],
+                        max: Some(1),
+                        equipo: true,
+                        ..vocabulario::ContenedorDef::default()
+                    },
+                    emisor: Some(EmisorDef::default()),
+                    ..crate::mundo::ContenedorDef::default()
+                },
+            )]),
+            ..Cuerpo::nuevo()
+        };
+        let mut mundo = Mundo::nuevo(1);
+        mundo.items.insert("pistola".into(), item());
+        mundo.spawn_defs.insert("guarda".into(), cuerpo.clone());
+        mundo.engendrar_def(Pos::desde_celda(1, 1), (0, 0), "guarda", cuerpo.clone());
+        let indice = mundo.entidades()[0]
+            .torretas
+            .iter()
+            .position(|torreta| torreta.origen.is_some())
+            .expect("torreta del arma");
+        mundo.entidades[0].torretas[indice].cooldown = 7;
+        mundo.entidades[0].torretas[indice].rumbo = 300;
+        mundo.entidades[0].torretas[indice].lock = Some(Id(9));
+        mundo.entidades[0].designacion = Some(Id(9));
+        mundo.entidades[0].torretas[indice].carga = 410;
+
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let guardado = SaveMvsr::from_str(&texto).unwrap();
+        assert!(guardado.entidades[0]
+            .torretas
+            .iter()
+            .any(|torreta| torreta.origen.is_some()));
+        let mut manifiesto = Mundo::nuevo(1);
+        manifiesto.items.insert("pistola".into(), item());
+        manifiesto.spawn_defs.insert("guarda".into(), cuerpo);
+        let cargado = guardado.cargar_sobre(manifiesto).unwrap();
+
+        let torretas = &cargado.entidades()[0].torretas;
+        assert_eq!(torretas.len(), 2, "base + arma");
+        assert_eq!(
+            torretas[0].ataque.as_ref().map(|ataque| ataque.id.as_str()),
+            Some("puno")
+        );
+        let arma = torretas
+            .iter()
+            .find(|torreta| torreta.origen.is_some())
+            .expect("la torreta del arma se rehidrata");
+        assert_eq!(
+            arma.origen,
+            Some(OrigenTorreta {
+                contenedor: "mano".into(),
+                item: "pistola".into(),
+            })
+        );
+        assert_eq!(arma.ataque.as_ref().map(|ataque| ataque.id.as_str()), Some("tiro"));
+        assert_eq!(arma.cooldown, 7);
+        assert_eq!(arma.rumbo, 300);
+        assert_eq!(arma.lock, Some(Id(9)));
+        assert_eq!(
+            cargado.entidades()[0].designacion,
+            Some(Id(9)),
+            "la designación del actor sobrevive al roundtrip"
+        );
+        assert_eq!(arma.carga, 410, "la carga del arma sobrevive al reconciliar");
+    }
+
+    #[test]
+    fn save_conserva_override_de_bando_del_area() {
+        let mut mundo = mundo_de_prueba();
+        let ataque = mundo.entidades[1].torretas[0]
+            .ataque
+            .as_mut()
+            .expect("ataque");
+        ataque.tipo = crate::mundo::TipoAtaque::Instantaneo;
+        ataque.area = Some(crate::mundo::ImpactoArea {
+            radio: 1024,
+            danio: 1,
+            celdas: None,
+            falloff: None,
+            dominios_ataque: None,
+            admite_mismo_bando: Some(true),
+            efectos: vec![],
+            bloquea: false,
+        });
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        let area = cargado.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .and_then(|ataque| ataque.area.as_ref())
+            .expect("área guardada");
+        assert_eq!(area.admite_mismo_bando, Some(true));
+    }
+
+    #[test]
+    fn determinismo_tras_recargar() {
+        let mundo = mundo_de_prueba();
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        let mut cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        cargado.paso(&[]);
+        let mut directo = SaveMvsr::guardar(&mundo).cargar().unwrap();
+        directo.paso(&[]);
+        assert_eq!(cargado, directo);
+    }
+    #[test]
+    fn save_v64_v65_conserva_ejes_y_campo() {
+        use crate::mundo::{CampoDef, EfectoDef, EfectoOp};
+        let mut mundo = Mundo::nuevo(7);
+        let nube = mundo.engendrar_def(
+            Pos::desde_celda(2, 2),
+            (0, 0),
+            "nube",
+            Cuerpo {
+                traspasable: true,
+                colision_proyectiles: false,
+                sin_blanco: true,
+                sin_efectos: true,
+                campo: Some(CampoDef {
+                    radio: 2048,
+                    cada_ticks: 5,
+                    efectos: vec![EfectoDef {
+                        id: "frio".into(),
+                        grupo: None,
+                        grupo_tope: None,
+                        duracion_ticks: 20,
+                        cada_ticks: 5,
+                        ops: vec![EfectoOp::AddVar {
+                            var: "frio".into(),
+                            value: 1,
+                        }],
+                        modificadores: Vec::new(),
+                    }],
+                }),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let save = SaveMvsr::guardar(&mundo);
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"traspasable\":true"), "traspasable viaja en el save");
+        assert!(texto.contains("\"colision_proyectiles\":false"), "colision_proyectiles viaja");
+        assert!(texto.contains("\"sin_blanco\":true"), "sin_blanco viaja");
+        assert!(texto.contains("\"sin_efectos\":true"), "sin_efectos viaja");
+        assert!(texto.contains("\"campo\""), "campo viaja en el save");
+        let cargar_sin = |m: &Mundo| {
+            let texto = SaveMvsr::guardar(m).to_string().unwrap();
+            SaveMvsr::from_str(&texto).unwrap().cargar().unwrap()
+        };
+        let cargado = cargar_sin(&mundo);
+        let assert_ejes = |e: &crate::mundo::Entidad| {
+            assert!(e.traspasable);
+            assert!(!e.colision_proyectiles);
+            assert!(e.sin_blanco);
+            assert!(e.sin_efectos);
+            let campo = e.campo.as_ref().expect("campo recargado");
+            assert_eq!(campo.radio, 2048);
+            assert_eq!(campo.cada_ticks, 5);
+            assert_eq!(campo.efectos.len(), 1);
+            assert_eq!(campo.efectos[0].id, "frio");
+        };
+        assert_ejes(
+            cargado
+                .entidades()
+                .iter()
+                .find(|e| e.id == nube)
+                .expect("nube recargada"),
+        );
+        // Carga sobre manifiesto con la def presente: ejecuta la
+        // rehidratación de los ejes desde el contenido.
+        let mut manifiesto = Mundo::nuevo(7);
+        manifiesto.registrar_spawn_def(
+            "nube".into(),
+            Cuerpo {
+                traspasable: true,
+                colision_proyectiles: false,
+                sin_blanco: true,
+                sin_efectos: true,
+                campo: Some(CampoDef {
+                    radio: 2048,
+                    cada_ticks: 5,
+                    efectos: vec![EfectoDef {
+                        id: "frio".into(),
+                        grupo: None,
+                        grupo_tope: None,
+                        duracion_ticks: 20,
+                        cada_ticks: 5,
+                        ops: vec![EfectoOp::AddVar {
+                            var: "frio".into(),
+                            value: 1,
+                        }],
+                        modificadores: Vec::new(),
+                    }],
+                }),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let sobre = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        assert_ejes(
+            sobre
+                .entidades()
+                .iter()
+                .find(|e| e.id == nube)
+                .expect("nube sobre manifiesto"),
+        );
+    }
+
+    #[test]
+    fn save_v63_conserva_cuesta_item_y_el_schema_lo_declara() {
+        let mut mundo = mundo_de_prueba();
+        let ataque = mundo.entidades[1].torretas[0]
+            .ataque
+            .as_mut()
+            .expect("ataque");
+        ataque.cuesta_item = Some("flecha".into());
+        ataque.cuesta_item_cantidad = 1;
+        let save = SaveMvsr::guardar(&mundo);
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"cuesta_item\":\"flecha\""), "cuesta_item viaja");
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        let ataque = cargado.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .expect("ataque recargado");
+        assert_eq!(ataque.cuesta_item.as_deref(), Some("flecha"));
+        assert_eq!(ataque.cuesta_item_cantidad, 1);
+        let mut manifiesto = mundo_de_prueba();
+        if let Some(cuerpo) = manifiesto.spawn_defs.get_mut("monturo")
+            && let Some(ataque) = cuerpo
+                .torretas
+                .get_mut(0)
+                .and_then(|torreta| torreta.ataque.as_mut())
+        {
+            ataque.cuesta_item = Some("flecha".into());
+            ataque.cuesta_item_cantidad = 1;
+        }
+        let sobre = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        let ataque = sobre.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .expect("ataque sobre manifiesto");
+        assert_eq!(ataque.cuesta_item.as_deref(), Some("flecha"));
+        assert_eq!(ataque.cuesta_item_cantidad, 1);
+
+        let ruta = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/schemas/mvsr-save.schema.json");
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(ruta).expect("schema legible"))
+                .expect("schema JSON");
+        let props = &schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"];
+        assert!(props["cuesta_item"].is_object(), "schema declara cuesta_item");
+        assert!(
+            props["cuesta_item_cantidad"].is_object(),
+            "schema declara cuesta_item_cantidad"
+        );
+        let ent = &schema["properties"]["entidades"]["items"]["properties"];
+        assert!(ent["colision_proyectiles"].is_object());
+        assert!(ent["sin_blanco"].is_object());
+        assert!(ent["sin_efectos"].is_object());
+    }
+}

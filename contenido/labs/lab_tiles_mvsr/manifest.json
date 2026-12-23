@@ -1,0 +1,33 @@
+{
+  "id": "lab_tiles_mvsr",
+  "name": "Lab: tiles y flags",
+  "version": "0.1.0",
+  "description": "Catálogo por juego: floor, tree y wall compilan a IDs numéricos; blocks materializa el flag SOLIDO sin caracteres en el motor.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "mapa": "maps/tiles.map",
+  "tiles": {
+    "floor": {
+      "name": "Piso",
+      "blocks": false
+    },
+    "tree": {
+      "name": "Árbol",
+      "blocks": true
+    },
+    "wall": {
+      "name": "Pared",
+      "blocks": true
+    }
+  },
+  "tile_ids": {
+    ".": "floor",
+    "T": "tree",
+    "#": "wall"
+  },
+  "spawn": {
+    "entities": []
+  },
+  "ayuda": "Lab de tiles: IDs ordenados por nombre (floor=1, tree=2, wall=3); floor no bloquea, tree y wall sí."
+}

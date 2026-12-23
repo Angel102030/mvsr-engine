@@ -1,0 +1,3 @@
+# Incremental off: la caché incremental domina el tamaño de target/.
+[build]
+incremental = false

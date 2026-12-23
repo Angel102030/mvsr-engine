@@ -1,0 +1,150 @@
+{
+  "id": "lab_cuerpo_mvsr",
+  "name": "Lab: cuerpo compartido (MVS-R)",
+  "version": "0.1.0",
+  "description": "M80.3: la inercia del proyectil es el mismo eje que la del cuerpo. Dos tiradores idénticos disparan a diez celdas; el de la bala `recto` llega, el de `con_fric` (rozamiento 256/tick) se queda corto. El laboratorio prueba que `fric` frena un proyectil con la misma función que un cuerpo, sin ramas especiales.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 3,
+  "mapa": "maps/cuerpo.map",
+  "solidos": "#",
+  "proyectiles": [
+    {
+      "id": "recto",
+      "vel": 2048,
+      "ttl": 20,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "fric": 0
+    },
+    {
+      "id": "con_fric",
+      "vel": 2048,
+      "ttl": 20,
+      "danio": 1,
+      "radio": 128,
+      "colision": "todo",
+      "fric": 256
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "tirador_recto",
+        "symbol": "T",
+        "color": [
+          120,
+          180,
+          255
+        ],
+        "pos": [
+          2560,
+          2560
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 0,
+            "objetivo": "blanco_recto",
+            "ataque": {
+              "id": "recto",
+              "tipo": "proyectil",
+              "alcance": 20480,
+              "cadencia": 100,
+              "proyectil": "recto"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco_recto",
+        "symbol": "B",
+        "color": [
+          220,
+          120,
+          120
+        ],
+        "pos": [
+          12800,
+          2560
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "hp": 1
+      },
+      {
+        "id": "tirador_freno",
+        "symbol": "F",
+        "color": [
+          255,
+          190,
+          120
+        ],
+        "pos": [
+          2560,
+          6656
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "torretas": [
+          {
+            "offset": [
+              0,
+              0
+            ],
+            "giro": 1024,
+            "canon": 0,
+            "objetivo": "blanco_freno",
+            "ataque": {
+              "id": "con_fric",
+              "tipo": "proyectil",
+              "alcance": 20480,
+              "cadencia": 100,
+              "proyectil": "con_fric"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blanco_freno",
+        "symbol": "B",
+        "color": [
+          220,
+          120,
+          120
+        ],
+        "pos": [
+          12800,
+          6656
+        ],
+        "vel": [
+          0,
+          0
+        ],
+        "radio": 300,
+        "anclado": true,
+        "hp": 1
+      }
+    ]
+  },
+  "ayuda": "Lab de inercia: la bala con fric se queda corta; la recta llega al blanco."
+}
