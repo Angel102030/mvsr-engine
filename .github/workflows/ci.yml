@@ -8,7 +8,10 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          # El repo usa objetos SHA-256; el fetch superficial por hash falla.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - name: build
         run: cargo build --workspace --locked
