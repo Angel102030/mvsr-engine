@@ -934,6 +934,7 @@ impl SaveMvsr {
                 embarque_limite: entidad.embarque_limite,
                 embarque_ultima_dist2: i64::MAX,
                 embarque_sin_progreso: 0,
+                bloqueo_ejes: 0,
                 desviacion_max: 0, // contenido por def: se rehidrata abajo al cargar
                 giro_en_sitio: true, // contenido por def: se rehidrata abajo al cargar
                 vel_giro: None, // contenido por def: se rehidrata abajo al cargar

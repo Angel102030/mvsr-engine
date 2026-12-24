@@ -18302,3 +18302,45 @@ fn item_equipado_aporta_capas_y_su_orden_es_determinista() {
     // piel vacía; sin coraza no hay más capas -> 4 a hp.
     assert_eq!(estado(&mundo), (Some(0), Some(8), Some(14)));
 }
+
+#[test]
+fn carro_avanza_rozando_esquina_de_muro_sin_atascarse() {
+    use crate::mapa::Mapa;
+    // Muro largo en la fila 3 desde x=4; el carro (radio 512) arranca a
+    // su izquierda y debe pasar por la fila 4 pegada al muro. El pasillo
+    // tiene el ancho exacto del cuerpo (centro a 513 del borde).
+    let mut texto = String::new();
+    texto.push_str(&"....................\n".repeat(3));
+    texto.push_str("....###########.....\n");
+    texto.push_str(&"....................\n".repeat(4));
+    let mut mundo = Mundo::nuevo(7).con_mapa(Mapa::desde_texto(&texto, "#").unwrap());
+    let id = mundo.engendrar_def(
+        Pos::centro_celda(2, 3),
+        (0, 0),
+        "carro_ancho",
+        Cuerpo {
+            vel_max: 260,
+            agilidad: 512,
+            giro: Some(1024),
+            radio: 512,
+            avanza: true,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let destino = Pos::centro_celda(10, 4);
+    mundo.paso(&[Orden::MoverA {
+        id,
+        destino: destino.into(),
+    }]);
+    for _ in 0..400 {
+        mundo.paso(&[]);
+    }
+    let e = mundo.entidades().iter().find(|e| e.id == id).expect("vive");
+    assert_eq!(
+        e.pos.celda(),
+        (10, 4),
+        "el carro debe recorrer el pasillo pegado al muro, no quedarse en {:?} vel={:?}",
+        e.pos,
+        e.vel
+    );
+}
