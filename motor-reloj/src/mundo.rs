@@ -190,13 +190,13 @@ pub struct AtaqueDef {
     /// Ausente = ataca cualquier dominio (histórico).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dominios_ataque: Option<u64>,
-    /// Admite el mismo bando como blanco y víctima (fuego amigo). Default
-    /// `false`: solo hostiles; ausente en contenido histórico = `false`.
-    /// No afecta al `dueño` (inmunidad aparte).
+    /// Admite el mismo bando/equipo como blanco y víctima (fuego amigo).
+    /// Default `false`: solo hostiles; ausente en contenido histórico =
+    /// `false`. No afecta al `dueño` (inmunidad aparte).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub admite_mismo_bando: bool,
-    /// Solo el mismo bando como blanco (reparación/soporte aliado): `true`
-    /// excluye hostiles y neutros y toma precedencia sobre
+    /// Solo el mismo bando/equipo como blanco (reparación/soporte aliado):
+    /// `true` excluye hostiles y neutros y toma precedencia sobre
     /// `admite_mismo_bando`. Solo se admite en ataques instantáneos sin
     /// `area` (el área conserva su propia política). Default `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

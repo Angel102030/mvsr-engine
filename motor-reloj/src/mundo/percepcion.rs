@@ -670,9 +670,9 @@ impl Mundo {
                 let le_cumple = |e: &Entidad| {
                     mob.as_ref()
                         .is_none_or(|m| e.def.as_deref() == Some(m.as_str()))
-                        && bando
-                            .as_ref()
-                            .is_none_or(|b| e.bando.as_deref() == Some(b.as_str()))
+                        && bando.as_ref().is_none_or(|b| {
+                            self.mismo_equipo(e.bando.as_deref(), Some(b.as_str()))
+                        })
                 };
                 let total = |f: &dyn Fn(&Entidad) -> bool| {
                     self.entidades
