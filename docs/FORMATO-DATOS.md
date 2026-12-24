@@ -117,7 +117,7 @@ MVS-R.
   oferta `atacar` con `colision:"todo"` la consulta y no promete un tiro
   que el muro corta. La percepción de un cuerpo con máscara filtra
   candidatos y lock por LOS. El FOV que oscurece la pantalla es del
-  driver (aparcado en `ROADMAP` §7); el save no cambia porque la máscara
+  driver (aparcado fuera de este repo); el save no cambia porque la máscara
   es contenido por def. **Vista atenuada:** un tile puede declarar
   `costo_vista` (entero ≥ 0) y un cuerpo `vista_presupuesto` (entero
   ≥ 0): la línea suma los costes de las celdas cruzadas (excluye el
@@ -360,8 +360,8 @@ en M82.1c y solo los saves v≤23 lo migran al cargar:
   El mismo `canal` existe en el daño a celdas (`area.celdas`,
   `al_expirar.celdas`, `al_impactar`): un tile declara
   `resistencias: {"hacha": 100, "default": 0}` y solo el hacha lo
-  talla; un canal no declarado cae a `default` si existe (la tala
-  de MVST) y si no, a neutro. Sin `canal`, toda celda es neutra. El
+  talla; un canal no declarado cae a `default` si existe (el default
+  legado de tala) y si no, a neutro. Sin `canal`, toda celda es neutra. El
   `damage` directo de cron/eventos y el `damage` de `affect_area`
   aceptan el mismo `canal` opcional contra cuerpos. En un ataque
   `proyectil` manda el `canal` de la plantilla, no el del ataque
@@ -872,7 +872,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v32).
+  estado y viajan en el save (desde v12; hoy v65).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1379,7 +1379,7 @@ bloquea exactamente en el borde.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v62)
+### Save MVS-R (v1–v65)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1468,7 +1468,15 @@ aditivo. **v43** (M106): `al_morir_proyectiles`; aditivo. **v44**
 entidad y camino `[x,y,capa]`; aditivo. **v46** (M107 Corte 2): `capa`
 en drops por celda; aditivo. **v47** (M107 Corte 3): `z`/`vz` en
 proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo.
-`cargar()` acepta 1–47 (con defaults; lo no declarado es inmortal/
+**v48–v52** (M107): `capa` en drops por celda, `z`/`vz`/`vel_z_inicial`
+en proyectiles y ajustes aditivos del save. **v53–v55**: `manifiesto_hash`,
+transporte y rumbo manual; aditivos. **v56–v65**: filtros de bando,
+`lock_origen`/`designacion`, `origen` de proyectil, `descanso`,
+`efectos`/`solo_mismo_bando`, `cuesta_item`, `traspasable`/`campo` y
+`colision_proyectiles`/`sin_blanco`/`sin_efectos`; todos aditivos con
+defaults al leer saves viejos (detalle completo en `motor-reloj/src/save.rs`
+y en `docs/schemas/mvsr-save.schema.json`).
+`cargar()` acepta 1–65 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
 versión es error duro — nada migra en silencio.
 

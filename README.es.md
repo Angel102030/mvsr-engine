@@ -1,17 +1,19 @@
 # MVS-R — motor realtime 2D determinista
 
 > **Nota de idioma:** el README principal está en inglés; esta es la puerta
-> en español. La documentación canónica, los identificadores del código, el
-> contenido y los mensajes de error están en español; los documentos viven en
+> en español. La documentación canónica y los mensajes de error están en
+> español por diseño; los identificadores del código y las claves JSON mezclan
+> español con nombres heredados en inglés. Los documentos viven en
 > [`docs/`](docs/).
 
 MVS-R es un motor 2D top-down **realtime-first, determinista y basado en
 datos**, escrito en Rust. Las entidades viven en una rejilla con posiciones en
 punto fijo (1024 unidades por celda); el contenido es JSON declarativo
 (manifiestos, mapas, condiciones, acciones, ofertas) y el motor lo valida duro
-antes de cargarlo. El motor es simulación pura: no hace E/S ni lee el reloj de
-pared; un driver decide cuándo avanzar ticks y cómo presentar el mundo
-(`Mundo -> Marco -> driver`).
+antes de cargarlo. La simulación (`Mundo`) es pura: no hace E/S ni lee el
+reloj de pared; un driver decide cuándo avanzar ticks y cómo presentar el mundo
+(`Mundo -> Marco -> driver`). Cargar contenido (`faro`) y compilar mapas
+(`mapa-mvsr`) son llamadas explícitas fuera del bucle de tick.
 
 Este repositorio contiene **solo el motor**: sin renderer, servidor, red, CLI
 de juego ni contenido de juegos. Trae el corpus interno mínimo de pruebas en

@@ -19,7 +19,8 @@ reglas, ofertas y mapas; el motor los valida y los ejecuta tick a tick.
 - **Vocabulario declarativo y cerrado.** Los tipos que el autor escribe en JSON
   viven en `vocabulario` (condiciones, acciones, definiciones); el faro
   (`motor-reloj/src/faro.rs`) valida duro al cargar: contenido inválido no
-  carga. Un campo o typo desconocido es error, no ruido silencioso.
+  carga. Un campo o typo desconocido en la raíz o en un cuerpo del spawn es
+  error duro, no ruido silencioso.
 - **Contrato del driver.** `Mundo -> Marco -> driver`: el mundo es puro (sin
   E/S, sin reloj de pared, sin estado de presentación); el driver decide
   cuándo avanzar y cómo pintar. Lo visual (HUD, panel, cámara) vive del otro
@@ -56,8 +57,9 @@ reglas, ofertas y mapas; el motor los valida y los ejecuta tick a tick.
 - **Save y replay:** save versionado con el estado crudo (posiciones en
   unidades, tick, RNG y entidades); replay por cinta de entradas y digest.
 - **Rendimiento pragmático, no DOD religioso:** partición espacial, bandas,
-  estructuras planas, cero allocs en el camino caliente; sin hilos en la
-  simulación (un hilo = orden total).
+  estructuras planas y buffers de scratch reutilizados entre ticks; quedan
+  algunas asignaciones transitorias acotadas. Sin hilos en la simulación (un
+  hilo = orden total).
 
 ## Qué no es
 

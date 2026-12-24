@@ -2,5 +2,3 @@
 /saves/
 **/*.map.bin
 **/*.map.bin.*.tmp
-**/__pycache__/
-*.pyc
