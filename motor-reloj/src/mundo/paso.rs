@@ -1922,10 +1922,24 @@ impl Mundo {
                                 }
                             }
                             let (rx, ry) = rumbo::vector(rumbo_actual);
-                            deseada = (
-                                (rx as i64 * vel_deseada / 1024) as i32,
-                                (ry as i64 * vel_deseada / 1024) as i32,
-                            );
+                            let mut vx = (rx as i64 * vel_deseada / 1024) as i32;
+                            let mut vy = (ry as i64 * vel_deseada / 1024) as i32;
+                            // Mismo correctivo que `eje`, pero solo cuando
+                            // el integrador del tick anterior trabó ese eje:
+                            // el redondeo de 1024 direcciones puede dejar en
+                            // 0 el componente lateral del rumbo y un cuerpo
+                            // `avanza` de radio 512 queda rozando una esquina
+                            // (costas, muros) sin poder centrarse en el
+                            // pasillo. Un paso lateral mínimo hacia el
+                            // waypoint lo despega; sin bloqueo se conserva
+                            // la proyección pura sobre el morro.
+                            if entidad.bloqueo_ejes & 1 != 0 && vy == 0 && dy != 0 {
+                                vy = dy.signum() as i32;
+                            }
+                            if entidad.bloqueo_ejes & 2 != 0 && vx == 0 && dx != 0 {
+                                vx = dx.signum() as i32;
+                            }
+                            deseada = (vx, vy);
                         }
                     } else {
                         deseada = (eje(dx), eje(dy));
@@ -2684,6 +2698,7 @@ impl Mundo {
             let y_fija = self.entidades[i].pos.y;
             let desde_x = self.entidades[i].pos.x;
             let hasta_x = sat_i32(desde_x as i64 + vel.0 as i64);
+            let mut bloqueo_ejes = 0u8;
             if mapa.is_some() && vel.0 != 0 {
                 match cruce_bloqueado(
                     &terreno,
@@ -2698,6 +2713,7 @@ impl Mundo {
                     Some(limite) => {
                         self.entidades[i].pos.x = limite;
                         self.entidades[i].vel.0 = 0;
+                        bloqueo_ejes |= 1;
                     }
                     None => self.entidades[i].pos.x = hasta_x,
                 }
@@ -2721,12 +2737,14 @@ impl Mundo {
                     Some(limite) => {
                         self.entidades[i].pos.y = limite;
                         self.entidades[i].vel.1 = 0;
+                        bloqueo_ejes |= 2;
                     }
                     None => self.entidades[i].pos.y = hasta_y,
                 }
             } else {
                 self.entidades[i].pos.y = hasta_y;
             }
+            self.entidades[i].bloqueo_ejes = bloqueo_ejes;
             if era_anclado && self.entidades[i].pos != pos_antes {
                 anclado_movido = true;
             }
