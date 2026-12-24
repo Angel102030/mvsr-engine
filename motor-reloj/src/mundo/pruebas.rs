@@ -110,7 +110,6 @@ fn tiles_de_casilla() -> TileCatalog {
                             count: vocabulario::def::Count::Fixed(1),
                         }],
                     }),
-                    damage_types: Default::default(),
                 }),
                 efecto: None,
                 ofertas: Vec::new(),

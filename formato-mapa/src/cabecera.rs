@@ -1,7 +1,7 @@
 use anyhow::{ensure, Result};
 
 /// La firma del archivo: si no empieza con esto, no es un mapa de MVS.
-pub const MAGIC: [u8; 4] = *b"MVST";
+pub const MAGIC: [u8; 4] = *b"MVSR";
 
 /// La versión del formato que este binario lee y escribe.
 pub const VERSION: u16 = 1;

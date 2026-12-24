@@ -223,7 +223,7 @@ pub enum GameAction {
         y: i32,
     },
     /// El actor camina solo hacia una celda. Es la generalización de
-    /// `Haz::IrA`: el rumbo y los pasos son de la política del actor.
+    /// `GameAction::IrA`: el rumbo y los pasos son de la política del actor.
     #[serde(rename = "ir_a")]
     IrA {
         x: i32,
@@ -240,7 +240,7 @@ pub enum GameAction {
         #[serde(skip)]
         destinatario: Option<crate::EntityId>,
     },
-    /// El actor huye de una celda durante un número de turnos.
+    /// El actor huye de una celda durante un número de ticks.
     #[serde(rename = "huir")]
     Huir {
         x: i32,

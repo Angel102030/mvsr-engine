@@ -1,16 +1,19 @@
 # MVS-R — deterministic realtime 2D engine
 
-> **Language note:** This README is in English. The canonical documentation,
-> code identifiers, content and error messages are written in Spanish by
-> design; see [`README.es.md`](README.es.md) for the Spanish entry point and
-> the docs under [`docs/`](docs/).
+> **Language note:** This README is in English. The canonical documentation
+> and error messages are written in Spanish by design; code identifiers and
+> JSON keys include both Spanish and legacy English names. See
+> [`README.es.md`](README.es.md) for the Spanish entry point and the docs under
+> [`docs/`](docs/).
 
 MVS-R is a small **realtime-first, deterministic, data-driven** 2D top-down
 engine in Rust. Entities live on a grid with fixed-point positions (1024 units
 per cell); content is declarative JSON (manifests, maps, conditions, actions,
-offers) and the engine validates it hard before loading it. The engine is pure
-simulation: it does no I/O and never reads the wall clock — a driver decides
-when to advance ticks and how to present the world (`Mundo -> Marco -> driver`).
+offers) and the engine validates it hard before loading it. The simulation
+(`Mundo`) is pure: it does no I/O and never reads the wall clock — a driver
+decides when to advance ticks and how to present the world
+(`Mundo -> Marco -> driver`). Loading content (`faro`) and compiling maps
+(`mapa-mvsr`) are explicit calls outside the tick loop.
 
 This repository contains **only the engine**: no renderer, server, networking,
 game CLI or game content. It ships the minimal test corpus in `contenido/labs/`

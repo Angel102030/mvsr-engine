@@ -157,7 +157,7 @@ pub fn angulo(dx: i64, dy: i64) -> i32 {
 }
 
 /// Diferencia angular con envolvente: hacia cuánto y en qué sentido hay
-/// que girar de `desde` a `hacia`, en (-512..=512].
+/// que girar de `desde` a `hacia`, en [-512..=512].
 pub fn diferencia(desde: i32, hacia: i32) -> i32 {
     let d = hacia - desde;
     let m = d & (VUELTA - 1);
@@ -293,6 +293,7 @@ mod pruebas {
         assert_eq!(diferencia(0, 900), -124);
         assert_eq!(diferencia(900, 0), 124);
         assert_eq!(diferencia(0, 512), 512);
+        assert_eq!(diferencia(0, -512), -512);
     }
 
     #[test]

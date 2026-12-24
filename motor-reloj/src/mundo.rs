@@ -3430,21 +3430,9 @@ pub(crate) fn isqrt(n: i64) -> i64 {
     if n <= 0 {
         return 0;
     }
-    if n < (1i64 << 52) {
-        // Rango exacto en f64: sqrt IEEE se redondea correctamente y
-        // la corrección entera garantiza el piso exacto aunque el
-        // redondeo caiga a un lado del entero.
-        let mut x = (n as f64).sqrt() as i64;
-        while (x + 1) * (x + 1) <= n {
-            x += 1;
-        }
-        while x * x > n {
-            x -= 1;
-        }
-        return x;
-    }
     // Semilla por bits: cota superior holgada (x0 ≤ 2·√n), así
-    // Newton entero converge en pocas iteraciones (mismo resultado piso).
+    // Newton entero converge en pocas iteraciones al piso exacto.
+    // Sin flotantes: el núcleo entero no depende del redondeo f64.
     let bits = 64 - n.leading_zeros();
     let mut x = 1i64 << ((bits + 1) / 2);
     loop {

@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Manifiesto MVS-R",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "id",
     "name",
@@ -1194,6 +1195,20 @@
                 "type": "string",
                 "description": "Sprite del def, ruta relativa a la raíz del contenido (ej. gfx/ogro.png). Opcional; ausente = glifo ASCII."
               },
+              "gfx_torreta": {
+                "type": "string",
+                "description": "Sprite de la capa de torreta; el cliente lo dibuja rotado por el rumbo de cada punto de disparo sobre el casco."
+              },
+              "gfx_animacion": {
+                "type": "object",
+                "required": ["frames"],
+                "additionalProperties": false,
+                "properties": {
+                  "frames": { "type": "integer", "minimum": 1 },
+                  "fps": { "type": "number", "minimum": 0 }
+                },
+                "description": "Animación por frames del sprite del def (`frames` y `fps` opcional, default 6)."
+              },
               "name": {
                 "type": "string",
                 "description": "Nombre de presentación (M81); el panel/driver lo muestra en vez del id. Ausente = id."
@@ -1963,6 +1978,7 @@
       "additionalProperties": false,
       "properties": {
         "action": { "const": "add_var" },
+        "scope": { "enum": ["propio"], "description": "Alcance propio: suma a la var homónima de la entidad sujeto del hecho." },
         "var": { "type": "string" },
         "value": { "type": "integer" }
       }

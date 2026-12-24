@@ -294,6 +294,7 @@ fn giro_en_sitio_por_defecto() -> bool {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Entrada {
     id: String,
     pos: [i32; 2],
@@ -489,6 +490,16 @@ struct Entrada {
     /// HP al transformarse en el sitio hacia esta def (morph P1/D5).
     #[serde(default)]
     hp_al_transformar: crate::mundo::HpAlTransformar,
+    /// Presentación leída del JSON crudo por `glifos_de`; se aceptan
+    /// aquí para que el cierre de campos no las confunda con typos.
+    #[serde(default, rename = "gfx")]
+    _gfx: Option<String>,
+    #[serde(default, rename = "gfx_torreta")]
+    _gfx_torreta: Option<String>,
+    #[serde(default, rename = "gfx_animacion")]
+    _gfx_animacion: Option<serde_json::Value>,
+    #[serde(default, rename = "name")]
+    _name: Option<String>,
 }
 
 /// Generación pasiva declarada en la plantilla (M106).
@@ -727,6 +738,7 @@ fn radio_proy_de_def() -> i32 {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Spawn {
     entities: Vec<Entrada>,
 }
@@ -753,6 +765,49 @@ fn huella_manifiesto(texto: &str) -> String {
     }
     format!("{h:016x}")
 }
+
+/// Claves que el manifiesto acepta en la raíz. Es el contrato cerrado
+/// del schema (`docs/schemas/mvsr-manifest.schema.json`); cualquier otra
+/// es error duro (un typo no puede caer en un default silencioso).
+const CLAVES_RAIZ: &[&str] = &[
+    "id",
+    "name",
+    "version",
+    "description",
+    "engine",
+    "tick_hz",
+    "seed",
+    "pack_frontend",
+    "vista_entidades_globales",
+    "capas_z",
+    "dominios",
+    "capacidades",
+    "jugador",
+    "mapa",
+    "tiles",
+    "tile_ids",
+    "items",
+    "proyectiles",
+    "sprites",
+    "solidos",
+    "spawn",
+    "vars",
+    "stocks",
+    "hud_vars",
+    "ruta",
+    "plantillas",
+    "recompensa_kill",
+    "recompensa_oleada",
+    "ayuda",
+    "cron",
+    "objetivo",
+    "fin",
+    "eventos",
+    "respawns",
+    "bandas",
+    "ambiente",
+    "feed",
+];
 
 fn cargar_manifiesto_id(
     raiz: &PathBuf,
@@ -791,6 +846,17 @@ fn cargar_manifiesto_id(
         }
     }
     quitar_comentarios(&mut valor);
+    {
+        let mapa = valor.as_object().with_context(|| {
+            format!("{id_juego}: el manifiesto raíz debe ser un objeto JSON")
+        })?;
+        for clave in mapa.keys() {
+            ensure!(
+                CLAVES_RAIZ.contains(&clave.as_str()),
+                "{id_juego}: clave desconocida en la raíz del manifiesto: '{clave}'"
+            );
+        }
+    }
     // B3 (purga M106): las claves retiradas por P0/P1/P2 son error
     // duro de carga en cualquier seccion (no aviso del pase crudo):
     // el contrato ya no las acepta y fingir que cargan es la deriva
@@ -900,8 +966,13 @@ fn cargar_manifiesto_id(
             format!("{id_juego}: `capas_z` debe ser `true` u omitirse")
         })?,
     };
-    let hz = valor["tick_hz"].as_u64().unwrap_or(20);
-    ensure!(hz > 0, "tick_hz debe ser mayor a 0");
+    let hz = match valor.get("tick_hz") {
+        None => 20,
+        Some(crudo) => crudo.as_u64().with_context(|| {
+            format!("{id_juego}: `tick_hz` debe ser un entero >= 1 (no {crudo})")
+        })?,
+    };
+    ensure!(hz > 0, "{id_juego}: `tick_hz` debe ser mayor a 0");
     // Capacidades (M92.1): registro cerrado de dimensiones de ítem
     // (`masa`/`volumen`/…); un nombre usado y no declarado es error.
     let capacidades = crate::item::RegistroCapacidades::desde_manifest(&valor, id_juego)?;
@@ -958,12 +1029,13 @@ fn cargar_manifiesto_id(
         }
     }
     let items_nombres: HashSet<String> = items.keys().cloned().collect();
-    let semilla = semilla_forzada.or_else(|| {
-        valor
-            .pointer("/seed")
-            .and_then(serde_json::Value::as_u64)
-            .or(Some(0))
-    }).unwrap_or(0);
+    let semilla_manifiesto = match valor.get("seed") {
+        None => 0,
+        Some(crudo) => crudo.as_u64().with_context(|| {
+            format!("{id_juego}: `seed` debe ser un entero >= 0 (no {crudo})")
+        })?,
+    };
+    let semilla = semilla_forzada.unwrap_or(semilla_manifiesto);
     // Override por --seed para sesiones rápidas; el manifiesto manda
     // cuando no se pasa el flag.
     // La igualación schema↔loader: el schema exige id/name/version/
@@ -7761,6 +7833,73 @@ mod pruebas {
         let mut negativa = base();
         negativa.hereda_velocidad = -1;
         assert!(armar_proyectil("lab", negativa, &vars).is_err());
+    }
+
+    #[test]
+    fn raiz_y_spawn_rechazan_claves_desconocidas_y_tipos_malos() {
+        let ruta = std::env::temp_dir().join(format!("mvsr-manifiesto-cerrado-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        let escribir = |extra_raiz: &str, campos_entidad: &str| {
+            std::fs::write(
+                casa.join("manifest.json"),
+                format!(
+                    r#"{{"id":"x","engine":"mvsr","version":"0","name":"x","description":"x"{extra_raiz},"spawn":{{"entities":[{{"id":"a","pos":[0,0]{campos_entidad}}}]}}}}"#
+                ),
+            )
+            .unwrap();
+        };
+        escribir(r#","clave_inventada":true"#, "");
+        let error = cargar(&ruta, "x").err().expect("clave raíz desconocida");
+        assert!(error.to_string().contains("clave desconocida"), "{error}");
+        escribir(r#","tick_hz":"20""#, "");
+        let error = cargar(&ruta, "x").err().expect("tick_hz texto");
+        assert!(error.to_string().contains("tick_hz"), "{error}");
+        escribir(r#","tick_hz":0"#, "");
+        let error = cargar(&ruta, "x").err().expect("tick_hz cero");
+        assert!(error.to_string().contains("tick_hz"), "{error}");
+        escribir(r#","seed":"x""#, "");
+        let error = cargar(&ruta, "x").err().expect("seed texto");
+        assert!(error.to_string().contains("seed"), "{error}");
+        escribir("", r#","velmax":3"#);
+        let error = cargar(&ruta, "x").err().expect("campo desconocido en spawn");
+        assert!(format!("{error:#}").contains("velmax"), "{error:#}");
+        // La presentación que el driver lee del JSON crudo sigue aceptada.
+        escribir("", r#","gfx":"gfx/a.png","gfx_torreta":"gfx/t.png","gfx_animacion":{"frames":4,"fps":6.0},"name":"A""#);
+        cargar(&ruta, "x").unwrap_or_else(|error| panic!("presentación del spawn carga: {error:#}"));
+        let _ = std::fs::remove_dir_all(&ruta);
+    }
+
+    #[test]
+    fn schema_raiz_coincide_con_las_claves_del_faro() {
+        let ruta = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/schemas/mvsr-manifest.schema.json");
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(ruta).expect("schema")).expect("json");
+        assert_eq!(
+            schema["additionalProperties"],
+            serde_json::json!(false),
+            "la raíz del schema es cerrada"
+        );
+        let propiedades: Vec<&str> = schema["properties"]
+            .as_object()
+            .expect("properties")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let mut esperadas = CLAVES_RAIZ.to_vec();
+        esperadas.sort_unstable();
+        let mut reales = propiedades;
+        reales.sort_unstable();
+        assert_eq!(esperadas, reales, "schema y CLAVES_RAIZ no divergen");
+        let entrada = &schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"];
+        assert!(entrada["gfx_torreta"].is_object());
+        assert!(entrada["gfx_animacion"].is_object());
+        assert!(
+            schema["$defs"]["accionVarEvento"]["properties"]["scope"].is_object(),
+            "eventos admite add_var con scope propio"
+        );
     }
 }
 

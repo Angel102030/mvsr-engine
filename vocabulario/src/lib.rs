@@ -19,14 +19,9 @@ pub mod color;
 pub mod def;
 pub mod events;
 pub mod id;
-pub mod rasgo;
-pub mod stats;
 pub mod vari;
 
 pub use casilla::{CasillaAlCero, CasillaDef, ContenedorDef};
 pub use color::ColorName;
-pub use def::{Orden};
 pub use id::EntityId;
-pub use rasgo::{PESO_MAX, PESO_MIN, Pesos, Rasgo};
-pub use stats::Stats;
 pub use vari::{VarDef, VarLimite};
