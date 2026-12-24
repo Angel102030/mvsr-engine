@@ -723,6 +723,11 @@ pub struct Entidad {
     pub embarque_ultima_dist2: i64,
     /// Ticks seguidos sin acercarse al vehículo (aborta a los 90).
     pub embarque_sin_progreso: u32,
+    /// Bits de ejes que el integrador del tick anterior trabó contra el
+    /// terreno (1 = x, 2 = y). Runtime: no viaja en el save; permite al
+    /// steering `avanza` soltar un componente lateral mínimo hacia el
+    /// waypoint cuando la proyección sobre el rumbo queda en un eje puro.
+    pub bloqueo_ejes: u8,
     /// Cadencia de rotación del facing en unidades de ángulo/tick;
     /// `None` = cuerpo sin orientación (el `rumbo` no existe para él).
     /// Antes este campo se llamaba `giro` y era la agilidad.

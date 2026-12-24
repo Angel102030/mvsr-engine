@@ -1762,6 +1762,7 @@ impl Mundo {
             embarque_limite: 0,
             embarque_ultima_dist2: i64::MAX,
             embarque_sin_progreso: 0,
+            bloqueo_ejes: 0,
             giro: cuerpo.giro.map(|cadencia| cadencia.clamp(0, 1024)),
             avanza: cuerpo.avanza,
             anclado: cuerpo.anclado,
