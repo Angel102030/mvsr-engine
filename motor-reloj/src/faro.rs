@@ -793,6 +793,7 @@ const CLAVES_RAIZ: &[&str] = &[
     "spawn",
     "vars",
     "stocks",
+    "equipos",
     "hud_vars",
     "ruta",
     "plantillas",
@@ -1339,6 +1340,7 @@ fn cargar_manifiesto_id(
     // Stocks y recetas antes de consumir las entradas: el coste de una
     // receta se valida contra los stocks declarados.
     let mut mundo = cargar_stocks(id_juego, mundo, &valor)?;
+    mundo = cargar_equipos(id_juego, mundo, &valor)?;
     let recetas = armar_recetas(
         id_juego,
         &spawn.entities,
@@ -3833,6 +3835,47 @@ fn cargar_stocks(
         defs.insert(bando, armadas);
     }
     Ok(mundo.con_stocks(defs))
+}
+
+/// Carga el mapa explícito `equipos` (equipo -> lista de bandos). Es la
+/// única fuente de alianzas de combate/percepción; ausente = cada bando
+/// es su propio equipo. Valida contra los bandos declarados en `stocks`,
+/// sin duplicados ni equipos vacíos.
+fn cargar_equipos(
+    id_juego: &str,
+    mundo: crate::Mundo,
+    valor: &serde_json::Value,
+) -> anyhow::Result<crate::Mundo> {
+    let Some(crudo) = valor.pointer("/equipos") else {
+        return Ok(mundo);
+    };
+    let jsons: std::collections::BTreeMap<String, Vec<String>> =
+        serde_json::from_value(crudo.clone())
+            .with_context(|| format!("{id_juego}: 'equipos' inválido"))?;
+    ensure!(!jsons.is_empty(), "{id_juego}: 'equipos' está vacío");
+    let mut por_bando: HashMap<String, String> = HashMap::new();
+    for (equipo, bandos) in jsons {
+        ensure!(!equipo.is_empty(), "{id_juego}: 'equipos' con equipo vacío");
+        ensure!(
+            !bandos.is_empty(),
+            "{id_juego}: el equipo '{equipo}' no declara bandos"
+        );
+        for bando in bandos {
+            ensure!(
+                !bando.is_empty(),
+                "{id_juego}: el equipo '{equipo}' lista un bando vacío"
+            );
+            ensure!(
+                mundo.stocks_def.contains_key(&bando),
+                "{id_juego}: el equipo '{equipo}' lista el bando '{bando}', que no está en `stocks`"
+            );
+            ensure!(
+                por_bando.insert(bando.clone(), equipo.clone()).is_none(),
+                "{id_juego}: el bando '{bando}' aparece en más de un equipo"
+            );
+        }
+    }
+    Ok(mundo.con_equipos(por_bando))
 }
 
 /// Recetas de producción (M79 C3): cada def productor declara qué
@@ -7636,6 +7679,10 @@ mod pruebas {
             schema["properties"]["capacidades"].is_object(),
             "el manifiesto declara capacidades (M92.1)"
         );
+        assert!(
+            schema["properties"]["equipos"].is_object(),
+            "el manifiesto declara equipos explícitos"
+        );
         let item = &schema["properties"]["items"]["additionalProperties"]["properties"];
         for campo in ["tags", "modificadores", "ataque", "uso", "dimensiones"] {
             assert!(
@@ -7777,6 +7824,92 @@ mod pruebas {
             "stocks": {"azul": {"chatarra": {"init": 10, "min": 60, "max": 50}}}
         });
         assert!(cargar_stocks("lab", crate::Mundo::nuevo(7), &malo).is_err());
+    }
+
+    #[test]
+    fn equipos_explicitos_validan_contra_stocks_y_sus_bandos() {
+        let valor = serde_json::json!({
+            "stocks": {
+                "azul": {"cash": {"init": 10, "min": 0, "max": 50}},
+                "azul-2": {"cash": {"init": 10, "min": 0, "max": 50}},
+                "rojo": {"cash": {"init": 10, "min": 0, "max": 50}}
+            },
+            "equipos": {"azul": ["azul", "azul-2"], "rojo": ["rojo"]}
+        });
+        let mundo = cargar_stocks("lab", crate::Mundo::nuevo(7), &valor)
+            .and_then(|m| cargar_equipos("lab", m, &valor))
+            .unwrap();
+        assert_eq!(mundo.equipo_de_bando("azul-2"), "azul");
+        assert!(mundo.mismo_equipo(Some("azul"), Some("azul-2")));
+        assert!(!mundo.mismo_equipo(Some("azul"), Some("rojo")));
+        assert_eq!(mundo.equipos_por_bando()["azul-2"], "azul");
+
+        // Bando inexistente, duplicado, equipo vacío y lista vacía: duros.
+        for malo in [
+            serde_json::json!({"azul": ["azul", "fantasma"]}),
+            serde_json::json!({"azul": ["azul"], "otro": ["azul"]}),
+            serde_json::json!({"azul": []}),
+        ] {
+            let valor = serde_json::json!({
+                "stocks": {
+                    "azul": {"cash": {"init": 10, "min": 0, "max": 50}},
+                    "azul-2": {"cash": {"init": 10, "min": 0, "max": 50}}
+                },
+                "equipos": malo
+            });
+            let mundo = cargar_stocks("lab", crate::Mundo::nuevo(7), &valor).unwrap();
+            assert!(cargar_equipos("lab", mundo, &valor).is_err());
+        }
+
+        // Sin `equipos`, cada bando es su propio equipo.
+        let valor = serde_json::json!({
+            "stocks": {"azul": {}, "azul-2": {}}
+        });
+        let mundo = cargar_stocks("lab", crate::Mundo::nuevo(7), &valor)
+            .and_then(|m| cargar_equipos("lab", m, &valor))
+            .unwrap();
+        assert_eq!(mundo.equipo_de_bando("azul-2"), "azul-2");
+        assert!(!mundo.mismo_equipo(Some("azul"), Some("azul-2")));
+    }
+
+    #[test]
+    fn count_por_bando_cuenta_todo_el_equipo() {
+        let ruta = std::env::temp_dir().join(format!("mvsr-count-equipo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        std::fs::write(
+            casa.join("manifest.json"),
+            r#"{
+                "id":"x","engine":"mvsr","version":"0","name":"x","description":"x",
+                "stocks":{"azul":{},"azul-2":{},"rojo":{}},
+                "equipos":{"alianza":["azul","azul-2"],"rojo":["rojo"]},
+                "spawn":{"entities":[
+                    {"id":"a","pos":[0,0],"bando":"azul"},
+                    {"id":"a2","pos":[1024,0],"bando":"azul-2"},
+                    {"id":"r","pos":[2048,0],"bando":"rojo"}
+                ]}
+            }"#,
+        )
+        .unwrap();
+        let manifiesto = cargar(&ruta, "x").expect("carga equipos");
+        let cuenta = |bando: &str, gte: i32| vocabulario::events::Condition::Count {
+            mob: None,
+            bando: Some(bando.to_string()),
+            gte: Some(gte),
+            lte: None,
+            radius: None,
+            area: None,
+            de: None,
+            mas_cerca_de: None,
+            que_de: None,
+        };
+        assert!(manifiesto.mundo.cumple(&cuenta("azul", 2)));
+        assert!(manifiesto.mundo.cumple(&cuenta("azul-2", 2)));
+        assert!(!manifiesto.mundo.cumple(&cuenta("azul", 3)));
+        assert!(manifiesto.mundo.cumple(&cuenta("rojo", 1)));
+        assert!(!manifiesto.mundo.cumple(&cuenta("rojo", 2)));
+        let _ = std::fs::remove_dir_all(&ruta);
     }
 
     #[test]

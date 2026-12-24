@@ -414,7 +414,7 @@ impl Mundo {
                                     && v.capacidad_volumen > 0
                                     && u.capacidad_volumen == 0
                                     && u.pasajeros.is_empty()
-                                    && u.bando == v.bando
+                                    && self.mismo_equipo(u.bando.as_deref(), v.bando.as_deref())
                                     && self.volumen_ocupada(*vehiculo) + u.volumen as i64
                                         <= v.capacidad_volumen as i64
                             }
@@ -664,7 +664,7 @@ impl Mundo {
                                     {
                                         continue;
                                     }
-                                    if !admite_bando_ataque(
+                                    if !self.admite_bando_ataque(
                                         ataque.solo_mismo_bando,
                                         ataque.admite_mismo_bando,
                                         origen.bando.as_deref(),
@@ -1013,7 +1013,9 @@ impl Mundo {
         let pos_de = &scratch.tabla_ids;
         // Cubos del tick (M105 C2): los locks con radio barren solo
         // su vecindario; sin radio el barrido sigue completo.
-        scratch.claves.reiniciar(&self.entidades, Some(&self.nombres));
+        scratch
+            .claves
+            .reiniciar(&self.entidades, Some(&self.nombres), &self.equipos);
         let claves = &scratch.claves;
         let cubos = CubosTick::nuevo_por_bando(&self.entidades, claves, &mut scratch.cubos_pool);
         let mut plantillas_idx: FastMap<String, usize> =
@@ -3539,7 +3541,7 @@ impl Mundo {
                         // dueño no excluye a nadie.
                         continue;
                     }
-                    if !admite_bando_ataque(
+                    if !self.admite_bando_ataque(
                         false,
                         proyectil.admite_mismo_bando,
                         bando_dueño,

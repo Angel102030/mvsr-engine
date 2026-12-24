@@ -810,7 +810,7 @@ impl Mundo {
                 }
                 // Bando y LOS al final: solo los candidatos dentro
                 // del radio pagan memcmp/raycast.
-                if !admite_bando_ataque(
+                if !self.admite_bando_ataque(
                     false,
                     admite_mismo_bando,
                     bando.as_deref(),
@@ -1610,7 +1610,7 @@ impl Mundo {
         if !visible {
             return Err(MotivoDesignacion::SinVision);
         }
-        if !admite_bando_ataque(
+        if !self.admite_bando_ataque(
             ataque.solo_mismo_bando,
             ataque.admite_mismo_bando,
             actor_e.bando.as_deref(),
