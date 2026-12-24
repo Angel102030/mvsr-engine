@@ -7286,7 +7286,6 @@ mod tests_debug {
                     },
                 )]),
                 al_cero: None,
-                damage_types: Default::default(),
             }),
             ..TileDef::default()
         };

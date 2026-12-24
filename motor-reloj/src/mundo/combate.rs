@@ -1662,7 +1662,7 @@ pub(super) fn aplicar_a_stat(stats: &mut Estadisticas, modificador: Modificador)
 /// Monto resuelto de un golpe tipado (M90): la víctima declara un
 /// porcentaje por tipo (100 = neutro, 0 = inmune, >100 = débil);
 /// un tipo no declarado cae a la llave `default` si existe (el
-/// `default: 0` de la tala de MVST) y si no, a neutro. Entero
+/// default legado de tala) y si no, a neutro. Entero
 /// truncado, nunca negativo: es la única puerta por la que un tipo
 /// se convierte en números, para todo vehículo de daño.
 pub(super) fn monto_tipado(base: i32, tipo: Option<&str>, resistencias: &HashMap<String, i32>) -> i32 {

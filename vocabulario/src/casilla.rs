@@ -1,7 +1,6 @@
-//! Casilla y contenedor declarados (D7 purga M106): la gramática que
-//! turnos y reloj comparten, subida una sola vez al crate común para
-//! que ningún motor mantenga su copia. Puro datos; cada runtime
-//! resuelve lo suyo (glifo vs id, pila vs capas) sobre esta forma.
+//! Casilla y contenedor declarados (D7 purga M106): puro datos del
+//! contenido MVS-R; el runtime resuelve la transición y los contenedores
+//! sobre esta forma.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -11,11 +10,8 @@ use crate::def::DropSpec;
 use crate::vari::VarDef;
 
 /// Bloque `casilla` de un tile: contadores propios y transición única
-/// al caer una var a cero. `tile` del `al_cero` es el nombre del tile
-/// destino en el manifiesto de cada motor (en turnos, un glifo de un
-/// carácter, validado al cargar el tileset; en reloj, su id).
-/// `damage_types` solo lo consume el motor de turnos (porcentaje por
-/// tipo de daño); el reloj lo ignora si se declara.
+/// al caer una var a cero. `tile` del `al_cero` es el id del tile
+/// destino en el manifiesto, validado al cargar el catálogo.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CasillaDef {
@@ -23,8 +19,6 @@ pub struct CasillaDef {
     pub vars: BTreeMap<String, VarDef>,
     #[serde(default, rename = "al_cero")]
     pub al_cero: Option<CasillaAlCero>,
-    #[serde(default, rename = "damage_types")]
-    pub damage_types: HashMap<String, u32>,
 }
 
 /// Transición al llegar la var nombrada a cero: a qué tile cambia la

@@ -175,7 +175,7 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn acepta_el_subconjunto_y_rechaza_campos_de_mvs_t() {
+    fn acepta_el_subconjunto_y_rechaza_campos_ajenos() {
         let item: ItemDef = serde_json::from_value(serde_json::json!({
             "name": "Baya",
             "symbol": "b",
