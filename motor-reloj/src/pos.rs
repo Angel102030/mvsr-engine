@@ -3,7 +3,8 @@
 pub const DENSIDAD: i32 = 1024;
 
 /// Posición en unidades fijas enteras. Rango práctico: ±2.1M celdas por
-/// eje (`i32 / DENSIDAD`). El desborde envuelve (determinista), nunca paniquea.
+/// eje (`i32 / DENSIDAD`). Los constructores saturan en los extremos;
+/// `desplazar` envuelve (determinista). Ninguna operación paniquea.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Pos {
     pub x: i32,
@@ -16,7 +17,7 @@ impl Pos {
     }
 
     pub const fn desde_celda(x: i32, y: i32) -> Self {
-        Self::new(x * DENSIDAD, y * DENSIDAD)
+        Self::new(x.saturating_mul(DENSIDAD), y.saturating_mul(DENSIDAD))
     }
 
     /// Centro de la celda (M84): la construcción y los objetivos de
@@ -51,6 +52,12 @@ mod pruebas {
         let pos = Pos::centro_celda(i32::MAX, i32::MIN);
         assert_eq!(pos.x, i32::MAX);
         assert_eq!(pos.y, i32::MIN + 512);
+    }
+
+    #[test]
+    fn desde_celda_satura_en_los_extremos() {
+        let pos = Pos::desde_celda(i32::MAX, i32::MIN);
+        assert_eq!(pos, Pos::new(i32::MAX, i32::MIN));
     }
 
     #[test]

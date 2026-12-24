@@ -89,7 +89,8 @@ fn aplicar_descanso_torreta(
 impl Mundo {
     /// Un tick: órdenes, steering por def, rozamiento, integración,
     /// colisión por eje contra el mapa, proyectiles y sus colisiones.
-    /// Sin RNG ni flotantes.
+    /// Sin E/S, reloj de pared ni flotantes; el RNG determinista del
+    /// mundo solo se consume donde el contenido lo pide.
     pub fn paso(&mut self, ordenes: &[Orden]) {
         let _ = self.paso_interno(ordenes);
     }
@@ -2913,13 +2914,12 @@ impl Mundo {
             let sep = scratch.sep[i];
             let vx = sep.vx as i64;
             let vy = sep.vy as i64;
-            let vel_mag = ((vx * vx + vy * vy) as f64).sqrt() as i64;
+            let vel_mag = super::isqrt(vx * vx + vy * vy);
             let lim = vel_mag.max(256);
             let mag2 = ex * ex + ey * ey;
             if mag2 > lim * lim {
-                let escala = lim as f64 / (mag2 as f64).sqrt();
-                scratch.sep_empuje[i] =
-                    ((ex as f64 * escala) as i64, (ey as f64 * escala) as i64);
+                let mag = super::isqrt(mag2).max(1);
+                scratch.sep_empuje[i] = (ex * lim / mag, ey * lim / mag);
             }
         }
         let mut anclado_confinado = false;
