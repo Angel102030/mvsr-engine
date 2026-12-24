@@ -792,7 +792,7 @@ fn primer_cuerpo_en_linea(
         {
             continue;
         }
-        if !crate::mundo::admite_bando_ataque(
+        if !mundo.admite_bando_ataque(
             ataque.solo_mismo_bando,
             ataque.admite_mismo_bando,
             actor.bando.as_deref(),
@@ -874,7 +874,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             }
             // El ataque declara si admite el mismo bando; sin bando no
             // hay relación que excluir (misma regla que el daño).
-            if !crate::mundo::admite_bando_ataque(
+            if !mundo.admite_bando_ataque(
                 ataque.solo_mismo_bando,
                 ataque.admite_mismo_bando,
                 origen.bando.as_deref(),

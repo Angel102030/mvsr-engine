@@ -18302,3 +18302,31 @@ fn item_equipado_aporta_capas_y_su_orden_es_determinista() {
     // piel vacía; sin coraza no hay más capas -> 4 a hp.
     assert_eq!(estado(&mundo), (Some(0), Some(8), Some(14)));
 }
+
+#[test]
+fn mismo_equipo_usa_el_mapa_explicito_y_no_sufijos_del_nombre() {
+    let mundo = Mundo::nuevo(7).con_equipos(HashMap::from([
+        ("azul".to_string(), "alianza-azul".to_string()),
+        ("azul-2".to_string(), "alianza-azul".to_string()),
+        ("rojo".to_string(), "rojo".to_string()),
+        ("rojo-2".to_string(), "rojo".to_string()),
+    ]));
+    assert_eq!(mundo.equipo_de_bando("azul"), "alianza-azul");
+    assert_eq!(mundo.equipo_de_bando("azul-2"), "alianza-azul");
+    assert_eq!(mundo.equipo_de_bando("rojo-2"), "rojo");
+    assert_eq!(mundo.equipo_de_bando("sin-declarar"), "sin-declarar");
+    assert!(mundo.mismo_equipo(Some("azul"), Some("azul-2")));
+    assert!(!mundo.mismo_equipo(Some("azul"), Some("rojo-2")));
+    assert!(!mundo.mismo_equipo(Some("azul"), None));
+    assert!(!mundo.admite_bando_ataque(false, false, Some("azul"), Some("azul-2")));
+    assert!(mundo.admite_bando_ataque(true, false, Some("azul"), Some("azul-2")));
+    assert!(mundo.admite_bando_ataque(false, false, Some("azul"), Some("rojo-2")));
+    assert!(!mundo.admite_bando_ataque(true, false, Some("azul"), Some("rojo-2")));
+
+    // Nombres con sufijo numérico NO crean equipo por sí solos: sin
+    // mapa explícito son bandos distintos.
+    let sin_mapa = Mundo::nuevo(7);
+    assert_eq!(sin_mapa.equipo_de_bando("azul-2"), "azul-2");
+    assert!(!sin_mapa.mismo_equipo(Some("azul"), Some("azul-2")));
+
+}

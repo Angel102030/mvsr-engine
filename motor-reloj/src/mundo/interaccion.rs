@@ -310,7 +310,7 @@ impl Mundo {
                 (v.bando.clone(), v.capacidad_volumen as i64)
             };
             let ocupada = self.volumen_ocupada(vehiculo);
-            let cabe = bando_u == bando_v
+            let cabe = self.mismo_equipo(bando_u.as_deref(), bando_v.as_deref())
                 && capacidad_v > 0
                 && capacidad_u == 0
                 && !lleva
