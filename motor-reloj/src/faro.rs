@@ -793,6 +793,7 @@ const CLAVES_RAIZ: &[&str] = &[
     "spawn",
     "vars",
     "stocks",
+    "equipos",
     "hud_vars",
     "ruta",
     "plantillas",
@@ -7678,6 +7679,10 @@ mod pruebas {
             schema["properties"]["capacidades"].is_object(),
             "el manifiesto declara capacidades (M92.1)"
         );
+        assert!(
+            schema["properties"]["equipos"].is_object(),
+            "el manifiesto declara equipos explícitos"
+        );
         let item = &schema["properties"]["items"]["additionalProperties"]["properties"];
         for campo in ["tags", "modificadores", "ataque", "uso", "dimensiones"] {
             assert!(
@@ -7865,6 +7870,46 @@ mod pruebas {
             .unwrap();
         assert_eq!(mundo.equipo_de_bando("azul-2"), "azul-2");
         assert!(!mundo.mismo_equipo(Some("azul"), Some("azul-2")));
+    }
+
+    #[test]
+    fn count_por_bando_cuenta_todo_el_equipo() {
+        let ruta = std::env::temp_dir().join(format!("mvsr-count-equipo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        std::fs::write(
+            casa.join("manifest.json"),
+            r#"{
+                "id":"x","engine":"mvsr","version":"0","name":"x","description":"x",
+                "stocks":{"azul":{},"azul-2":{},"rojo":{}},
+                "equipos":{"alianza":["azul","azul-2"],"rojo":["rojo"]},
+                "spawn":{"entities":[
+                    {"id":"a","pos":[0,0],"bando":"azul"},
+                    {"id":"a2","pos":[1024,0],"bando":"azul-2"},
+                    {"id":"r","pos":[2048,0],"bando":"rojo"}
+                ]}
+            }"#,
+        )
+        .unwrap();
+        let manifiesto = cargar(&ruta, "x").expect("carga equipos");
+        let cuenta = |bando: &str, gte: i32| vocabulario::events::Condition::Count {
+            mob: None,
+            bando: Some(bando.to_string()),
+            gte: Some(gte),
+            lte: None,
+            radius: None,
+            area: None,
+            de: None,
+            mas_cerca_de: None,
+            que_de: None,
+        };
+        assert!(manifiesto.mundo.cumple(&cuenta("azul", 2)));
+        assert!(manifiesto.mundo.cumple(&cuenta("azul-2", 2)));
+        assert!(!manifiesto.mundo.cumple(&cuenta("azul", 3)));
+        assert!(manifiesto.mundo.cumple(&cuenta("rojo", 1)));
+        assert!(!manifiesto.mundo.cumple(&cuenta("rojo", 2)));
+        let _ = std::fs::remove_dir_all(&ruta);
     }
 
     #[test]

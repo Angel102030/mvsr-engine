@@ -336,7 +336,7 @@ en M82.1c y solo los saves v≤23 lo migran al cargar:
 - Transporte: `Embarcar { vehiculo, vigencia }` persigue al vehículo
   hasta su radio y suspende a la unidad adentro (sin IA, movimiento,
   torretas, visión ni daño; conserva identidad/HP/vars) si cabe por
-  volumen y bando; `Desembarcar { vehiculo, pasajero? }` baja a uno o
+  volumen y mismo equipo; `Desembarcar { vehiculo, pasajero? }` baja a uno o
   a todos en espiral determinista junto al casco, sin importar la
   velocidad. Al morir el vehículo manda `transporte_al_morir`; sin
   sitio de desembarque, el pasajero muere. Anidado prohibido en v1.
@@ -348,7 +348,7 @@ en M82.1c y solo los saves v≤23 lo migran al cargar:
   no lo acepta (`validate` lo marca).
 - El `solo_objetivo` del proyectil ya es transparente a muros/cuerpos
   (visión D6); `ninguna` es portador/fantasma; con `al_expirar` daña en
-  área al TTL con filtro de dueño/bando.
+  área al TTL con filtro de dueño/equipo.
 - **Daño tipado (M90, contra cuerpos):** un ataque o plantilla puede
   declarar `canal: "<tipo>"` (nombre libre; ausente = neutro) y un
   spawn declara `resistencias: {"<tipo>": pct}` en porcentaje entero
@@ -599,18 +599,47 @@ entidades. No es una segunda pizarra: es la misma idea de `vars` con
 ] }
 ```
 
-- `bando` es un string no vacío; sin él la entidad no tiene equipo.
+- `bando` es un string no vacío; sin él la entidad no pertenece a ningún
+  bando ni equipo.
 - `stocks` declara los bandos; un `bando` de spawn que no exista ahí es
   error duro de carga. Un bando con `{}` es válido (sin recursos).
 - `init`/`min`/`max` siguen la regla de `vars`; el motor recorta al
   escribir con `VarDestino::Bando(String)`.
-- El catálogo no ofrece `atacar` contra un aliado del mismo bando; sin
-  bando no hay filtro. El steering `Cercano` aplica la misma regla.
+- El catálogo no ofrece `atacar` contra un aliado del mismo equipo; sin
+  bando no hay filtro. El steering `Cercano` aplica la misma regla. Si el
+  manifiesto declara `equipos`, "mismo bando" significa "mismo equipo"
+  (ver abajo).
 - La orden `var` sigue siendo global/entidad; los
   stocks se leen en `estado` y su escritura por comando entra con el
   RTS (C3).
 - Save v13: `stocks_def`/`stocks` viajan en el sobre y `bando` viaja
   con cada entidad. Un save v12 carga con defaults (sin equipos).
+
+### Equipos explícitos (alianzas)
+
+Por defecto cada bando de `stocks` es su propio equipo. El manifiesto puede
+declarar `equipos` como mapa `equipo -> [bandos]` para agrupar bandos aliados
+sin depender de sufijos del nombre:
+
+```json
+"stocks": { "azul": {}, "azul-2": {}, "rojo": {} },
+"equipos": { "alianza-azul": ["azul", "azul-2"], "rojo": ["rojo"] }
+```
+
+- Cada bando listado debe existir en `stocks` y no puede aparecer en dos
+  equipos; un equipo o su lista no pueden estar vacíos. Un bando no listado
+  es su propio equipo.
+- `Mundo::mismo_equipo` gobierna ataque/área (`admite_mismo_bando`,
+  `solo_mismo_bando`), percepción, designación y transporte: dos bandos del
+  mismo equipo son aliados; sin `equipos`, el comportamiento es idéntico al
+  histórico (mismo bando = mismo nombre).
+- `Condition::Count` con filtro `bando` cuenta todos los cuerpos cuyo equipo
+  coincide con el del bando nombrado.
+- El servidor publica `equipos_por_bando()` (mapa `bando -> equipo`, con todos
+  los bandos de `stocks`, ordenado) en la bienvenida para que los clientes no
+  adivinen aliados por el nombre.
+- `equipos` es contenido estático: no viaja en el save; se rehidrata del
+  manifiesto y el `manifiesto_hash` detecta cambios.
 
 ### Pathfinding y mover-a-punto (M79 C2)
 
@@ -1204,9 +1233,10 @@ misil en el motor.
 **`admite_mismo_bando` (2026-12-20 — política de bando del filtro)**:
 `"admite_mismo_bando": true` en un `ataque` (y opcional en su
 `area` o en el `al_expirar` de la plantilla) permite que el blanco y
-el daño incluyan al mismo bando (fuego amigo). Default `false`: solo
-hostiles. Se excluye solo cuando ambos cuerpos declaran el mismo bando;
-sin bando no hay relación que excluir (semántica histórica); el `dueño`
+el daño incluyan al mismo bando/equipo (fuego amigo). Default `false`: solo
+hostiles. Se excluye solo cuando ambos cuerpos declaran el mismo bando (o
+pertenecen al mismo equipo según `equipos`); sin bando no hay relación que
+excluir (semántica histórica); el `dueño`
 sigue inmune aparte. El mismo `admite_bando_ataque` gobierna catálogo
 `Atacar`, selector automático de torreta, colisión directa de
 proyectil, daño instantáneo y área. En `ImpactoArea` es opcional:
@@ -1220,7 +1250,7 @@ desde la def fresca.
 
 **`solo_mismo_bando` (2026-12-23 — apoyo aliado)**: `"solo_mismo_bando":
 true` en un `ataque` instantáneo sin `area` limita el blanco al mismo
-bando (reparación/soporte aliado), excluyendo hostiles y neutros; toma
+bando/equipo (reparación/soporte aliado), excluyendo hostiles y neutros; toma
 precedencia sobre `admite_mismo_bando`. `AtaqueDef::admite_bando`
 centraliza la regla para catálogo, selector automático, designación y
 la orden `atacar` del cliente (que además filtra las unidades que no
@@ -1261,7 +1291,7 @@ compartida `{"action":"affect_area","dx":D,"dy":D,"radius":R,
 compartido y el faro los pasa a unidades 1024; `effects` debe ser
 exactamente un `damage` positivo (estímulos/otras capas quedan fuera).
 Sin `jugador` es error de carga; el asiento no se daña a sí mismo ni a
-su bando y el driver recibe `Effect::Explosion`. Es el mismo primitivo
+su equipo y el driver recibe `Effect::Explosion`. Es el mismo primitivo
 que `al_expirar` y `AtaqueDef.area`, no un sistema aparte.
 
 **`fric` (M80.3 — inercia compartida)**: `"fric": N` (0..=1024) aplica
