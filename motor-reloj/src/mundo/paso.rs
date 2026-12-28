@@ -919,11 +919,7 @@ impl Mundo {
                     // ignorada (nada de estado inventado por el mundo).
                     match destino {
                         VarDestino::Global => {
-                            if let Some(def) = self.vars_globales_def.get(nombre).cloned() {
-                                let actual = self.vars.get(nombre).copied().unwrap_or(def.init);
-                                self.vars
-                                    .insert(nombre.clone(), fijar_var(actual, &def, *op, *valor));
-                            }
+                            self.fijar_var_global(nombre, *op, *valor);
                         }
                         VarDestino::Entidad(id) => {
                             let disparo = self.entidad_mut(*id).and_then(|entidad| {

@@ -1082,10 +1082,7 @@ impl Mundo {
                 self.fijar_var_entidad(id, &var, VarOp::Add, delta);
                 continue;
             }
-            let def = vars_def[&var].clone();
-            let actual = self.vars.get(&var).copied().unwrap_or(def.init);
-            self.vars
-                .insert(var, fijar_var(actual, &def, VarOp::Add, delta));
+            self.fijar_var_global(&var, VarOp::Add, delta);
         }
         if let Some(efecto) = efecto {
             self.aplicar_efecto(id, &efecto, Some(id));
@@ -1130,6 +1127,7 @@ impl Mundo {
             let actual = self.vars.get(nombre).copied().unwrap_or(def.init);
             self.vars
                 .insert(nombre.to_string(), fijar_var(actual, &def, op, valor));
+            self.globales_activas.set(None);
         }
     }
 

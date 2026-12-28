@@ -2017,7 +2017,12 @@ pub struct EfectoDef {
 
 
 /// A qué cuerpos alcanza un modificador global: todos, solo los que
-/// avanzan (ruedas/casco) o solo los que caminan.
+/// avanzan (ruedas/casco) o solo los que caminan. Es una categoría
+/// cerrada de locomoción, deliberadamente separada de `dominios`
+/// (colisión/vista) y `tags` (contenedores): un clima no debe depender
+/// de la máscara de paso ni de etiquetas de inventario; si aparece un
+/// caso que pida filtrar por dominio o tag, se amplía con un contrato
+/// explícito.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AplicaGlobal {
@@ -2038,8 +2043,8 @@ pub struct ModificadorGlobal {
     pub cuando: Condition,
     #[serde(default)]
     pub aplica: AplicaGlobal,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bandos: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bandos: Option<Vec<String>>,
     pub modificadores: Vec<Modificador>,
 }
 
@@ -2051,11 +2056,12 @@ impl ModificadorGlobal {
             AplicaGlobal::Pies => !entidad.avanza,
         };
         por_aplica
-            && (self.bandos.is_empty()
-                || entidad
+            && self.bandos.as_ref().is_none_or(|bandos| {
+                entidad
                     .bando
                     .as_ref()
-                    .is_some_and(|bando| self.bandos.iter().any(|x| x == bando)))
+                    .is_some_and(|bando| bandos.iter().any(|x| x == bando))
+            })
     }
 }
 
@@ -3312,6 +3318,9 @@ pub struct Mundo {
     /// de un cuerpo sin equipo/efectos es su radio base (fast path de
     /// los chequeos de nacimiento).
     hay_efecto_radio: bool,
+    /// ¿Alguna regla global declara un modificador de `Stat::Radio`?
+    /// Si no, el fast path de radio no escanea `modificadores_globales`.
+    hay_global_radio: bool,
     /// Modificadores globales del manifiesto: reglas de ambiente que
     /// el contenido declara con condición sobre vars globales y se
     /// aplican a las stats efectivas de los cuerpos que `aplica` y
@@ -4197,6 +4206,7 @@ impl Mundo {
             tile_efecto_solo_avanza: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
+            hay_global_radio: false,
             modificadores_globales: Vec::new(),
             globales_activas: std::cell::Cell::new(None),
             casillas: BTreeMap::new(),
@@ -4689,6 +4699,16 @@ impl Mundo {
         mut self,
         modificadores_globales: Vec<ModificadorGlobal>,
     ) -> Self {
+        assert!(
+            modificadores_globales.len() <= 64,
+            "modificadores_globales admite como máximo 64 reglas"
+        );
+        self.hay_global_radio = modificadores_globales.iter().any(|regla| {
+            regla
+                .modificadores
+                .iter()
+                .any(|m| m.stat == Stat::Radio)
+        });
         self.modificadores_globales = modificadores_globales;
         self.globales_activas.set(None);
         self
@@ -5131,6 +5151,7 @@ impl Mundo {
             tile_efecto_solo_avanza: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
+            hay_global_radio: false,
             modificadores_globales: Vec::new(),
             globales_activas: std::cell::Cell::new(None),
             casillas: BTreeMap::new(),

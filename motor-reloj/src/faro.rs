@@ -4395,11 +4395,17 @@ fn armar_modificadores_globales(
             vars_nombres,
             None,
         )?;
-        for bando in &regla.bandos {
+        if let Some(bandos) = &regla.bandos {
             ensure!(
-                mundo.stocks_def.contains_key(bando),
-                "{id_juego}: 'modificadores_globales[{i}]' nombra el bando '{bando}', que no está en `stocks`"
+                !bandos.is_empty(),
+                "{id_juego}: 'modificadores_globales[{i}].bandos' no puede ser una lista vacía"
             );
+            for bando in bandos {
+                ensure!(
+                    mundo.stocks_def.contains_key(bando),
+                    "{id_juego}: 'modificadores_globales[{i}]' nombra el bando '{bando}', que no está en `stocks`"
+                );
+            }
         }
     }
     Ok(reglas)
@@ -7944,6 +7950,15 @@ mod pruebas {
             schema["properties"]["modificadores_globales"]["items"]["properties"]["aplica"]["enum"],
             serde_json::json!(["todos", "avanza", "pies"])
         );
+        assert_eq!(
+            schema["properties"]["modificadores_globales"]["items"]["properties"]["bandos"]["minItems"],
+            1
+        );
+        assert_eq!(
+            schema["properties"]["modificadores_globales"]["items"]["properties"]["modificadores"]
+                ["items"]["properties"]["stat"]["enum"],
+            serde_json::json!(["vel_max", "agilidad", "fric", "hp_max", "radio"])
+        );
         let item = &schema["properties"]["items"]["additionalProperties"]["properties"];
         for campo in ["tags", "modificadores", "ataque", "uso", "dimensiones"] {
             assert!(
@@ -8521,6 +8536,13 @@ mod pruebas {
                     "modificadores": [
                         { "stat": "agilidad", "op": "add", "valor": -100 }
                     ]
+                },
+                {
+                    "cuando": { "cond": "var", "var": "clima", "gte": 2 },
+                    "aplica": "todos",
+                    "modificadores": [
+                        { "stat": "hp_max", "op": "add", "valor": 5 }
+                    ]
                 }
             ],
             "spawn": { "entities": [{ "id": "jugador", "pos": [512, 512] }] }
@@ -8530,7 +8552,7 @@ mod pruebas {
         };
         escribir(&manifiesto);
         let cargado = cargar(&ruta, "x").expect("modificadores globales válidos cargan");
-        assert_eq!(cargado.mundo.modificadores_globales().len(), 2);
+        assert_eq!(cargado.mundo.modificadores_globales().len(), 3);
 
         let mut malo = manifiesto.clone();
         malo["modificadores_globales"] = serde_json::json!([]);
@@ -8563,6 +8585,15 @@ mod pruebas {
         escribir(&malo);
         let error = cargar(&ruta, "x").err().expect("bando desconocido es error");
         assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["modificadores_globales"][1]["bandos"] = serde_json::json!([]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("bandos vacío es error");
+        assert!(
+            format!("{error:#}").contains("bandos") && format!("{error:#}").contains("vacía"),
+            "{error:#}"
+        );
 
         let mut malo = manifiesto.clone();
         let regla = manifiesto["modificadores_globales"][0].clone();

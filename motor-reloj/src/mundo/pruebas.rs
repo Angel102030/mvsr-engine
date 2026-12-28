@@ -19911,7 +19911,7 @@ fn uso_sobre_en_capas_evalua_la_capa_del_actor() {
 }
 
 #[test]
-fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
+fn modificadores_globales_aplican_por_aplica_bando_stats_y_radio() {
     use crate::item::{Modificador, Op, Stat};
     let var = |init| VarDef {
         init,
@@ -19930,7 +19930,7 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
         ModificadorGlobal {
             cuando: cuando(1, 1),
             aplica: AplicaGlobal::Avanza,
-            bandos: Vec::new(),
+            bandos: None,
             modificadores: vec![Modificador {
                 stat: Stat::VelMax,
                 op: Op::Mult,
@@ -19940,7 +19940,7 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
         ModificadorGlobal {
             cuando: cuando(2, 2),
             aplica: AplicaGlobal::Pies,
-            bandos: Vec::new(),
+            bandos: None,
             modificadores: vec![Modificador {
                 stat: Stat::VelMax,
                 op: Op::Mult,
@@ -19950,7 +19950,7 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
         ModificadorGlobal {
             cuando: cuando(2, 2),
             aplica: AplicaGlobal::Pies,
-            bandos: vec!["comun".into()],
+            bandos: Some(vec!["comun".into()]),
             modificadores: vec![Modificador {
                 stat: Stat::VelMax,
                 op: Op::Mult,
@@ -19960,12 +19960,34 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
         ModificadorGlobal {
             cuando: cuando(2, 2),
             aplica: AplicaGlobal::Avanza,
-            bandos: Vec::new(),
+            bandos: None,
             modificadores: vec![Modificador {
                 stat: Stat::Radio,
                 op: Op::Add,
                 valor: 100,
             }],
+        },
+        ModificadorGlobal {
+            cuando: cuando(1, 2),
+            aplica: AplicaGlobal::Todos,
+            bandos: None,
+            modificadores: vec![
+                Modificador {
+                    stat: Stat::Agilidad,
+                    op: Op::Add,
+                    valor: -100,
+                },
+                Modificador {
+                    stat: Stat::Fric,
+                    op: Op::Mult,
+                    valor: 512,
+                },
+                Modificador {
+                    stat: Stat::HpMax,
+                    op: Op::Add,
+                    valor: 10,
+                },
+            ],
         },
     ];
     let mut mundo = Mundo::nuevo(7)
@@ -19997,12 +20019,23 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
         "bestia",
         Cuerpo {
             vel_max: 205,
+            agilidad: 512,
+            fric: 1024,
+            hp: Some(20),
+            hp_max: Some(20),
             bando: Some("comun".into()),
             ..Cuerpo::nuevo()
         },
     );
     let vel = |mundo: &Mundo, id| mundo.estadisticas_de(id).expect("stats").vel_max;
-    assert_eq!((vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)), (190, 666, 205));
+    assert_eq!(
+        (vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)),
+        (190, 666, 205)
+    );
+    let stats_bestia = |mundo: &Mundo| mundo.estadisticas_de(bestia).expect("stats");
+    assert_eq!(stats_bestia(&mundo).agilidad, 512);
+    assert_eq!(stats_bestia(&mundo).fric, 1024);
+    assert_eq!(stats_bestia(&mundo).hp_max, Some(20));
     let radio_carro = |mundo: &Mundo| {
         let entidad = mundo
             .entidades()
@@ -20013,18 +20046,20 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
     };
     assert_eq!(radio_carro(&mundo), 512);
 
+    // El Orden::Var global invalida la caché en el mismo tick.
     mundo.paso(&[Orden::Var {
         destino: VarDestino::Global,
         nombre: "clima".into(),
         op: VarOp::Set,
         valor: 1,
     }]);
-    mundo.paso(&[]);
     assert_eq!(
         (vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)),
         (190, 565, 205),
-        "clima 1 solo frena a los que avanzan"
+        "clima 1 solo frena a los que avanzan y aplica Todos al instante"
     );
+    let stats = stats_bestia(&mundo);
+    assert_eq!((stats.agilidad, stats.fric, stats.hp_max), (412, 512, Some(30)));
 
     mundo.paso(&[Orden::Var {
         destino: VarDestino::Global,
@@ -20032,13 +20067,249 @@ fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
         op: VarOp::Set,
         valor: 2,
     }]);
-    mundo.paso(&[]);
     assert_eq!(
         (vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)),
         (171, 666, 206),
         "clima 2 frena a pies y el bando comun compensa"
     );
     assert_eq!(radio_carro(&mundo), 612);
+
+    // Una mutación directa de la var global también invalida la caché.
+    mundo.fijar_var_global("clima", VarOp::Set, 0);
+    assert_eq!(
+        (vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)),
+        (190, 666, 205)
+    );
+    assert_eq!(radio_carro(&mundo), 512);
+    let stats = stats_bestia(&mundo);
+    assert_eq!((stats.agilidad, stats.fric, stats.hp_max), (512, 1024, Some(20)));
+}
+
+#[test]
+fn modificadores_globales_van_tras_tile_y_antes_de_efectos() {
+    use crate::item::{Modificador, Op, Stat};
+    let mut mundo = mundo_con_terreno(crate::TileEfecto {
+        vel_max: 333,
+        agilidad: 1024,
+        fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
+    });
+    mundo = mundo
+        .con_vars_globales(
+            vec![(
+                "clima".into(),
+                VarDef {
+                    init: 1,
+                    min: Some(0),
+                    max: Some(2),
+                    cuenta_regresiva: false,
+                    al_cero_entidad: None,
+                },
+            )],
+            vec![],
+        )
+        .con_modificadores_globales(vec![ModificadorGlobal {
+            cuando: Condition::Var {
+                var: "clima".into(),
+                gte: Some(1),
+                lte: None,
+                scope: None,
+            },
+            aplica: AplicaGlobal::Todos,
+            bandos: None,
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 1500,
+            }],
+        }]);
+    let id = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "viajero",
+        Cuerpo {
+            vel_max: 101,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.aplicar_efecto(
+        id,
+        &EfectoDef {
+            id: "bono".into(),
+            grupo: None,
+            grupo_tope: None,
+            duracion_ticks: 10,
+            cada_ticks: 10,
+            ops: Vec::new(),
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 777,
+            }],
+        },
+        None,
+    );
+    assert_eq!(
+        mundo.estadisticas_de(id).expect("stats").vel_max,
+        34,
+        "101×333/1024=32; ×1500/1024=46; ×777/1024=34"
+    );
+}
+
+#[test]
+fn modificadores_globales_se_reevaluan_con_cron() {
+    use crate::item::{Modificador, Op, Stat};
+    let mut mundo = Mundo::nuevo(7)
+        .con_vars_globales(
+            vec![(
+                "clima".into(),
+                VarDef {
+                    init: 0,
+                    min: Some(0),
+                    max: Some(2),
+                    cuenta_regresiva: false,
+                    al_cero_entidad: None,
+                },
+            )],
+            vec![],
+        )
+        .con_modificadores_globales(vec![ModificadorGlobal {
+            cuando: Condition::Var {
+                var: "clima".into(),
+                gte: Some(1),
+                lte: None,
+                scope: None,
+            },
+            aplica: AplicaGlobal::Todos,
+            bandos: None,
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 500,
+            }],
+        }])
+        .con_cron(vec![CronEntry {
+            cadencia: CadenciaCron::Cada(1),
+            cuando: None,
+            acciones: vec![CronAccion::SetVar {
+                var: "clima".into(),
+                value: 1,
+            }],
+        }]);
+    let id = mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "viajero",
+        Cuerpo {
+            vel_max: 1000,
+            ..Cuerpo::nuevo()
+        },
+    );
+    assert_eq!(mundo.estadisticas_de(id).expect("stats").vel_max, 1000);
+    mundo.paso(&[]);
+    assert_eq!(
+        mundo.estadisticas_de(id).expect("stats").vel_max,
+        1000,
+        "tick 0 aún no dispara Cada(1)"
+    );
+    mundo.paso(&[]);
+    assert_eq!(mundo.vars().get("clima"), Some(&1));
+    assert_eq!(
+        mundo.estadisticas_de(id).expect("stats").vel_max,
+        488,
+        "el cron movió la var y reevaluó la máscara en el tick"
+    );
+}
+
+#[test]
+fn modificadores_globales_se_rehidratan_al_cargar_sobre() {
+    use crate::item::{Modificador, Op, Stat};
+    let var = || VarDef {
+        init: 0,
+        min: Some(0),
+        max: Some(2),
+        cuenta_regresiva: false,
+        al_cero_entidad: None,
+    };
+    let reglas = || {
+        vec![ModificadorGlobal {
+            cuando: Condition::Var {
+                var: "clima".into(),
+                gte: Some(1),
+                lte: None,
+                scope: None,
+            },
+            aplica: AplicaGlobal::Todos,
+            bandos: None,
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 500,
+            }],
+        }]
+    };
+    let mut fresco = Mundo::nuevo(7)
+        .con_vars_globales(vec![("clima".into(), var())], vec![])
+        .con_modificadores_globales(reglas());
+    let _ = fresco.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "viajero",
+        Cuerpo {
+            vel_max: 1000,
+            ..Cuerpo::nuevo()
+        },
+    );
+    assert_eq!(
+        fresco.estadisticas_de(Id(0)).expect("stats").vel_max,
+        1000,
+        "el manifiesto inicial cachea la máscara inactiva"
+    );
+    let mut guardado = Mundo::nuevo(7)
+        .con_vars_globales(vec![("clima".into(), var())], vec![])
+        .con_modificadores_globales(reglas());
+    guardado.fijar_var_global("clima", VarOp::Set, 1);
+    let _ = guardado.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "viajero",
+        Cuerpo {
+            vel_max: 1000,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let save = crate::SaveMvsr::guardar(&guardado);
+    let cargado = save.cargar_sobre(fresco).expect("carga sobre manifiesto");
+    assert_eq!(cargado.modificadores_globales().len(), 1);
+    assert_eq!(cargado.vars().get("clima"), Some(&1));
+    assert_eq!(
+        cargado.estadisticas_de(Id(0)).expect("stats").vel_max,
+        488,
+        "la carga rehidrata las reglas e invalida la caché vieja"
+    );
+}
+
+#[test]
+#[should_panic(expected = "64")]
+fn modificadores_globales_rechazan_mas_de_64_en_runtime() {
+    use crate::item::{Modificador, Op, Stat};
+    let regla = || ModificadorGlobal {
+        cuando: Condition::Var {
+            var: "clima".into(),
+            gte: Some(1),
+            lte: None,
+            scope: None,
+        },
+        aplica: AplicaGlobal::Todos,
+        bandos: None,
+        modificadores: vec![Modificador {
+            stat: Stat::VelMax,
+            op: Op::Mult,
+            valor: 500,
+        }],
+    };
+    let _ = Mundo::nuevo(7).con_modificadores_globales((0..65).map(|_| regla()).collect());
 }
 
 #[test]
