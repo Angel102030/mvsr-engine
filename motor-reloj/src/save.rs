@@ -649,7 +649,7 @@ impl SaveMvsr {
                     colision_proyectiles: entidad.colision_proyectiles,
                     sin_blanco: entidad.sin_blanco,
                     sin_efectos: entidad.sin_efectos,
-                    bloqueo_ejes: entidad.bloqueo_ejes,
+                    bloqueo_ejes: entidad.bloqueo_ejes & 3,
                     campo: entidad.campo.clone(),
                     seguir_ruta: entidad.seguir_ruta,
                     ruta_indice: entidad.ruta_indice,
@@ -943,7 +943,7 @@ impl SaveMvsr {
                 embarque_limite: entidad.embarque_limite,
                 embarque_ultima_dist2: i64::MAX,
                 embarque_sin_progreso: 0,
-                bloqueo_ejes: entidad.bloqueo_ejes,
+                bloqueo_ejes: entidad.bloqueo_ejes & 3,
                 desviacion_max: 0, // contenido por def: se rehidrata abajo al cargar
                 giro_en_sitio: true, // contenido por def: se rehidrata abajo al cargar
                 vel_giro: None, // contenido por def: se rehidrata abajo al cargar
@@ -3356,5 +3356,22 @@ mod pruebas {
                 .expect("schema JSON");
         let ent = &schema["properties"]["entidades"]["items"]["properties"];
         assert!(ent["bloqueo_ejes"].is_object(), "schema declara bloqueo_ejes");
+    }
+
+    #[test]
+    fn save_v66_enmascara_bloqueo_ejes_alterado() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[0].bloqueo_ejes = 2;
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["entidades"][0]["bloqueo_ejes"] = serde_json::json!(255);
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert_eq!(
+            cargado.entidades()[0].bloqueo_ejes, 3,
+            "un JSON alterado se enmascara a los bits válidos 0..=3"
+        );
     }
 }
