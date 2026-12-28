@@ -19930,6 +19930,7 @@ fn efecto_op_rechaza_campos_de_otra_variante() {
         serde_json::json!({ "tipo": "dano", "cantidad": 2, "var": "energia" }),
         serde_json::json!({ "tipo": "cura", "cantidad": 2, "canal": "fuego" }),
         serde_json::json!({ "tipo": "add_var", "var": "energia", "value": -1, "cantidad": 2 }),
+        serde_json::json!({ "tipo": "cura", "cantidad": 2, "foo": 1 }),
     ] {
         assert!(
             parsear(invalido.clone()).is_err(),

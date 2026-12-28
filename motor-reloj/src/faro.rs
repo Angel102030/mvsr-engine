@@ -3159,10 +3159,30 @@ fn validar_efectos(
                 efecto.id
             );
         }
+        if let Some(grupo) = &efecto.grupo {
+            ensure!(
+                !grupo.trim().is_empty(),
+                "{id_juego}: {qué} efecto `{}` con `grupo` vacío",
+                efecto.id
+            );
+        }
         for op in &efecto.ops {
             match op {
-                crate::mundo::EfectoOp::Dano { cantidad, .. }
-                | crate::mundo::EfectoOp::Cura { cantidad } => ensure!(
+                crate::mundo::EfectoOp::Dano { cantidad, canal } => {
+                    ensure!(
+                        *cantidad >= 0,
+                        "{id_juego}: {qué} efecto `{}` con cantidad negativa",
+                        efecto.id
+                    );
+                    if let Some(canal) = canal {
+                        ensure!(
+                            !canal.trim().is_empty(),
+                            "{id_juego}: {qué} efecto `{}` con `canal` vacío",
+                            efecto.id
+                        );
+                    }
+                }
+                crate::mundo::EfectoOp::Cura { cantidad } => ensure!(
                     *cantidad >= 0,
                     "{id_juego}: {qué} efecto `{}` con cantidad negativa",
                     efecto.id
@@ -7880,70 +7900,40 @@ mod pruebas {
             "`sobre` no admite lista vacía"
         );
         let efecto = &item["efecto"];
+        assert_eq!(
+            efecto["allOf"][0]["$ref"],
+            serde_json::json!("#/$defs/efecto"),
+            "el efecto de ítem usa la definición canónica"
+        );
         assert!(
-            efecto["anyOf"].is_array(),
+            efecto["allOf"][1]["anyOf"].is_array(),
             "`efecto` exige al menos una op o modificador"
         );
+        let efectos = revisar_efectos_de_schema(&schema);
         assert_eq!(
-            efecto["properties"]["ops"]["items"]["oneOf"]
-                .as_array()
-                .map(Vec::len),
-            Some(3),
-            "cada tipo de op tiene campos cerrados"
+            efectos.0, 1,
+            "el schema tiene un solo EfectoDef canónico ({efectos:?})"
         );
-        assert_eq!(
-            efecto["properties"]["modificadores"]["items"]["properties"]["stat"]["enum"],
-            serde_json::json!(["vel_max", "agilidad", "fric", "hp_max", "radio"])
-        );
-        assert_eq!(
-            efecto["properties"]["modificadores"]["items"]["properties"]["op"]["enum"],
-            serde_json::json!(["add", "mult"])
-        );
-        let mut pendientes = vec![&schema];
-        let mut efectos = 0;
-        while let Some(valor) = pendientes.pop() {
-            match valor {
-                serde_json::Value::Object(mapa) => {
-                    let tiene_duracion = mapa
-                        .get("required")
-                        .and_then(serde_json::Value::as_array)
-                        .is_some_and(|requeridos| {
-                            requeridos.iter().any(|valor| valor.as_str() == Some("duracion_ticks"))
-                        });
-                    let propiedades = mapa.get("properties");
-                    let es_efecto = tiene_duracion
-                        && propiedades.is_some_and(|props| {
-                            props.get("ops").is_some() && props.get("modificadores").is_some()
-                        });
-                    if es_efecto {
-                        efectos += 1;
-                        let props = propiedades.expect("properties comprobadas");
-                        let ops = &props["ops"]["items"];
-                        assert!(
-                            ops["oneOf"].is_array(),
-                            "cada copia de efecto condiciona `ops` por tipo"
-                        );
-                        let mods = &props["modificadores"]["items"]["properties"];
-                        assert_eq!(
-                            mods["stat"]["enum"],
-                            serde_json::json!(["vel_max", "agilidad", "fric", "hp_max", "radio"]),
-                            "cada copia de efecto cierra `stat`"
-                        );
-                        assert_eq!(
-                            mods["op"]["enum"],
-                            serde_json::json!(["add", "mult"]),
-                            "cada copia de efecto cierra `op`"
-                        );
-                    }
-                    pendientes.extend(mapa.values());
-                }
-                serde_json::Value::Array(arreglo) => pendientes.extend(arreglo.iter()),
-                _ => {}
-            }
-        }
         assert!(
-            efectos >= 7,
-            "se revisaron todas las copias de EfectoDef en el schema ({efectos})"
+            efectos.1 >= 6,
+            "las copias de EfectoDef usan la referencia canónica ({efectos:?})"
+        );
+        let save_schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../docs/schemas/mvsr-save.schema.json"),
+            )
+            .expect("schema de guardado"),
+        )
+        .expect("json de guardado");
+        let efectos_save = revisar_efectos_de_schema(&save_schema);
+        assert_eq!(
+            efectos_save.0, 1,
+            "el schema de guardado tiene un solo EfectoDef canónico ({efectos_save:?})"
+        );
+        assert!(
+            efectos_save.1 >= 4,
+            "las copias guardadas de EfectoDef usan la referencia canónica ({efectos_save:?})"
         );
         let area = &item["ataque"]["properties"]["area"];
         assert_eq!(
@@ -8359,6 +8349,20 @@ mod pruebas {
         assert!(format!("{error:#}").contains("duracion_ticks"), "{error:#}");
 
         let mut malo = manifiesto.clone();
+        malo["items"]["bebida"]["efecto"]["grupo"] = serde_json::json!(" ");
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("grupo vacío es error");
+        assert!(format!("{error:#}").contains("grupo"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bebida"]["efecto"]["ops"] = serde_json::json!([
+            { "tipo": "dano", "cantidad": 1, "canal": " " }
+        ]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("canal vacío es error");
+        assert!(format!("{error:#}").contains("canal"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
         malo["items"]["portal"]["uso"]["sobre"] = serde_json::json!(["piso"]);
         escribir(&malo);
         let error = cargar(&ruta, "x").err().expect("sobre con engendrar es error");
@@ -8423,6 +8427,114 @@ mod pruebas {
         let error = cargar(&ruta, "x").err().expect("radio cero sin defs es error");
         assert!(format!("{error:#}").contains("usar_cerca_radio"), "{error:#}");
         let _ = std::fs::remove_dir_all(&ruta);
+    }
+
+    fn revisar_efectos_de_schema(schema: &serde_json::Value) -> (usize, usize) {
+        let mut pendientes = vec![schema];
+        let mut efectos = 0;
+        let mut referencias = 0;
+        while let Some(valor) = pendientes.pop() {
+            match valor {
+                serde_json::Value::Object(mapa) => {
+                    if mapa.get("$ref").and_then(serde_json::Value::as_str)
+                        == Some("#/$defs/efecto")
+                    {
+                        referencias += 1;
+                    }
+                    let tiene_duracion = mapa
+                        .get("required")
+                        .and_then(serde_json::Value::as_array)
+                        .is_some_and(|requeridos| {
+                            requeridos.iter().any(|valor| valor.as_str() == Some("duracion_ticks"))
+                        });
+                    let propiedades = mapa.get("properties");
+                    let es_efecto = tiene_duracion
+                        && propiedades.is_some_and(|props| {
+                            props.get("ops").is_some() && props.get("modificadores").is_some()
+                        });
+                    if es_efecto {
+                        efectos += 1;
+                        let props = propiedades.expect("properties comprobadas");
+                        assert_eq!(
+                            props["grupo"]["minLength"],
+                            serde_json::json!(1),
+                            "todo efecto canónico rechaza `grupo` vacío"
+                        );
+                        let one_of = props["ops"]["items"]["oneOf"]
+                            .as_array()
+                            .expect("el efecto canónico condiciona `ops` por tipo");
+                        assert_eq!(
+                            one_of.len(),
+                            3,
+                            "oneOf debe tener las tres variantes de op"
+                        );
+                        let mut tipos = Vec::new();
+                        for rama in one_of {
+                            assert_eq!(rama["additionalProperties"], serde_json::json!(false));
+                            let tipo = rama["properties"]["tipo"]["const"]
+                                .as_str()
+                                .expect("cada rama declara `tipo` const");
+                            tipos.push(tipo);
+                            if tipo == "dano" {
+                                assert_eq!(
+                                    rama["properties"]["canal"]["minLength"],
+                                    serde_json::json!(1),
+                                    "el canal de daño no puede ser vacío"
+                                );
+                            }
+                            let mut props_rama: Vec<&str> = rama["properties"]
+                                .as_object()
+                                .expect("properties")
+                                .keys()
+                                .map(String::as_str)
+                                .collect();
+                            props_rama.sort_unstable();
+                            let mut req_rama: Vec<&str> = rama["required"]
+                                .as_array()
+                                .expect("required")
+                                .iter()
+                                .filter_map(serde_json::Value::as_str)
+                                .collect();
+                            req_rama.sort_unstable();
+                            match tipo {
+                                "dano" => {
+                                    assert_eq!(props_rama, vec!["canal", "cantidad", "tipo"]);
+                                    assert_eq!(req_rama, vec!["cantidad", "tipo"]);
+                                }
+                                "cura" => {
+                                    assert_eq!(props_rama, vec!["cantidad", "tipo"]);
+                                    assert_eq!(req_rama, vec!["cantidad", "tipo"]);
+                                }
+                                "add_var" => {
+                                    assert_eq!(props_rama, vec!["tipo", "value", "var"]);
+                                    assert_eq!(req_rama, vec!["tipo", "value", "var"]);
+                                }
+                                otro => panic!("variante de op inesperada: {otro}"),
+                            }
+                        }
+                        tipos.sort_unstable();
+                        assert_eq!(tipos, vec!["add_var", "cura", "dano"]);
+                        let mods = &props["modificadores"]["items"];
+                        assert_eq!(mods["additionalProperties"], serde_json::json!(false));
+                        let mods_props = &mods["properties"];
+                        assert_eq!(
+                            mods_props["stat"]["enum"],
+                            serde_json::json!(["vel_max", "agilidad", "fric", "hp_max", "radio"]),
+                            "el efecto canónico cierra `stat`"
+                        );
+                        assert_eq!(
+                            mods_props["op"]["enum"],
+                            serde_json::json!(["add", "mult"]),
+                            "el efecto canónico cierra `op`"
+                        );
+                    }
+                    pendientes.extend(mapa.values());
+                }
+                serde_json::Value::Array(arreglo) => pendientes.extend(arreglo.iter()),
+                _ => {}
+            }
+        }
+        (efectos, referencias)
     }
 
     #[test]

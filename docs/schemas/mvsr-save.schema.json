@@ -337,7 +337,7 @@
             "properties": {
               "radio": { "type": "integer", "minimum": 1 },
               "danio": { "type": "integer", "minimum": 0 },
-              "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: override de bando del área al expirar; ausente = hereda la política del proyectil que la originó, true/false la sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales declarados en el area (viajan con el ataque guardado; los activos en entidades no persisten).", "items": {"type": "object", "required": ["id", "duracion_ticks"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "grupo": {"type": "string"}, "grupo_tope": {"type": "integer", "minimum": 1}, "duracion_ticks": {"type": "integer", "minimum": 1}, "cada_ticks": {"type": "integer", "minimum": 1, "default": 20}, "ops": {"type": "array", "items": {"type": "object", "required": ["tipo"], "additionalProperties": false, "properties": {"tipo": {"enum": ["dano", "cura", "add_var"]}, "cantidad": {"type": "integer", "minimum": 0}, "canal": {"type": "string"}, "var": {"type": "string"}, "value": {"type": "integer"}}}}, "modificadores": {"type": "array", "items": {"type": "object", "required": ["stat", "op", "valor"], "additionalProperties": false, "properties": {"stat": {"type": "string"}, "op": {"type": "string"}, "valor": {"type": "integer"}}}}}}}, "celdas": {
+              "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: override de bando del área al expirar; ausente = hereda la política del proyectil que la originó, true/false la sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales declarados en el area (viajan con el ataque guardado; los activos en entidades no persisten).", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
                 "type": "object",
                 "required": ["var", "danio"],
                 "additionalProperties": false,
@@ -694,6 +694,71 @@
     }
   },
   "$defs": {
+    "efecto": {
+      "type": "object",
+      "description": "Efecto temporal guardado con ataque/área/campo: duración y frecuencia separadas; `grupo`/`grupo_tope` y expiración.",
+      "required": ["id", "duracion_ticks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "grupo": { "type": "string", "minLength": 1 },
+        "grupo_tope": { "type": "integer", "minimum": 1 },
+        "duracion_ticks": { "type": "integer", "minimum": 1 },
+        "cada_ticks": { "type": "integer", "minimum": 1, "default": 20 },
+        "ops": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["tipo", "cantidad"],
+                "additionalProperties": false,
+                "properties": {
+                  "tipo": { "const": "dano" },
+                  "cantidad": { "type": "integer", "minimum": 0 },
+                  "canal": { "type": "string", "minLength": 1 }
+                }
+              },
+              {
+                "type": "object",
+                "required": ["tipo", "cantidad"],
+                "additionalProperties": false,
+                "properties": {
+                  "tipo": { "const": "cura" },
+                  "cantidad": { "type": "integer", "minimum": 0 }
+                }
+              },
+              {
+                "type": "object",
+                "required": ["tipo", "var", "value"],
+                "additionalProperties": false,
+                "properties": {
+                  "tipo": { "const": "add_var" },
+                  "var": { "type": "string", "minLength": 1 },
+                  "value": { "type": "integer" }
+                }
+              }
+            ]
+          }
+        },
+        "modificadores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["stat", "op", "valor"],
+            "additionalProperties": false,
+            "properties": {
+              "stat": {
+                "type": "string",
+                "enum": ["vel_max", "agilidad", "fric", "hp_max", "radio"]
+              },
+              "op": { "type": "string", "enum": ["add", "mult"] },
+              "valor": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
     "objetivo": {
       "description": "Selector de objetivo (Corte 6c-3). Untagged.",
       "anyOf": [
@@ -785,7 +850,7 @@
             "id": { "type": "string", "description": "Id de presentación/oferta." },
             "tipo": { "enum": ["instantaneo", "proyectil"] },
             "alcance": { "type": "integer", "minimum": 1 },
-            "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: política de bando del ataque/área/proyectil; ausente = false (solo hostiles)."}, "solo_mismo_bando": {"type": "boolean", "description": "v62: solo el mismo bando como blanco (instantáneo sin área); ausente = false."}, "efectos": {"type": "array", "description": "v62: efectos temporales directos del golpe instantáneo (mismo esquema que los del área).", "items": {"type": "object", "required": ["id", "duracion_ticks"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "grupo": {"type": "string"}, "grupo_tope": {"type": "integer", "minimum": 1}, "duracion_ticks": {"type": "integer", "minimum": 1}, "cada_ticks": {"type": "integer", "minimum": 1, "default": 20}, "ops": {"type": "array", "items": {"type": "object", "required": ["tipo"], "additionalProperties": false, "properties": {"tipo": {"enum": ["dano", "cura", "add_var"]}, "cantidad": {"type": "integer", "minimum": 0}, "canal": {"type": "string"}, "var": {"type": "string"}, "value": {"type": "integer"}}}}, "modificadores": {"type": "array", "items": {"type": "object", "required": ["stat", "op", "valor"], "additionalProperties": false, "properties": {"stat": {"type": "string"}, "op": {"type": "string"}, "valor": {"type": "integer"}}}}}}}, "cuesta_item": { "type": "string", "minLength": 1, "description": "v63: ítem consumido al disparar; ausente = sin costo en ítem." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 }, "cadencia": { "type": "integer", "minimum": 1 },
+            "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: política de bando del ataque/área/proyectil; ausente = false (solo hostiles)."}, "solo_mismo_bando": {"type": "boolean", "description": "v62: solo el mismo bando como blanco (instantáneo sin área); ausente = false."}, "efectos": {"type": "array", "description": "v62: efectos temporales directos del golpe instantáneo (mismo esquema que los del área).", "items": { "$ref": "#/$defs/efecto" }}, "cuesta_item": { "type": "string", "minLength": 1, "description": "v63: ítem consumido al disparar; ausente = sin costo en ítem." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 }, "cadencia": { "type": "integer", "minimum": 1 },
             "danio": { "type": "integer", "minimum": 0, "description": "Instantáneo; un ataque de proyectil lo guarda en 0 y hereda el de su plantilla." },
             "colision": { "enum": ["todo", "solo_objetivo", "ninguna"], "description": "Instantáneo (todo/solo_objetivo); el proyectil hereda la de su plantilla." },
             "proyectil": { "type": "string", "description": "Proyectil: id de `proyectiles`." },
@@ -801,7 +866,7 @@
               "properties": {
                 "radio": { "type": "integer", "minimum": 1 },
                 "danio": { "type": "integer", "minimum": 0 },
-                "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: override de bando del área al expirar; ausente = hereda la política del proyectil que la originó, true/false la sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales declarados en el area (viajan con el ataque guardado; los activos en entidades no persisten).", "items": {"type": "object", "required": ["id", "duracion_ticks"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "grupo": {"type": "string"}, "grupo_tope": {"type": "integer", "minimum": 1}, "duracion_ticks": {"type": "integer", "minimum": 1}, "cada_ticks": {"type": "integer", "minimum": 1, "default": 20}, "ops": {"type": "array", "items": {"type": "object", "required": ["tipo"], "additionalProperties": false, "properties": {"tipo": {"enum": ["dano", "cura", "add_var"]}, "cantidad": {"type": "integer", "minimum": 0}, "canal": {"type": "string"}, "var": {"type": "string"}, "value": {"type": "integer"}}}}, "modificadores": {"type": "array", "items": {"type": "object", "required": ["stat", "op", "valor"], "additionalProperties": false, "properties": {"stat": {"type": "string"}, "op": {"type": "string"}, "valor": {"type": "integer"}}}}}}}, "celdas": {
+                "dominios_ataque": {"type": "integer", "minimum": 1, "description": "Máscara de dominios que puede dañar (compilada en el faro desde nombres); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "v56: override de bando del área al expirar; ausente = hereda la política del proyectil que la originó, true/false la sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales declarados en el area (viajan con el ataque guardado; los activos en entidades no persisten).", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
                   "type": "object",
                   "required": ["var", "danio"],
                   "additionalProperties": false,
@@ -970,46 +1035,7 @@
         "efectos": {
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["id", "duracion_ticks"],
-            "additionalProperties": false,
-            "properties": {
-              "id": { "type": "string", "minLength": 1 },
-              "grupo": { "type": "string" },
-              "grupo_tope": { "type": "integer", "minimum": 1 },
-              "duracion_ticks": { "type": "integer", "minimum": 1 },
-              "cada_ticks": { "type": "integer", "minimum": 1, "default": 20 },
-              "ops": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["tipo"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "tipo": { "enum": ["dano", "cura", "add_var"] },
-                    "cantidad": { "type": "integer", "minimum": 0 },
-                    "canal": { "type": "string" },
-                    "var": { "type": "string" },
-                    "value": { "type": "integer" }
-                  }
-                }
-              },
-              "modificadores": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["stat", "op", "valor"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "stat": { "type": "string" },
-                    "op": { "type": "string" },
-                    "valor": { "type": "integer" }
-                  }
-                }
-              }
-            }
-          }
+          "items": { "$ref": "#/$defs/efecto" }
         }
       }
     },
