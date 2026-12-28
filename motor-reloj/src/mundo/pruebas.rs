@@ -9554,6 +9554,41 @@ fn muerte_del_vehiculo_eyecta_o_mata_segun_politica() {
 }
 
 #[test]
+fn embarcar_sin_bando_con_vehiculo_sin_bando_aborda() {
+    let mut mundo = Mundo::nuevo(1);
+    let camion = mundo.engendrar_def(
+        Pos::desde_celda(10, 10),
+        (0, 0),
+        "camion",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            capacidad_volumen: 5,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let soldado = soldado_para_transporte(&mut mundo, (11, 10), 1, None);
+    mundo.paso(&[Orden::Embarcar {
+        id: soldado,
+        vehiculo: camion,
+        vigencia: 0,
+    }]);
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    let s = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == soldado)
+        .expect("soldado vivo");
+    assert_eq!(
+        s.ubicacion,
+        Ubicacion::DentroDe(camion),
+        "dos cuerpos sin bando conservan el embarque histórico (None == None)"
+    );
+}
+
+#[test]
 fn embarcar_rechaza_bando_distinto_y_anidado() {
     let mut mundo = mundo_camion(10, TransporteAlMorir::Eyectar);
     let rojo = soldado_para_transporte(&mut mundo, (11, 10), 1, Some("rojo"));
@@ -17329,6 +17364,7 @@ fn traspasable_no_empuja_y_colision_proyectiles_decide_el_impacto() {
             ttl: 20,
             radio: 128,
             dueño: None,
+            bando_dueño: None,
             target: None,
             dominios_ataque: None,
             admite_mismo_bando: false,
@@ -18342,5 +18378,270 @@ fn carro_avanza_rozando_esquina_de_muro_sin_atascarse() {
         "el carro debe recorrer el pasillo pegado al muro, no quedarse en {:?} vel={:?}",
         e.pos,
         e.vel
+    );
+}
+
+#[test]
+fn mismo_equipo_usa_el_mapa_explicito_y_no_sufijos_del_nombre() {
+    let mundo = Mundo::nuevo(7).con_equipos(HashMap::from([
+        ("azul".to_string(), "alianza-azul".to_string()),
+        ("azul-2".to_string(), "alianza-azul".to_string()),
+        ("rojo".to_string(), "rojo".to_string()),
+        ("rojo-2".to_string(), "rojo".to_string()),
+    ]));
+    assert_eq!(mundo.equipo_de_bando("azul"), "alianza-azul");
+    assert_eq!(mundo.equipo_de_bando("azul-2"), "alianza-azul");
+    assert_eq!(mundo.equipo_de_bando("rojo-2"), "rojo");
+    assert_eq!(mundo.equipo_de_bando("sin-declarar"), "sin-declarar");
+    assert!(mundo.mismo_equipo(Some("azul"), Some("azul-2")));
+    assert!(!mundo.mismo_equipo(Some("azul"), Some("rojo-2")));
+    assert!(!mundo.mismo_equipo(Some("azul"), None));
+    assert!(!mundo.mismo_equipo(None, None));
+    assert!(mundo.mismo_equipo_transporte(None, None));
+    assert!(mundo.mismo_equipo_transporte(Some("azul"), Some("azul-2")));
+    assert!(!mundo.mismo_equipo_transporte(Some("azul"), Some("rojo-2")));
+    assert!(!mundo.mismo_equipo_transporte(Some("azul"), None));
+    assert!(!mundo.admite_bando_ataque(false, false, Some("azul"), Some("azul-2")));
+    assert!(mundo.admite_bando_ataque(true, false, Some("azul"), Some("azul-2")));
+    assert!(mundo.admite_bando_ataque(false, false, Some("azul"), Some("rojo-2")));
+    assert!(!mundo.admite_bando_ataque(true, false, Some("azul"), Some("rojo-2")));
+
+    // Nombres con sufijo numérico NO crean equipo por sí solos: sin
+    // mapa explícito son bandos distintos.
+    let sin_mapa = Mundo::nuevo(7);
+    assert_eq!(sin_mapa.equipo_de_bando("azul-2"), "azul-2");
+    assert!(!sin_mapa.mismo_equipo(Some("azul"), Some("azul-2")));
+}
+
+#[test]
+fn equipos_aliados_end_to_end_ataque_embarque_y_percepcion() {
+    let equipos = HashMap::from([
+        ("azul".to_string(), "alianza".to_string()),
+        ("azul-2".to_string(), "alianza".to_string()),
+        ("rojo".to_string(), "rojo".to_string()),
+    ]);
+
+    // Ataque + percepción: el aliado azul-2 está más cerca y comparte
+    // `def` con el enemigo, pero el equipo lo excluye del selector; la
+    // torreta apunta al rojo y no daña al aliado.
+    let mut mundo = Mundo::nuevo(1)
+        .con_proyectiles(vec![proyectil_bando("bala_bando", 30, 1, None)])
+        .con_equipos(equipos.clone());
+    mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "canon",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(10),
+            torretas: vec![torreta_bando(
+                false,
+                Some(Objetivo::Cercano {
+                    cercano: true,
+                    en: vec!["blanco".into()],
+                    radio: None,
+                    memoria: None,
+                }),
+            )],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let aliado = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            bando: Some("azul-2".into()),
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let enemigo = mundo.engendrar_def(
+        Pos::desde_celda(4, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[]);
+    assert_eq!(
+        mundo.entidades()[0].torretas[0].lock,
+        Some(enemigo),
+        "la percepción excluye al aliado azul-2 aunque esté más cerca"
+    );
+    for _ in 0..12 {
+        mundo.paso(&[]);
+    }
+    let hp = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.hp)
+            .unwrap_or(0)
+    };
+    assert_eq!(hp(aliado), 5, "el aliado de otro bando y mismo equipo no recibe daño");
+    assert!(hp(enemigo) < 5, "el enemigo rojo sí recibe el ataque");
+
+    // Embarque: vehículo azul y soldado azul-2 son del mismo equipo.
+    let mut mundo = Mundo::nuevo(1).con_equipos(equipos);
+    let camion = mundo.engendrar_def(
+        Pos::desde_celda(10, 10),
+        (0, 0),
+        "camion",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            capacidad_volumen: 5,
+            bando: Some("azul".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let soldado = mundo.engendrar_def(
+        Pos::desde_celda(11, 10),
+        (0, 0),
+        "soldado",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            volumen: 1,
+            bando: Some("azul-2".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: soldado,
+        vehiculo: camion,
+        vigencia: 0,
+    }]);
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    let s = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == soldado)
+        .expect("soldado vivo");
+    assert_eq!(
+        s.ubicacion,
+        Ubicacion::DentroDe(camion),
+        "el transporte acepta un bando aliado bajo el mismo equipo"
+    );
+}
+
+#[test]
+fn proyectil_conserva_su_equipo_si_el_tirador_ya_no_esta() {
+    let mut mundo = Mundo::nuevo(1)
+        .con_proyectiles(vec![proyectil_bando("bala_bando", 30, 4, None)])
+        .con_equipos(HashMap::from([
+            ("azul".to_string(), "alianza".to_string()),
+            ("azul-2".to_string(), "alianza".to_string()),
+            ("rojo".to_string(), "rojo".to_string()),
+        ]));
+    let aliado = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul-2".into()),
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.proyectiles.push(Proyectil {
+        def_id: "bala_bando".into(),
+        pos: Pos::desde_celda(0, 0),
+        origen: None,
+        vel: (2048, 0),
+        z: 512,
+        vz: 0,
+        danio: 4,
+        canal: None,
+        ttl: 30,
+        radio: 128,
+        dueño: Some(Id(999)),
+        bando_dueño: Some("azul".into()),
+        target: None,
+        dominios_ataque: None,
+        admite_mismo_bando: false,
+        destino: None,
+    });
+    for _ in 0..4 {
+        mundo.paso(&[]);
+    }
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == aliado)
+        .and_then(|e| e.hp);
+    assert_eq!(
+        hp,
+        Some(10),
+        "la bala conserva el equipo del tirador aunque el dueño ya no exista"
+    );
+}
+
+#[test]
+fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
+    let area = ImpactoArea {
+        radio: 4096,
+        danio: 4,
+        celdas: None,
+        falloff: None,
+        dominios_ataque: None,
+        efectos: vec![],
+        bloquea: false,
+        admite_mismo_bando: None,
+    };
+    let mut mundo = Mundo::nuevo(1)
+        .con_proyectiles(vec![proyectil_bando("bala_bando", 1, 0, Some(area))])
+        .con_equipos(HashMap::from([
+            ("azul".to_string(), "alianza".to_string()),
+            ("azul-2".to_string(), "alianza".to_string()),
+            ("rojo".to_string(), "rojo".to_string()),
+        ]));
+    let aliado = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul-2".into()),
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.proyectiles.push(Proyectil {
+        def_id: "bala_bando".into(),
+        pos: Pos::desde_celda(2, 0),
+        origen: None,
+        vel: (0, 0),
+        z: 512,
+        vz: 0,
+        danio: 0,
+        canal: None,
+        ttl: 1,
+        radio: 128,
+        dueño: Some(Id(999)),
+        bando_dueño: Some("azul".into()),
+        target: None,
+        dominios_ataque: None,
+        admite_mismo_bando: false,
+        destino: None,
+    });
+    for _ in 0..3 {
+        mundo.paso(&[]);
+    }
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == aliado)
+        .and_then(|e| e.hp);
+    assert_eq!(
+        hp,
+        Some(10),
+        "el área al expirar conserva el equipo del tirador aunque el dueño ya no exista"
     );
 }

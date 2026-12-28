@@ -190,13 +190,13 @@ pub struct AtaqueDef {
     /// Ausente = ataca cualquier dominio (histórico).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dominios_ataque: Option<u64>,
-    /// Admite el mismo bando como blanco y víctima (fuego amigo). Default
-    /// `false`: solo hostiles; ausente en contenido histórico = `false`.
-    /// No afecta al `dueño` (inmunidad aparte).
+    /// Admite el mismo bando/equipo como blanco y víctima (fuego amigo).
+    /// Default `false`: solo hostiles; ausente en contenido histórico =
+    /// `false`. No afecta al `dueño` (inmunidad aparte).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub admite_mismo_bando: bool,
-    /// Solo el mismo bando como blanco (reparación/soporte aliado): `true`
-    /// excluye hostiles y neutros y toma precedencia sobre
+    /// Solo el mismo bando/equipo como blanco (reparación/soporte aliado):
+    /// `true` excluye hostiles y neutros y toma precedencia sobre
     /// `admite_mismo_bando`. Solo se admite en ataques instantáneos sin
     /// `area` (el área conserva su propia política). Default `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -337,15 +337,17 @@ impl AtaqueDef {
         self.area.clone()
     }
 
-    /// ¿Este ataque admite a un cuerpo del bando `objetivo` como blanco?
-    /// `solo_mismo_bando` limita a aliados; el resto conserva
-    /// `admite_mismo_bando` (hostiles por defecto).
+    /// ¿Este ataque admite a un cuerpo del `bando_objetivo` como blanco
+    /// según el mapa de equipos del mundo? `solo_mismo_bando` limita a
+    /// aliados; el resto conserva `admite_mismo_bando` (hostiles por
+    /// defecto). El mundo es la única fuente de la relación de equipo.
     pub fn admite_bando(
         &self,
+        mundo: &Mundo,
         bando_origen: Option<&str>,
         bando_objetivo: Option<&str>,
     ) -> bool {
-        admite_bando_ataque(
+        mundo.admite_bando_ataque(
             self.solo_mismo_bando,
             self.admite_mismo_bando,
             bando_origen,
@@ -2139,6 +2141,10 @@ pub struct Proyectil {
     /// Entidad que lo disparó; el impacto la salta. `None` = era v4
     /// (sin exclusión, compatibilidad).
     pub dueño: Option<Id>,
+    /// Bando del tirador al nacer (v67+): la colisión y el área al
+    /// expirar conservan la relación de equipo aunque el dueño muera.
+    /// `None` = save v≤66 sin instantánea; se resuelve por el dueño vivo.
+    pub bando_dueño: Option<String>,
     /// Víctima fijada al disparar por la IA (M62 Corte 6c-3); el punto
     /// la apuntaba con lock. `None` = disparo por orden (sin presa).
     /// El perseguidor (Corte 6b) la usa; hoy viaja en el save y no
@@ -2595,7 +2601,7 @@ impl CubosTick {
         claves: &ClavesElegir,
         pool: &mut Vec<MallaCubos>,
     ) -> Self {
-        if claves.bandos.is_empty() || claves.bandos.len() > 4 {
+        if claves.equipos.is_empty() || claves.equipos.len() > 4 {
             let lado = lado_cubos(entidades);
             return CubosTick {
                 lado,
@@ -2609,16 +2615,16 @@ impl CubosTick {
             };
         }
         let lado = lado_cubos(entidades);
-        let mut por_bando = Vec::with_capacity(claves.bandos.len() + 1);
-        for id in 0..claves.bandos.len() as u32 {
-            if claves.bando_ids.iter().any(|&b| b == id) {
+        let mut por_bando = Vec::with_capacity(claves.equipos.len() + 1);
+        for id in 0..claves.equipos.len() as u32 {
+            if claves.equipo_ids.iter().any(|&b| b == id) {
                 por_bando.push((
                     id,
                     CubosTickBase::nuevo_con(
                         entidades,
                         lado,
                         |i| {
-                            claves.bando_ids.get(i).copied() == Some(id)
+                            claves.equipo_ids.get(i).copied() == Some(id)
                                 && claves.puede_elegirse(i, entidades)
                         },
                         pool,
@@ -2626,14 +2632,14 @@ impl CubosTick {
                 ));
             }
         }
-        if claves.bando_ids.iter().any(|&b| b == u32::MAX) {
+        if claves.equipo_ids.iter().any(|&b| b == u32::MAX) {
             por_bando.push((
                 u32::MAX,
                 CubosTickBase::nuevo_con(
                     entidades,
                     lado,
                     |i| {
-                        claves.bando_ids.get(i).copied() == Some(u32::MAX)
+                        claves.equipo_ids.get(i).copied() == Some(u32::MAX)
                             && claves.puede_elegirse(i, entidades)
                     },
                     pool,
@@ -2696,12 +2702,12 @@ impl CubosTick {
 
 /// Claves por tick para `elegir_cercano`: firmas de `def` y bando
 /// internado a un entero por índice de entidad. Evita recalcular la
-/// firma y hacer memcmp del bando por cada candidato de cada consulta.
+/// firma y hacer memcmp del equipo por cada candidato de cada consulta.
 #[derive(Default)]
 struct ClavesElegir {
     def_firmas: Vec<u64>,
-    bando_ids: Vec<u32>,
-    bandos: Vec<String>,
+    equipo_ids: Vec<u32>,
+    equipos: Vec<String>,
     /// Nombre registrado por ranura para entidades sin `def` (compat
     /// saves v7): solo las pocas entidades con nombre entran al mapa,
     /// no una fila por entidad.
@@ -2716,17 +2722,32 @@ impl ClavesElegir {
 
     #[cfg(test)]
     fn nuevo_con_nombres(entidades: &[Entidad], nombres: Option<&HashMap<String, Id>>) -> Self {
+        Self::nuevo_con_equipos(entidades, nombres, &HashMap::new())
+    }
+
+    #[cfg(test)]
+    fn nuevo_con_equipos(
+        entidades: &[Entidad],
+        nombres: Option<&HashMap<String, Id>>,
+        equipos: &HashMap<String, String>,
+    ) -> Self {
         let mut claves = Self::default();
-        claves.reiniciar(entidades, nombres);
+        claves.reiniciar(entidades, nombres, equipos);
         claves
     }
 
     /// Refresca las claves del tick reutilizando la capacidad de los
-    /// vectores entre ticks.
-    fn reiniciar(&mut self, entidades: &[Entidad], nombres: Option<&HashMap<String, Id>>) {
+    /// vectores entre ticks. El mapa `equipos` es el del contenido;
+    /// un bando ausente es su propio equipo.
+    fn reiniciar(
+        &mut self,
+        entidades: &[Entidad],
+        nombres: Option<&HashMap<String, Id>>,
+        equipos: &HashMap<String, String>,
+    ) {
         self.def_firmas.clear();
-        self.bando_ids.clear();
-        self.bandos.clear();
+        self.equipo_ids.clear();
+        self.equipos.clear();
         self.nombres_entidad.clear();
         let hay_sin_def = entidades.iter().any(|e| e.def.is_none());
         let por_id: FastMap<Id, &str> = if hay_sin_def {
@@ -2744,45 +2765,49 @@ impl ClavesElegir {
                 self.nombres_entidad.insert(i, (*nombre).to_string());
             }
             self.def_firmas.push(e.def.as_deref().map_or(0, firma_cadena));
+            // Las mallas y cachés de elegibilidad agrupan por el equipo
+            // explícito del manifiesto: los bandos aliados comparten
+            // ranura y se excluyen entre sí como propios.
             let id = if let Some(bando) = e.bando.as_deref() {
-                if let Some(pos) = self.bandos.iter().position(|b| b == bando) {
+                let equipo = equipos.get(bando).map(String::as_str).unwrap_or(bando);
+                if let Some(pos) = self.equipos.iter().position(|b| b == equipo) {
                     pos as u32
                 } else {
-                    let pos = self.bandos.len() as u32;
-                    self.bandos.push(bando.to_string());
+                    let pos = self.equipos.len() as u32;
+                    self.equipos.push(equipo.to_string());
                     pos
                 }
             } else {
                 u32::MAX
             };
-            self.bando_ids.push(id);
+            self.equipo_ids.push(id);
         }
     }
 
-    /// Nombre del bando internado para la ranura `i` sin clonar el
+    /// Nombre del equipo internado para la ranura `i` sin clonar el
     /// `String` de la entidad: el bloque de torretas lo necesita en cada
     /// punto y un `clone` por torreta y tick asignaba de más.
-    fn bando_de_indice(&self, i: usize) -> Option<&str> {
-        let id = *self.bando_ids.get(i)?;
+    fn equipo_de_indice(&self, i: usize) -> Option<&str> {
+        let id = *self.equipo_ids.get(i)?;
         if id == u32::MAX {
             None
         } else {
-            self.bandos.get(id as usize).map(|b| b.as_str())
+            self.equipos.get(id as usize).map(|b| b.as_str())
         }
     }
 
-    fn id_bando(&self, bando: &str) -> Option<u32> {
+    fn id_equipo(&self, equipo: &str) -> Option<u32> {
         // Fast path: los llamadores del paso toman el `&str` de
-        // `bando_de_indice` (mismo buffer que `self.bandos`); comparar
+        // `equipo_de_indice` (mismo buffer que `self.equipos`); comparar
         // puntero y largo evita un `memcmp` por consulta.
-        for (i, b) in self.bandos.iter().enumerate() {
-            if b.len() == bando.len() && std::ptr::eq(b.as_ptr(), bando.as_ptr()) {
+        for (i, b) in self.equipos.iter().enumerate() {
+            if b.len() == equipo.len() && std::ptr::eq(b.as_ptr(), equipo.as_ptr()) {
                 return Some(i as u32);
             }
         }
-        self.bandos
+        self.equipos
             .iter()
-            .position(|b| b == bando)
+            .position(|b| b == equipo)
             .map(|i| i as u32)
     }
 
@@ -2802,8 +2827,8 @@ struct EvalCercano<'a, F: Fn(&Entidad) -> bool> {
     en_corta: bool,
     def_firmas: Option<&'a [u64]>,
     nombres_entidad: Option<&'a FastMap<usize, String>>,
-    bando_ids: Option<&'a [u32]>,
-    bando_id_origen: Option<u32>,
+    equipo_ids: Option<&'a [u32]>,
+    equipo_id_origen: Option<u32>,
     bando_origen: Option<&'a str>,
     bando_filtrado: bool,
     solo_mismo_bando: bool,
@@ -2864,19 +2889,21 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
         }
         if !self.bando_filtrado {
             if self.solo_mismo_bando {
-                let mismo = match (self.bando_ids, self.bando_id_origen, self.bando_origen) {
+                let mismo = match (self.equipo_ids, self.equipo_id_origen, self.bando_origen) {
                     (Some(ids), Some(id_origen), _) => {
                         ids.get(idx).copied() == Some(id_origen)
                     }
+                    // Sin claves no hay mapa de equipos (pruebas); el
+                    // paso real siempre trae claves y compara ids de equipo.
                     (_, _, Some(bando)) => e.bando.as_deref() == Some(bando),
                     _ => false,
                 };
                 if !mismo {
                     return;
                 }
-            } else if let Some(ids) = self.bando_ids {
-                if let Some(id_bando) = self.bando_id_origen
-                    && ids.get(idx).copied() == Some(id_bando)
+            } else if let Some(ids) = self.equipo_ids {
+                if let Some(id_equipo) = self.equipo_id_origen
+                    && ids.get(idx).copied() == Some(id_equipo)
                 {
                     return;
                 }
@@ -3239,6 +3266,11 @@ pub struct Mundo {
     pub(crate) stocks_def: HashMap<String, HashMap<String, VarDef>>,
     /// Estado de los stocks por bando; viaja en el save.
     pub(crate) stocks: HashMap<String, HashMap<String, i64>>,
+    /// Equipos declarados en el manifiesto (`bando -> equipo`).
+    /// Contenido, no viaja en el save; ausente = cada bando es su propio
+    /// equipo. Separa la alianza de combate/percepción de la identidad de
+    /// jugador (`bando`) que manda en stock, sesión y autoridad.
+    pub(crate) equipos: HashMap<String, String>,
     /// Recetas de producción por def de productor (M79 C3); contenido,
     /// no viaja en el save.
     /// Defs de spawn declarados (xnom key = id del spawn/def) con su
@@ -3398,23 +3430,6 @@ pub(crate) fn danio_con_falloff(
 /// identidad de dominio es su propia máscara de paso. Predicado único:
 /// targeting, oferta de
 /// agencia y filtro de área consultan esta misma función.
-/// ¿La relación de bando permite dañar/elegir a `bando_objetivo` desde
-/// `bando_origen`? Solo se excluye cuando ambos declaran el mismo bando y
-/// el filtro no admite el mismo bando; sin bando no hay relación que
-/// excluir (semántica histórica de agencia y áreas).
-pub(crate) fn admite_bando_ataque(
-    solo_mismo_bando: bool,
-    admite_mismo_bando: bool,
-    bando_origen: Option<&str>,
-    bando_objetivo: Option<&str>,
-) -> bool {
-    if solo_mismo_bando {
-        return matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b);
-    }
-    admite_mismo_bando
-        || !matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b)
-}
-
 pub(crate) fn admite_bando_ataque_ids(
     solo_mismo_bando: bool,
     admite_mismo_bando: bool,
@@ -4058,6 +4073,7 @@ impl Mundo {
             hud_vars: Vec::new(),
             stocks_def: HashMap::new(),
             stocks: HashMap::new(),
+            equipos: HashMap::new(),
             spawn_defs: HashMap::new(),
             manifiesto_hash: String::new(),
             cron: Vec::new(),
@@ -4530,6 +4546,72 @@ impl Mundo {
         self
     }
 
+    /// Adjunta el mapa explícito `bando -> equipo` ya validado por el
+    /// faro. Ausente = cada bando es su propio equipo.
+    pub(crate) fn con_equipos(mut self, equipos: HashMap<String, String>) -> Self {
+        self.equipos = equipos;
+        self
+    }
+
+    /// Equipo de un bando (su propio nombre si no está declarado en
+    /// `equipos`). No mira sufijos del nombre: solo el mapa del contenido.
+    pub fn equipo_de_bando<'a>(&'a self, bando: &'a str) -> &'a str {
+        self.equipos.get(bando).map(String::as_str).unwrap_or(bando)
+    }
+
+    /// ¿Dos bandos son del mismo equipo? Sin bando no hay relación de
+    /// equipo (un cuerpo neutral no es aliado de nadie).
+    pub fn mismo_equipo(&self, bando_a: Option<&str>, bando_b: Option<&str>) -> bool {
+        matches!(
+            (bando_a, bando_b),
+            (Some(a), Some(b)) if self.equipo_de_bando(a) == self.equipo_de_bando(b)
+        )
+    }
+
+    /// ¿Pueden compartir transporte dos bandos? Conserva la semántica
+    /// histórica `bando_u == bando_v`: dos cuerpos sin bando también
+    /// coinciden; con bando, mismo equipo.
+    pub fn mismo_equipo_transporte(&self, bando_a: Option<&str>, bando_b: Option<&str>) -> bool {
+        match (bando_a, bando_b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => self.equipo_de_bando(a) == self.equipo_de_bando(b),
+            _ => false,
+        }
+    }
+
+    /// Política única de bando de un ataque/área: `solo_mismo_bando`
+    /// limita a aliados; el resto excluye al mismo equipo salvo
+    /// `admite_mismo_bando`. Sin bando no hay relación que excluir
+    /// (semántica histórica de agencia y áreas).
+    pub fn admite_bando_ataque(
+        &self,
+        solo_mismo_bando: bool,
+        admite_mismo_bando: bool,
+        bando_origen: Option<&str>,
+        bando_objetivo: Option<&str>,
+    ) -> bool {
+        if solo_mismo_bando {
+            return self.mismo_equipo(bando_origen, bando_objetivo);
+        }
+        admite_mismo_bando || !self.mismo_equipo(bando_origen, bando_objetivo)
+    }
+
+    /// Mapa completo `bando -> equipo` para clientes: incluye los bandos
+    /// declarados en `stocks` aunque no figuren en `equipos` (cada uno es
+    /// su propio equipo). Ordenado para una bienvenida determinista.
+    pub fn equipos_por_bando(&self) -> BTreeMap<String, String> {
+        let mut mapa: BTreeMap<String, String> = self
+            .equipos
+            .iter()
+            .map(|(bando, equipo)| (bando.clone(), equipo.clone()))
+            .collect();
+        for bando in self.stocks_def.keys().chain(self.stocks.keys()) {
+            mapa.entry(bando.clone())
+                .or_insert_with(|| bando.clone());
+        }
+        mapa
+    }
+
     /// Adjunta los stocks por bando (M79 C1): defs + estado inicial.
     pub(crate) fn con_stocks(mut self, defs: HashMap<String, HashMap<String, VarDef>>) -> Self {
         self.stocks = defs
@@ -4860,6 +4942,7 @@ impl Mundo {
             hud_vars,
             stocks_def,
             stocks,
+            equipos: HashMap::new(),
             spawn_defs: HashMap::new(),
             manifiesto_hash: String::new(),
             cron: Vec::new(),

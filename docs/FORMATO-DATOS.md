@@ -338,7 +338,7 @@ en M82.1c y solo los saves v≤23 lo migran al cargar:
 - Transporte: `Embarcar { vehiculo, vigencia }` persigue al vehículo
   hasta su radio y suspende a la unidad adentro (sin IA, movimiento,
   torretas, visión ni daño; conserva identidad/HP/vars) si cabe por
-  volumen y bando; `Desembarcar { vehiculo, pasajero? }` baja a uno o
+  volumen y mismo equipo; `Desembarcar { vehiculo, pasajero? }` baja a uno o
   a todos en espiral determinista junto al casco, sin importar la
   velocidad. Al morir el vehículo manda `transporte_al_morir`; sin
   sitio de desembarque, el pasajero muere. Anidado prohibido en v1.
@@ -350,7 +350,7 @@ en M82.1c y solo los saves v≤23 lo migran al cargar:
   no lo acepta (`validate` lo marca).
 - El `solo_objetivo` del proyectil ya es transparente a muros/cuerpos
   (visión D6); `ninguna` es portador/fantasma; con `al_expirar` daña en
-  área al TTL con filtro de dueño/bando.
+  área al TTL con filtro de dueño/equipo.
 - **Daño tipado (M90, contra cuerpos):** un ataque o plantilla puede
   declarar `canal: "<tipo>"` (nombre libre; ausente = neutro) y un
   spawn declara `resistencias: {"<tipo>": pct}` en porcentaje entero
@@ -601,18 +601,53 @@ entidades. No es una segunda pizarra: es la misma idea de `vars` con
 ] }
 ```
 
-- `bando` es un string no vacío; sin él la entidad no tiene equipo.
+- `bando` es un string no vacío; sin él la entidad no pertenece a ningún
+  bando ni equipo.
 - `stocks` declara los bandos; un `bando` de spawn que no exista ahí es
   error duro de carga. Un bando con `{}` es válido (sin recursos).
 - `init`/`min`/`max` siguen la regla de `vars`; el motor recorta al
   escribir con `VarDestino::Bando(String)`.
-- El catálogo no ofrece `atacar` contra un aliado del mismo bando; sin
-  bando no hay filtro. El steering `Cercano` aplica la misma regla.
+- El catálogo no ofrece `atacar` contra un aliado del mismo equipo; sin
+  bando no hay filtro. El steering `Cercano` aplica la misma regla. Si el
+  manifiesto declara `equipos`, "mismo bando" significa "mismo equipo"
+  (ver abajo).
 - La orden `var` sigue siendo global/entidad; los
   stocks se leen en `estado` y su escritura por comando entra con el
   RTS (C3).
 - Save v13: `stocks_def`/`stocks` viajan en el sobre y `bando` viaja
   con cada entidad. Un save v12 carga con defaults (sin equipos).
+
+### Equipos explícitos (alianzas)
+
+Por defecto cada bando de `stocks` es su propio equipo. El manifiesto puede
+declarar `equipos` como mapa `equipo -> [bandos]` para agrupar bandos aliados
+sin depender de sufijos del nombre:
+
+```json
+"stocks": { "azul": {}, "azul-2": {}, "rojo": {} },
+"equipos": { "alianza-azul": ["azul", "azul-2"], "rojo": ["rojo"] }
+```
+
+- Cada bando listado debe existir en `stocks` y no puede aparecer en dos
+  equipos; un equipo o su lista no pueden estar vacíos. Un bando no listado
+  es su propio equipo. El nombre de un equipo no puede coincidir con un bando
+  de `stocks` salvo que ese bando figure en su propia lista (si no, quedaría
+  aliado en silencio); el faro lo rechaza.
+- `Mundo::mismo_equipo` gobierna ataque/área (`admite_mismo_bando`,
+  `solo_mismo_bando`), percepción y designación: dos bandos del mismo equipo
+  son aliados; sin `equipos`, el comportamiento es idéntico al histórico
+  (mismo bando = mismo nombre). El transporte usa
+  `Mundo::mismo_equipo_transporte`, que además conserva el caso histórico de
+  dos cuerpos sin bando (`None == None` puede abordar).
+- `Condition::Count` con filtro `bando` cuenta solo los cuerpos de ese bando
+  exacto, no todo su equipo: los equipos agrupan hostilidad, percepción y
+  transporte, pero `Count` conserva la identidad del bando para poder detectar
+  que un jugador concreto quedó eliminado.
+- El servidor publica `equipos_por_bando()` (mapa `bando -> equipo`, con todos
+  los bandos de `stocks`, ordenado) en la bienvenida para que los clientes no
+  adivinen aliados por el nombre.
+- `equipos` es contenido estático: no viaja en el save; se rehidrata del
+  manifiesto y el `manifiesto_hash` detecta cambios.
 
 ### Pathfinding y mover-a-punto (M79 C2)
 
@@ -874,7 +909,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v66).
+  estado y viajan en el save (desde v12; hoy v67).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1206,23 +1241,25 @@ misil en el motor.
 **`admite_mismo_bando` (2026-12-20 — política de bando del filtro)**:
 `"admite_mismo_bando": true` en un `ataque` (y opcional en su
 `area` o en el `al_expirar` de la plantilla) permite que el blanco y
-el daño incluyan al mismo bando (fuego amigo). Default `false`: solo
-hostiles. Se excluye solo cuando ambos cuerpos declaran el mismo bando;
-sin bando no hay relación que excluir (semántica histórica); el `dueño`
+el daño incluyan al mismo bando/equipo (fuego amigo). Default `false`: solo
+hostiles. Se excluye solo cuando ambos cuerpos declaran el mismo bando (o
+pertenecen al mismo equipo según `equipos`); sin bando no hay relación que
+excluir (semántica histórica); el `dueño`
 sigue inmune aparte. El mismo `admite_bando_ataque` gobierna catálogo
 `Atacar`, selector automático de torreta, colisión directa de
 proyectil, daño instantáneo y área. En `ImpactoArea` es opcional:
 ausente hereda la política del ataque/proyectil que la originó; un
 valor explícito la sobrescribe. El proyectil lleva la política del
-ataque al nacer (save v56) y el área al expirar usa la suya o la del
-proyectil. Default `false` normaliza también el daño directo: una bala
+ataque al nacer (save v56) y el bando del tirador (save v67) para que
+la colisión y el área al expirar conserven la relación de equipo aunque
+el dueño muera; el área al expirar usa la suya o la del proyectil. Default `false` normaliza también el daño directo: una bala
 directa atraviesa al aliado salvo que su ataque declare `true`. Al
 cargar un save sobre un manifiesto nuevo, la política se rehidrata
 desde la def fresca.
 
 **`solo_mismo_bando` (2026-12-23 — apoyo aliado)**: `"solo_mismo_bando":
 true` en un `ataque` instantáneo sin `area` limita el blanco al mismo
-bando (reparación/soporte aliado), excluyendo hostiles y neutros; toma
+bando/equipo (reparación/soporte aliado), excluyendo hostiles y neutros; toma
 precedencia sobre `admite_mismo_bando`. `AtaqueDef::admite_bando`
 centraliza la regla para catálogo, selector automático, designación y
 la orden `atacar` del cliente (que además filtra las unidades que no
@@ -1263,7 +1300,7 @@ compartida `{"action":"affect_area","dx":D,"dy":D,"radius":R,
 compartido y el faro los pasa a unidades 1024; `effects` debe ser
 exactamente un `damage` positivo (estímulos/otras capas quedan fuera).
 Sin `jugador` es error de carga; el asiento no se daña a sí mismo ni a
-su bando y el driver recibe `Effect::Explosion`. Es el mismo primitivo
+su equipo y el driver recibe `Effect::Explosion`. Es el mismo primitivo
 que `al_expirar` y `AtaqueDef.area`, no un sistema aparte.
 
 **`fric` (M80.3 — inercia compartida)**: `"fric": N` (0..=1024) aplica
@@ -1381,7 +1418,7 @@ bloquea exactamente en el borde.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v66)
+### Save MVS-R (v1–v67)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1392,7 +1429,7 @@ en las áreas guardadas, M106 lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas, M106; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo, M106; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1), M106; aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva), M106; aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil (M106); aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados), M106; aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante), M106; aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP), M106; aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto), M106; aditivo; v47 = `capa` por entidad y camino `[x,y,capa]`, M107; aditivo, ausente en v≤46 = cima; v48 = `capa` en drops por celda, M107 Corte 2; aditivo, ausente en v≤47 = cima al cargar sobre manifiesto; v49 = `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas, M107 Corte 3; aditivo, ausente en v≤48 = centro de la cima; v50 = purga M106 D1: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20, M113) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0))). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva), M106; aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil (M106); aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados), M106; aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante), M106; aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP), M106; aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto), M106; aditivo; v47 = `capa` por entidad y camino `[x,y,capa]`, M107; aditivo, ausente en v≤46 = cima; v48 = `capa` en drops por celda, M107 Corte 2; aditivo, ausente en v≤47 = cima al cargar sobre manifiesto; v49 = `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas, M107 Corte 3; aditivo, ausente en v≤48 = centro de la cima; v50 = purga M106 D1: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20, M113) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1472,13 +1509,14 @@ en drops por celda; aditivo. **v47** (M107 Corte 3): `z`/`vz` en
 proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo.
 **v48–v52** (M107): `capa` en drops por celda, `z`/`vz`/`vel_z_inicial`
 en proyectiles y ajustes aditivos del save. **v53–v55**: `manifiesto_hash`,
-transporte y rumbo manual; aditivos. **v56–v66**: filtros de bando,
+transporte y rumbo manual; aditivos. **v56–v67**: filtros de bando,
 `lock_origen`/`designacion`, `origen` de proyectil, `descanso`,
 `efectos`/`solo_mismo_bando`, `cuesta_item`, `traspasable`/`campo`,
-`colision_proyectiles`/`sin_blanco`/`sin_efectos` y `bloqueo_ejes`; todos
+`colision_proyectiles`/`sin_blanco`/`sin_efectos`, `bloqueo_ejes` y
+`bando_dueño` del tirador; todos
 aditivos con defaults al leer saves viejos (detalle completo en
 `motor-reloj/src/save.rs` y en `docs/schemas/mvsr-save.schema.json`).
-`cargar()` acepta 1–66 (con defaults; lo no declarado es inmortal/
+`cargar()` acepta 1–67 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
 versión es error duro — nada migra en silencio.
 

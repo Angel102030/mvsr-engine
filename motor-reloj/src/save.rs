@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 66; // v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58 (M113): `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga M106 D6: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 67; // v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58 (M113): `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga M106 D6: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -467,6 +467,10 @@ pub struct ProyectilGuardado {
     /// nadie en el impacto).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dueño: Option<u32>,
+    /// Bando del tirador al nacer (v67+); ausente en v≤66 = se
+    /// resuelve por el dueño vivo al colisionar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bando_dueño: Option<String>,
     /// Víctima fijada por la IA al disparar (v6+; `None` = disparo por
     /// orden). El perseguidor (Corte 6b) la usa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -726,6 +730,7 @@ impl SaveMvsr {
                     ttl: proyectil.ttl,
                     radio: proyectil.radio,
                     dueño: proyectil.dueño.map(|id| id.0),
+                    bando_dueño: proyectil.bando_dueño.clone(),
                     target: proyectil.target.map(|id| id.0),
                     dominios_ataque: proyectil.dominios_ataque,
                     destino: proyectil.destino.map(|pos| [pos.x, pos.y]),
@@ -1046,6 +1051,7 @@ impl SaveMvsr {
                 ttl: proyectil.ttl,
                 radio: proyectil.radio,
                 dueño: proyectil.dueño.map(Id),
+                bando_dueño: proyectil.bando_dueño.clone(),
                 target: proyectil.target.map(Id),
                 dominios_ataque: proyectil.dominios_ataque,
                 destino: proyectil.destino.map(|[x, y]| Pos::new(x, y)),
@@ -1669,6 +1675,7 @@ mod pruebas {
         }]);
         if let Some(proyectil) = mundo.proyectiles.first_mut() {
             proyectil.admite_mismo_bando = true;
+            proyectil.bando_dueño = Some("azul".into());
         }
         // Pasajero suspendido del monturo: el roundtrip lo conserva.
         mundo.entidades[0].ubicacion =
@@ -1726,6 +1733,10 @@ mod pruebas {
         assert!(
             mundo.proyectiles.iter().any(|p| p.admite_mismo_bando),
             "el test debe ejercitar la política de bando true en proyectil (v56)"
+        );
+        assert!(
+            mundo.proyectiles.iter().any(|p| p.bando_dueño.is_some()),
+            "el test debe ejercitar el bando del tirador en proyectil (v67)"
         );
         assert!(
             mundo.proyectiles.iter().all(|p| p.origen.is_some()),
@@ -2409,6 +2420,10 @@ mod pruebas {
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["origen"].is_object(),
             "el schema declara el origen de nacimiento del proyectil (v59)"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["bando_dueño"].is_object(),
+            "el schema declara el bando del tirador del proyectil (v67)"
         );
     }
 
@@ -3359,6 +3374,28 @@ mod pruebas {
     }
 
     #[test]
+    fn equipos_se_rehidratan_desde_el_manifiesto_al_cargar_sobre() {
+        let mundo = mundo_de_prueba();
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        assert!(
+            !texto.contains("\"equipos\""),
+            "los equipos son contenido y no viajan en el save"
+        );
+        let manifiesto = Mundo::nuevo(7).con_equipos(HashMap::from([
+            ("azul".to_string(), "alianza".to_string()),
+            ("azul-2".to_string(), "alianza".to_string()),
+            ("rojo".to_string(), "rojo".to_string()),
+        ]));
+        let cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        assert!(cargado.mismo_equipo(Some("azul"), Some("azul-2")));
+        assert!(!cargado.mismo_equipo(Some("azul"), Some("rojo")));
+        assert_eq!(cargado.equipos_por_bando()["azul-2"], "alianza");
+    }
+
+    #[test]
     fn save_v66_enmascara_bloqueo_ejes_alterado() {
         let mut mundo = mundo_de_prueba();
         mundo.entidades[0].bloqueo_ejes = 2;
@@ -3374,4 +3411,22 @@ mod pruebas {
             "un JSON alterado se enmascara a los bits válidos 0..=3"
         );
     }
+
+    #[test]
+    fn save_v66_sin_bando_dueño_carga_none_sin_migrar_en_silencio() {
+        let mundo = mundo_de_prueba();
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["version"] = serde_json::json!(66);
+        valor["proyectiles"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("bando_dueño");
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert_eq!(cargado.proyectiles()[0].bando_dueño, None);
+    }
+
 }
