@@ -724,9 +724,10 @@ pub struct Entidad {
     /// Ticks seguidos sin acercarse al vehículo (aborta a los 90).
     pub embarque_sin_progreso: u32,
     /// Bits de ejes que el integrador del tick anterior trabó contra el
-    /// terreno (1 = x, 2 = y). Runtime: no viaja en el save; permite al
-    /// steering `avanza` soltar un componente lateral mínimo hacia el
-    /// waypoint cuando la proyección sobre el rumbo queda en un eje puro.
+    /// terreno (1 = x, 2 = y). Viaja en el save (v66) porque el steering
+    /// `avanza` del tick siguiente lo consulta: permite soltar un
+    /// componente lateral mínimo hacia el waypoint cuando la proyección
+    /// sobre el rumbo queda en un eje puro.
     pub bloqueo_ejes: u8,
     /// Cadencia de rotación del facing en unidades de ángulo/tick;
     /// `None` = cuerpo sin orientación (el `rumbo` no existe para él).
