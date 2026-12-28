@@ -19335,3 +19335,246 @@ fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         "el área al expirar conserva el equipo del tirador aunque el dueño ya no exista"
     );
 }
+
+#[test]
+fn item_con_efecto_temporal_se_usa_sin_apilar_y_vence() {
+    let item: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
+        "name": "Bebida",
+        "efecto": {
+            "id": "prisa",
+            "grupo": "bebida",
+            "grupo_tope": 1,
+            "duracion_ticks": 20,
+            "cada_ticks": 20,
+            "modificadores": [{ "stat": "vel_max", "op": "mult", "valor": 1400 }]
+        }
+    }))
+    .unwrap();
+    let items = HashMap::from([("bebida".to_string(), item)]);
+    let mut mundo = Mundo::nuevo(7).con_items(&items);
+    let id = mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "jugador",
+        Cuerpo {
+            vel_max: 1024,
+            contenedores: HashMap::from([(
+                "principal".to_string(),
+                HashMap::from([("bebida".to_string(), 2)]),
+            )]),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let velocidad = |mundo: &Mundo| {
+        let entidad = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .expect("jugador vivo");
+        mundo.estadisticas_efectivas(entidad).vel_max
+    };
+    assert_eq!(velocidad(&mundo), 1024);
+    assert!(mundo.item_utilizable(id, "bebida"));
+    mundo.paso(&[Orden::UsarItem {
+        id,
+        item: "bebida".into(),
+    }]);
+    assert_eq!(velocidad(&mundo), 1400);
+    assert_eq!(mundo.entidades()[0].efectos.len(), 1);
+    mundo.paso(&[Orden::UsarItem {
+        id,
+        item: "bebida".into(),
+    }]);
+    assert_eq!(
+        mundo.entidades()[0].efectos.len(),
+        1,
+        "el grupo/tope reemplaza, no apila"
+    );
+    assert!(
+        !tiene_en_bolsa(&mundo, id, "bebida", 1),
+        "ambas bebidas se consumen"
+    );
+    for _ in 0..20 {
+        mundo.paso(&[]);
+    }
+    assert_eq!(velocidad(&mundo), 1024, "el efecto vence a los 20 ticks");
+}
+
+#[test]
+fn item_con_efecto_no_es_utilizable_en_cuerpo_sin_efectos() {
+    let item: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
+        "name": "Bebida",
+        "efecto": {
+            "id": "prisa",
+            "duracion_ticks": 20,
+            "ops": [{ "tipo": "cura", "cantidad": 1 }]
+        }
+    }))
+    .unwrap();
+    let items = HashMap::from([("bebida".to_string(), item)]);
+    let mut mundo = Mundo::nuevo(7).con_items(&items);
+    let id = mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "jugador",
+        Cuerpo {
+            sin_efectos: true,
+            contenedores: HashMap::from([(
+                "principal".to_string(),
+                HashMap::from([("bebida".to_string(), 1)]),
+            )]),
+            ..Cuerpo::nuevo()
+        },
+    );
+    assert!(!mundo.item_utilizable(id, "bebida"));
+    assert!(!mundo.usar_item(id, "bebida"));
+    assert!(tiene_en_bolsa(&mundo, id, "bebida", 1));
+}
+
+#[test]
+fn uso_sobre_limita_el_tile_actual_del_set_tile() {
+    let buena: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
+        "name": "Barricada",
+        "uso": {
+            "rango": 2,
+            "sobre": ["piso"],
+            "efectos": [{ "action": "set_tile", "tile": "pared" }]
+        }
+    }))
+    .unwrap();
+    let mala: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
+        "name": "Barricada mala",
+        "uso": {
+            "rango": 2,
+            "sobre": ["otro"],
+            "efectos": [{ "action": "set_tile", "tile": "pared" }]
+        }
+    }))
+    .unwrap();
+    let items = HashMap::from([
+        ("barricada".to_string(), buena),
+        ("barricada_mala".to_string(), mala),
+    ]);
+    let tiles = TileCatalog::from([
+        (
+            0,
+            crate::TileDef {
+                id: "piso".into(),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            1,
+            crate::TileDef {
+                id: "pared".into(),
+                blocks: true,
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            2,
+            crate::TileDef {
+                id: "otro".into(),
+                ..crate::TileDef::default()
+            },
+        ),
+    ]);
+    let mapa = Mapa::desde_texto("....\n", "#").unwrap();
+    let mut mundo = Mundo::nuevo(7)
+        .con_mapa(mapa)
+        .con_tiles(tiles)
+        .con_items(&items);
+    let jugador = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "jugador",
+        Cuerpo {
+            contenedores: HashMap::from([(
+                "principal".to_string(),
+                HashMap::from([("barricada".to_string(), 1), ("barricada_mala".to_string(), 1)]),
+            )]),
+            ..Cuerpo::nuevo()
+        },
+    );
+    assert_eq!(
+        mundo.validar_uso_en_celda(jugador, "barricada_mala", 2, 0),
+        Err("sin_progreso"),
+        "un tile actual fuera de la lista blanca no se usa"
+    );
+    assert!(
+        tiene_en_bolsa(&mundo, jugador, "barricada_mala", 1),
+        "el rechazo no consume"
+    );
+    assert!(mundo.paso_usar_en_celda(jugador, "barricada", 2, 0).is_ok());
+    assert_eq!(mundo.tile_actual(2, 0), Some(1));
+}
+
+#[test]
+fn usar_cerca_def_exige_la_def_declarada_a_radio() {
+    let item: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
+        "name": "Bidón",
+        "give_vars": { "combustible": 10 },
+        "usar_cerca_def": "carro",
+        "usar_cerca_radio": 3
+    }))
+    .unwrap();
+    let items = HashMap::from([("bidon".to_string(), item)]);
+    let var = |init: i64| VarDef {
+        init,
+        min: Some(0),
+        max: Some(100),
+        cuenta_regresiva: false,
+        al_cero_entidad: None,
+    };
+    let mut mundo = Mundo::nuevo(7)
+        .con_vars_globales(vec![("combustible".to_string(), var(0))], vec![])
+        .con_items(&items);
+    let actor = mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "jugador",
+        Cuerpo {
+            contenedores: HashMap::from([(
+                "principal".to_string(),
+                HashMap::from([("bidon".to_string(), 2)]),
+            )]),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let carro = mundo.engendrar_def(
+        Pos::desde_celda(8, 0),
+        (0, 0),
+        "carro",
+        Cuerpo::nuevo(),
+    );
+    assert!(!mundo.item_utilizable(actor, "bidon"));
+    assert!(!mundo.usar_item(actor, "bidon"));
+    assert!(tiene_en_bolsa(&mundo, actor, "bidon", 2));
+
+    let idx = mundo
+        .entidades()
+        .iter()
+        .position(|e| e.id == carro)
+        .expect("carro");
+    mundo.entidades[idx].pos = Pos::desde_celda(2, 0);
+    assert!(mundo.item_utilizable(actor, "bidon"));
+    assert!(mundo.usar_item(actor, "bidon"));
+    assert_eq!(mundo.vars().get("combustible"), Some(&10));
+    assert!(tiene_en_bolsa(&mundo, actor, "bidon", 1));
+
+    let idx_actor = mundo
+        .entidades()
+        .iter()
+        .position(|e| e.id == actor)
+        .expect("actor");
+    mundo.entidades[idx_actor].pos = Pos::desde_celda(9, 0);
+    assert!(
+        !mundo.item_utilizable(actor, "bidon"),
+        "lejos del carro ya no se ofrece"
+    );
+    mundo.entidades[idx_actor].ubicacion = Ubicacion::DentroDe(carro);
+    assert!(
+        mundo.item_utilizable(actor, "bidon"),
+        "embarcado en la def declarada también se permite"
+    );
+}

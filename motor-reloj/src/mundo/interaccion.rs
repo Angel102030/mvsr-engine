@@ -828,6 +828,11 @@ impl Mundo {
         if !origen.tiene_item(item, 1) {
             return Err("sin_item");
         }
+        if let Some(cerca) = self.cercania_item.get(item)
+            && !self.item_cerca_cumple(origen, cerca)
+        {
+            return Err("sin_progreso");
+        }
         let uso = self.usos.get(item).ok_or("no_registrado")?;
         if uso.efectos.len() != 1 {
             return Err("no_registrado");
@@ -857,6 +862,16 @@ impl Mundo {
                     };
                     if tile_ahi == Some(id) {
                         return Err("sin_progreso");
+                    }
+                    if !uso.sobre.is_empty() {
+                        let nombre_ahi = tile_ahi
+                            .and_then(|t| self.tile_def(t))
+                            .map(|d| d.id.as_str());
+                        if !nombre_ahi
+                            .is_some_and(|n| uso.sobre.iter().any(|s| s == n))
+                        {
+                            return Err("sin_progreso");
+                        }
                     }
                     validacion.map_err(|_| "sin_progreso")?;
                 }
@@ -930,6 +945,25 @@ impl Mundo {
         Ok(())
     }
 
+    /// ¿El actor cumple la restricción de cercanía declarada por un
+    /// ítem? Vale estar a `radio` celdas de una entidad de alguna de
+    /// las defs, o embarcado en ella.
+    fn item_cerca_cumple(&self, entidad: &Entidad, cerca: &CercaniaItem) -> bool {
+        let radio = cerca.radio as i64 * 1024;
+        self.entidades.iter().any(|otra| {
+            otra.id != entidad.id
+                && otra
+                    .def
+                    .as_deref()
+                    .is_some_and(|def| cerca.admite_def(def))
+                && (entidad.ubicacion == Ubicacion::DentroDe(otra.id) || {
+                    let dx = otra.pos.x as i64 - entidad.pos.x as i64;
+                    let dy = otra.pos.y as i64 - entidad.pos.y as i64;
+                    dx * dx + dy * dy <= radio * radio
+                })
+        })
+    }
+
     /// ¿Usar el ítem cambiaría al menos una var? Un consumible al tope
     /// no se ofrece ni se gasta: la bolsa lo conserva para cuando haga
     /// falta (Content 3c).
@@ -943,12 +977,20 @@ impl Mundo {
         let Some(def) = self.items.get(item) else {
             return false;
         };
+        if let Some(cerca) = self.cercania_item.get(item)
+            && !self.item_cerca_cumple(entidad, cerca)
+        {
+            return false;
+        }
         let hp_max = self.estadisticas_efectivas(entidad).hp_max;
         let cura = def.heal > 0
             && entidad
                 .hp
                 .is_some_and(|hp| hp_max.is_none_or(|max| hp < max));
-        cura || def.da_var.iter().any(|(var, delta)| {
+        let efecto = self.efectos_item.contains_key(item) && !entidad.sin_efectos;
+        efecto
+            || cura
+            || def.da_var.iter().any(|(var, delta)| {
             // La var propia de la entidad manda sobre la global homónima:
             // el avatar declara sus medidores en el cuerpo.
             if let Some(def_var) = entidad.vars_def.get(var) {
@@ -978,6 +1020,7 @@ impl Mundo {
         let Some(def) = self.items.get(item).cloned() else {
             return false;
         };
+        let efecto = self.efectos_item.get(item).cloned();
         let hp_max = self.estadisticas_efectivas(&self.entidades[idx]).hp_max;
         let vars_def = self.vars_globales_def.clone();
         let vars_propias: std::collections::HashSet<String> =
@@ -1031,6 +1074,9 @@ impl Mundo {
             let actual = self.vars.get(&var).copied().unwrap_or(def.init);
             self.vars
                 .insert(var, fijar_var(actual, &def, VarOp::Add, delta));
+        }
+        if let Some(efecto) = efecto {
+            self.aplicar_efecto(id, &efecto, Some(id));
         }
         self.reconciliar_torretas(id);
         true

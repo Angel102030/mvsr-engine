@@ -3115,6 +3115,22 @@ pub struct ItemRuntime {
     pub capas: Vec<CapaDef>,
 }
 
+/// Restricción de cercanía declarada por un ítem: hay que estar a
+/// `radio` celdas de una entidad de alguna de las defs, o embarcado en
+/// ella, para poder usarlo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CercaniaItem {
+    pub(crate) def: Option<String>,
+    pub(crate) defs: Vec<String>,
+    pub(crate) radio: u32,
+}
+
+impl CercaniaItem {
+    pub(crate) fn admite_def(&self, def: &str) -> bool {
+        self.def.as_deref() == Some(def) || self.defs.iter().any(|d| d == def)
+    }
+}
+
 impl ItemRuntime {
     pub fn desde(def: &ItemDef) -> Self {
         let mut da_var: Vec<(String, i64)> = def
@@ -3331,6 +3347,11 @@ pub struct Mundo {
     /// Usos dirigidos declarados por los ítems; contenido, no
     /// estado: se rehidrata del manifiesto.
     pub(crate) usos: HashMap<String, UsoDef>,
+    /// Efectos temporales que los ítems aplican al consumirse; contenido,
+    /// no estado: se rehidrata del manifiesto.
+    pub(crate) efectos_item: HashMap<String, EfectoDef>,
+    /// Restricciones de cercanía de ítems; contenido, no estado.
+    pub(crate) cercania_item: HashMap<String, CercaniaItem>,
     /// Tags por nombre del manifiesto; se re-deriva al cargar.
     pub(crate) tags_spawn: HashMap<String, Vec<String>>,
     /// Bandas declaradas; `None` = sin bandas (think cada tick).
@@ -4140,6 +4161,8 @@ impl Mundo {
             eventos: Vec::new(),
             items: HashMap::new(),
             usos: HashMap::new(),
+            efectos_item: HashMap::new(),
+            cercania_item: HashMap::new(),
             noticias: VecDeque::new(),
             seq_noticias: 0,
             hechos: Vec::new(),
@@ -4359,6 +4382,26 @@ impl Mundo {
         self.usos = defs
             .iter()
             .filter_map(|(clave, def)| def.uso.clone().map(|uso| (clave.clone(), uso)))
+            .collect();
+        self.efectos_item = defs
+            .iter()
+            .filter_map(|(clave, def)| def.efecto.clone().map(|efecto| (clave.clone(), efecto)))
+            .collect();
+        self.cercania_item = defs
+            .iter()
+            .filter_map(|(clave, def)| {
+                if def.usar_cerca_def.is_none() && def.usar_cerca_defs.is_empty() {
+                    return None;
+                }
+                Some((
+                    clave.clone(),
+                    CercaniaItem {
+                        def: def.usar_cerca_def.clone(),
+                        defs: def.usar_cerca_defs.clone(),
+                        radio: def.usar_cerca_radio,
+                    },
+                ))
+            })
             .collect();
         self
     }
@@ -5032,6 +5075,8 @@ impl Mundo {
             eventos: Vec::new(),
             items: HashMap::new(),
             usos: HashMap::new(),
+            efectos_item: HashMap::new(),
+            cercania_item: HashMap::new(),
             noticias: VecDeque::new(),
             seq_noticias: 0,
             hechos: Vec::new(),
