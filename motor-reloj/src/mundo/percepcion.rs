@@ -983,9 +983,9 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
         }
     }
     let def_firmas = claves.map(|c| c.def_firmas.as_slice());
-    let bando_ids = claves.map(|c| c.bando_ids.as_slice());
-    let bando_id_origen = match (claves, bando_origen) {
-        (Some(c), Some(bando)) => c.id_bando(bando),
+    let equipo_ids = claves.map(|c| c.equipo_ids.as_slice());
+    let equipo_id_origen = match (claves, bando_origen) {
+        (Some(c), Some(equipo)) => c.id_equipo(equipo),
         _ => None,
     };
     // El filtro de bando por cubos solo aplica si la consulta realmente
@@ -998,7 +998,7 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
     let bando_filtrado = !solo_mismo_bando
         && (admite_mismo_bando
             || (candidatos.is_none()
-                && bando_id_origen.is_some()
+                && equipo_id_origen.is_some()
                 && cubos_rango.is_some_and(|(cubos, _)| cubos.filtra_por_bando())));
     let mut ev = EvalCercano {
         en,
@@ -1006,8 +1006,8 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
         en_corta,
         def_firmas,
         nombres_entidad: claves.map(|c| &c.nombres_entidad),
-        bando_ids: if bando_filtrado { None } else { bando_ids },
-        bando_id_origen: if bando_filtrado { None } else { bando_id_origen },
+        equipo_ids: if bando_filtrado { None } else { equipo_ids },
+        equipo_id_origen: if bando_filtrado { None } else { equipo_id_origen },
         bando_origen: if bando_filtrado { None } else { bando_origen },
         bando_filtrado,
         solo_mismo_bando,
@@ -1034,7 +1034,7 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
                     if admite_mismo_bando || solo_mismo_bando {
                         None
                     } else {
-                        bando_id_origen
+                        equipo_id_origen
                     },
                     &mut ev,
                     entidades,

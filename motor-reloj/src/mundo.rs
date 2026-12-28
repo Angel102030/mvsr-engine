@@ -2141,6 +2141,10 @@ pub struct Proyectil {
     /// Entidad que lo disparó; el impacto la salta. `None` = era v4
     /// (sin exclusión, compatibilidad).
     pub dueño: Option<Id>,
+    /// Bando del tirador al nacer (v67+): la colisión y el área al
+    /// expirar conservan la relación de equipo aunque el dueño muera.
+    /// `None` = save v≤66 sin instantánea; se resuelve por el dueño vivo.
+    pub bando_dueño: Option<String>,
     /// Víctima fijada al disparar por la IA (M62 Corte 6c-3); el punto
     /// la apuntaba con lock. `None` = disparo por orden (sin presa).
     /// El perseguidor (Corte 6b) la usa; hoy viaja en el save y no
@@ -2597,7 +2601,7 @@ impl CubosTick {
         claves: &ClavesElegir,
         pool: &mut Vec<MallaCubos>,
     ) -> Self {
-        if claves.bandos.is_empty() || claves.bandos.len() > 4 {
+        if claves.equipos.is_empty() || claves.equipos.len() > 4 {
             let lado = lado_cubos(entidades);
             return CubosTick {
                 lado,
@@ -2611,16 +2615,16 @@ impl CubosTick {
             };
         }
         let lado = lado_cubos(entidades);
-        let mut por_bando = Vec::with_capacity(claves.bandos.len() + 1);
-        for id in 0..claves.bandos.len() as u32 {
-            if claves.bando_ids.iter().any(|&b| b == id) {
+        let mut por_bando = Vec::with_capacity(claves.equipos.len() + 1);
+        for id in 0..claves.equipos.len() as u32 {
+            if claves.equipo_ids.iter().any(|&b| b == id) {
                 por_bando.push((
                     id,
                     CubosTickBase::nuevo_con(
                         entidades,
                         lado,
                         |i| {
-                            claves.bando_ids.get(i).copied() == Some(id)
+                            claves.equipo_ids.get(i).copied() == Some(id)
                                 && claves.puede_elegirse(i, entidades)
                         },
                         pool,
@@ -2628,14 +2632,14 @@ impl CubosTick {
                 ));
             }
         }
-        if claves.bando_ids.iter().any(|&b| b == u32::MAX) {
+        if claves.equipo_ids.iter().any(|&b| b == u32::MAX) {
             por_bando.push((
                 u32::MAX,
                 CubosTickBase::nuevo_con(
                     entidades,
                     lado,
                     |i| {
-                        claves.bando_ids.get(i).copied() == Some(u32::MAX)
+                        claves.equipo_ids.get(i).copied() == Some(u32::MAX)
                             && claves.puede_elegirse(i, entidades)
                     },
                     pool,
@@ -2698,12 +2702,12 @@ impl CubosTick {
 
 /// Claves por tick para `elegir_cercano`: firmas de `def` y bando
 /// internado a un entero por índice de entidad. Evita recalcular la
-/// firma y hacer memcmp del bando por cada candidato de cada consulta.
+/// firma y hacer memcmp del equipo por cada candidato de cada consulta.
 #[derive(Default)]
 struct ClavesElegir {
     def_firmas: Vec<u64>,
-    bando_ids: Vec<u32>,
-    bandos: Vec<String>,
+    equipo_ids: Vec<u32>,
+    equipos: Vec<String>,
     /// Nombre registrado por ranura para entidades sin `def` (compat
     /// saves v7): solo las pocas entidades con nombre entran al mapa,
     /// no una fila por entidad.
@@ -2742,8 +2746,8 @@ impl ClavesElegir {
         equipos: &HashMap<String, String>,
     ) {
         self.def_firmas.clear();
-        self.bando_ids.clear();
-        self.bandos.clear();
+        self.equipo_ids.clear();
+        self.equipos.clear();
         self.nombres_entidad.clear();
         let hay_sin_def = entidades.iter().any(|e| e.def.is_none());
         let por_id: FastMap<Id, &str> = if hay_sin_def {
@@ -2766,44 +2770,44 @@ impl ClavesElegir {
             // ranura y se excluyen entre sí como propios.
             let id = if let Some(bando) = e.bando.as_deref() {
                 let equipo = equipos.get(bando).map(String::as_str).unwrap_or(bando);
-                if let Some(pos) = self.bandos.iter().position(|b| b == equipo) {
+                if let Some(pos) = self.equipos.iter().position(|b| b == equipo) {
                     pos as u32
                 } else {
-                    let pos = self.bandos.len() as u32;
-                    self.bandos.push(equipo.to_string());
+                    let pos = self.equipos.len() as u32;
+                    self.equipos.push(equipo.to_string());
                     pos
                 }
             } else {
                 u32::MAX
             };
-            self.bando_ids.push(id);
+            self.equipo_ids.push(id);
         }
     }
 
-    /// Nombre del bando internado para la ranura `i` sin clonar el
+    /// Nombre del equipo internado para la ranura `i` sin clonar el
     /// `String` de la entidad: el bloque de torretas lo necesita en cada
     /// punto y un `clone` por torreta y tick asignaba de más.
-    fn bando_de_indice(&self, i: usize) -> Option<&str> {
-        let id = *self.bando_ids.get(i)?;
+    fn equipo_de_indice(&self, i: usize) -> Option<&str> {
+        let id = *self.equipo_ids.get(i)?;
         if id == u32::MAX {
             None
         } else {
-            self.bandos.get(id as usize).map(|b| b.as_str())
+            self.equipos.get(id as usize).map(|b| b.as_str())
         }
     }
 
-    fn id_bando(&self, bando: &str) -> Option<u32> {
+    fn id_equipo(&self, equipo: &str) -> Option<u32> {
         // Fast path: los llamadores del paso toman el `&str` de
-        // `bando_de_indice` (mismo buffer que `self.bandos`); comparar
+        // `equipo_de_indice` (mismo buffer que `self.equipos`); comparar
         // puntero y largo evita un `memcmp` por consulta.
-        for (i, b) in self.bandos.iter().enumerate() {
-            if b.len() == bando.len() && std::ptr::eq(b.as_ptr(), bando.as_ptr()) {
+        for (i, b) in self.equipos.iter().enumerate() {
+            if b.len() == equipo.len() && std::ptr::eq(b.as_ptr(), equipo.as_ptr()) {
                 return Some(i as u32);
             }
         }
-        self.bandos
+        self.equipos
             .iter()
-            .position(|b| b == bando)
+            .position(|b| b == equipo)
             .map(|i| i as u32)
     }
 
@@ -2823,8 +2827,8 @@ struct EvalCercano<'a, F: Fn(&Entidad) -> bool> {
     en_corta: bool,
     def_firmas: Option<&'a [u64]>,
     nombres_entidad: Option<&'a FastMap<usize, String>>,
-    bando_ids: Option<&'a [u32]>,
-    bando_id_origen: Option<u32>,
+    equipo_ids: Option<&'a [u32]>,
+    equipo_id_origen: Option<u32>,
     bando_origen: Option<&'a str>,
     bando_filtrado: bool,
     solo_mismo_bando: bool,
@@ -2885,7 +2889,7 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
         }
         if !self.bando_filtrado {
             if self.solo_mismo_bando {
-                let mismo = match (self.bando_ids, self.bando_id_origen, self.bando_origen) {
+                let mismo = match (self.equipo_ids, self.equipo_id_origen, self.bando_origen) {
                     (Some(ids), Some(id_origen), _) => {
                         ids.get(idx).copied() == Some(id_origen)
                     }
@@ -2897,9 +2901,9 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
                 if !mismo {
                     return;
                 }
-            } else if let Some(ids) = self.bando_ids {
-                if let Some(id_bando) = self.bando_id_origen
-                    && ids.get(idx).copied() == Some(id_bando)
+            } else if let Some(ids) = self.equipo_ids {
+                if let Some(id_equipo) = self.equipo_id_origen
+                    && ids.get(idx).copied() == Some(id_equipo)
                 {
                     return;
                 }

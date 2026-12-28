@@ -1424,6 +1424,22 @@ fn toda_oferta_publicada_se_ejecuta() {
     }
 }
 
+/// Equipos explícitos: el lab declara dos bandos aliados bajo `alianza`
+/// y un bando ajeno; el mundo publica el mapa y respeta la alianza.
+#[test]
+fn lab_equipos_mvsr_expone_el_mapa_explicito() {
+    let manifiesto =
+        motor_reloj::faro::cargar(&raiz_repo().join("contenido"), "lab_equipos_mvsr")
+            .expect("el faro carga el lab de equipos");
+    let mundo = &manifiesto.mundo;
+    assert!(mundo.mismo_equipo(Some("azul"), Some("azul-2")));
+    assert!(!mundo.mismo_equipo(Some("azul"), Some("rojo")));
+    let equipos = mundo.equipos_por_bando();
+    assert_eq!(equipos.get("azul").map(String::as_str), Some("alianza"));
+    assert_eq!(equipos.get("azul-2").map(String::as_str), Some("alianza"));
+    assert_eq!(equipos.get("rojo").map(String::as_str), Some("rojo"));
+}
+
 /// M79 C1: el lab de bandos carga con stocks por bando y el jugador
 /// lleva el bando declarado; el estado ya puede publicar ambos.
 #[test]

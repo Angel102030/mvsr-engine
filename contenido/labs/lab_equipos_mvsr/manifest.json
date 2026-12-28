@@ -1,0 +1,61 @@
+{
+  "id": "lab_equipos_mvsr",
+  "name": "Lab: equipos explícitos",
+  "version": "0.1.0",
+  "description": "Tres bandos con stock propio: azul y azul-2 declaran el equipo explícito alianza; rojo queda en su propio equipo.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "jugador",
+  "stocks": {
+    "azul": {
+      "chatarra": { "init": 10, "min": 0, "max": 100 }
+    },
+    "azul-2": {
+      "chatarra": { "init": 8, "min": 0, "max": 100 }
+    },
+    "rojo": {
+      "chatarra": { "init": 5, "min": 0, "max": 100 }
+    }
+  },
+  "equipos": {
+    "alianza": ["azul", "azul-2"],
+    "rojo": ["rojo"]
+  },
+  "spawn": {
+    "entities": [
+      {
+        "id": "jugador",
+        "bando": "azul",
+        "symbol": "@",
+        "color": [120, 190, 255],
+        "pos": [1024, 1024],
+        "vel": [0, 0]
+      },
+      {
+        "id": "aliado",
+        "bando": "azul-2",
+        "symbol": "a",
+        "color": [110, 220, 190],
+        "pos": [2048, 1024],
+        "vel": [0, 0]
+      },
+      {
+        "id": "enemigo",
+        "bando": "rojo",
+        "symbol": "e",
+        "color": [230, 120, 110],
+        "pos": [7168, 1024],
+        "vel": [0, 0]
+      },
+      {
+        "id": "neutral",
+        "symbol": "n",
+        "color": [190, 190, 190],
+        "pos": [4096, 2048],
+        "vel": [0, 0]
+      }
+    ]
+  },
+  "ayuda": "Lab de equipos explícitos: azul y azul-2 son el mismo equipo pese a tener bandos distintos; rojo es ajeno."
+}

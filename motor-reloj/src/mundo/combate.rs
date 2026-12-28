@@ -713,16 +713,12 @@ impl Mundo {
         falloff: Option<&FalloffArea>,
         dominios_ataque: Option<u64>,
         dueño: Option<Id>,
+        bando: Option<String>,
         efectos: &[EfectoDef],
         bloquea: bool,
         admite_mismo_bando: bool,
         rejilla: Option<&RejillaArea>,
     ) {
-        let bando = dueño.and_then(|id| {
-            self.indice_por_id(id)
-                .and_then(|idx| self.entidades.get(idx))
-                .and_then(|entidad| entidad.bando.clone())
-        });
         if self.profundidad_area >= 16 {
             return;
         }

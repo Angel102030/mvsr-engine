@@ -17364,6 +17364,7 @@ fn traspasable_no_empuja_y_colision_proyectiles_decide_el_impacto() {
             ttl: 20,
             radio: 128,
             dueño: None,
+            bando_dueño: None,
             target: None,
             dominios_ataque: None,
             admite_mismo_bando: false,
@@ -18528,5 +18529,119 @@ fn equipos_aliados_end_to_end_ataque_embarque_y_percepcion() {
         s.ubicacion,
         Ubicacion::DentroDe(camion),
         "el transporte acepta un bando aliado bajo el mismo equipo"
+    );
+}
+
+#[test]
+fn proyectil_conserva_su_equipo_si_el_tirador_ya_no_esta() {
+    let mut mundo = Mundo::nuevo(1)
+        .con_proyectiles(vec![proyectil_bando("bala_bando", 30, 4, None)])
+        .con_equipos(HashMap::from([
+            ("azul".to_string(), "alianza".to_string()),
+            ("azul-2".to_string(), "alianza".to_string()),
+            ("rojo".to_string(), "rojo".to_string()),
+        ]));
+    let aliado = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul-2".into()),
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.proyectiles.push(Proyectil {
+        def_id: "bala_bando".into(),
+        pos: Pos::desde_celda(0, 0),
+        origen: None,
+        vel: (2048, 0),
+        z: 512,
+        vz: 0,
+        danio: 4,
+        canal: None,
+        ttl: 30,
+        radio: 128,
+        dueño: Some(Id(999)),
+        bando_dueño: Some("azul".into()),
+        target: None,
+        dominios_ataque: None,
+        admite_mismo_bando: false,
+        destino: None,
+    });
+    for _ in 0..4 {
+        mundo.paso(&[]);
+    }
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == aliado)
+        .and_then(|e| e.hp);
+    assert_eq!(
+        hp,
+        Some(10),
+        "la bala conserva el equipo del tirador aunque el dueño ya no exista"
+    );
+}
+
+#[test]
+fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
+    let area = ImpactoArea {
+        radio: 4096,
+        danio: 4,
+        celdas: None,
+        falloff: None,
+        dominios_ataque: None,
+        efectos: vec![],
+        bloquea: false,
+        admite_mismo_bando: None,
+    };
+    let mut mundo = Mundo::nuevo(1)
+        .con_proyectiles(vec![proyectil_bando("bala_bando", 1, 0, Some(area))])
+        .con_equipos(HashMap::from([
+            ("azul".to_string(), "alianza".to_string()),
+            ("azul-2".to_string(), "alianza".to_string()),
+            ("rojo".to_string(), "rojo".to_string()),
+        ]));
+    let aliado = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul-2".into()),
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.proyectiles.push(Proyectil {
+        def_id: "bala_bando".into(),
+        pos: Pos::desde_celda(2, 0),
+        origen: None,
+        vel: (0, 0),
+        z: 512,
+        vz: 0,
+        danio: 0,
+        canal: None,
+        ttl: 1,
+        radio: 128,
+        dueño: Some(Id(999)),
+        bando_dueño: Some("azul".into()),
+        target: None,
+        dominios_ataque: None,
+        admite_mismo_bando: false,
+        destino: None,
+    });
+    for _ in 0..3 {
+        mundo.paso(&[]);
+    }
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == aliado)
+        .and_then(|e| e.hp);
+    assert_eq!(
+        hp,
+        Some(10),
+        "el área al expirar conserva el equipo del tirador aunque el dueño ya no exista"
     );
 }

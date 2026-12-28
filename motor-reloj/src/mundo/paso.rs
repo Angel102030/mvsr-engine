@@ -883,6 +883,7 @@ impl Mundo {
                                 ttl: plantilla.ttl,
                                 radio: plantilla.radio,
                                 dueño: Some(*id),
+                                bando_dueño: origen.bando.clone(),
                                 target: None,
                                 dominios_ataque: None,
                                 admite_mismo_bando: false,
@@ -1136,7 +1137,7 @@ impl Mundo {
                 elegir_cercano(
                     en,
                     self_id,
-                    claves.bando_de_indice(i),
+                    claves.equipo_de_indice(i),
                     false,
                     Some(claves),
                     origen,
@@ -1270,7 +1271,7 @@ impl Mundo {
                 elegir_cercano(
                     &percibe.en,
                     self_id,
-                    claves.bando_de_indice(i),
+                    claves.equipo_de_indice(i),
                     false,
                     Some(claves),
                     origen,
@@ -2129,9 +2130,9 @@ impl Mundo {
                         Vec<EfectoDef>,
                     )> = None;
                     let mut danio_tiro = 0;
-                    let bando_origen = claves.bando_de_indice(i);
-                    let bando_id_origen = claves
-                        .bando_ids
+                    let equipo_origen = claves.equipo_de_indice(i);
+                    let equipo_id_origen = claves
+                        .equipo_ids
                         .get(i)
                         .copied()
                         .filter(|&b| b != u32::MAX);
@@ -2258,9 +2259,9 @@ impl Mundo {
                                     && admite_bando_ataque_ids(
                                         ataque.solo_mismo_bando,
                                         ataque.admite_mismo_bando,
-                                        bando_id_origen,
+                                        equipo_id_origen,
                                         claves
-                                            .bando_ids
+                                            .equipo_ids
                                             .get(idx)
                                             .copied()
                                             .filter(|&b| b != u32::MAX),
@@ -2398,7 +2399,7 @@ impl Mundo {
                                             elegir_cercano_politica(
                                                 en,
                                                 cuerpo_id,
-                                                bando_origen,
+                                                equipo_origen,
                                                 ataque.solo_mismo_bando,
                                                 ataque.admite_mismo_bando,
                                                 Some(claves),
@@ -3247,6 +3248,7 @@ impl Mundo {
                     }
                 })
                 .unwrap_or_else(|| plantilla.vel_z_inicial.unwrap_or(0));
+            let bando_dueño = origen.bando.clone();
             self.proyectiles.push(Proyectil {
                 def_id: def,
                 pos,
@@ -3259,6 +3261,7 @@ impl Mundo {
                 ttl: plantilla.ttl,
                 radio: plantilla.radio,
                 dueño: Some(dueño),
+                bando_dueño,
                 target,
                 dominios_ataque,
                 admite_mismo_bando,
@@ -3535,10 +3538,15 @@ impl Mundo {
             {
                 continue;
             }
-            let bando_dueño = proyectil.dueño.and_then(|id| {
-                self.indice_por_id(id)
-                    .and_then(|idx| self.entidades.get(idx))
-                    .and_then(|e| e.bando.as_deref())
+            // v67+: el bando del tirador viaja con la bala; si el dueño
+            // murió sigue decidiendo la relación de equipo. Saves v≤66
+            // sin instantánea caen al dueño vivo (comportamiento viejo).
+            let bando_dueño = proyectil.bando_dueño.as_deref().or_else(|| {
+                proyectil.dueño.and_then(|id| {
+                    self.indice_por_id(id)
+                        .and_then(|idx| self.entidades.get(idx))
+                        .and_then(|e| e.bando.as_deref())
+                })
             });
             let mut mejor: Option<usize> = None;
             let mut dist_mejor = i64::MAX;
@@ -3688,6 +3696,7 @@ impl Mundo {
             Pos,
             u16,
             Option<Id>,
+            Option<String>,
             ImpactoArea,
             Option<String>,
             bool,
@@ -3730,10 +3739,18 @@ impl Mundo {
                 let admite_mismo_bando = area
                     .admite_mismo_bando
                     .unwrap_or(proyectil.admite_mismo_bando);
+                let bando_dueño = proyectil.bando_dueño.clone().or_else(|| {
+                    proyectil.dueño.and_then(|id| {
+                        self.indice_por_id(id)
+                            .and_then(|idx| self.entidades.get(idx))
+                            .and_then(|e| e.bando.clone())
+                    })
+                });
                 explosiones.push((
                     centro,
                     self.capa_efectiva_z(proyectil.z),
                     proyectil.dueño,
+                    bando_dueño,
                     area,
                     plantilla.canal.clone(),
                     admite_mismo_bando,
@@ -3884,7 +3901,7 @@ impl Mundo {
 
         // después de los impactos para no mezclar índices de muertos.
         let mut rejilla_area: Option<RejillaArea> = None;
-        for (centro, capa_centro, dueño, area, tipo, admite_mismo_bando) in explosiones {
+        for (centro, capa_centro, dueño, bando_dueño, area, tipo, admite_mismo_bando) in explosiones {
             let rehacer = rejilla_area.as_ref().is_none_or(|r| {
                 r.entidades_len != self.entidades.len() || r.siguiente_id != self.siguiente_id
             });
@@ -3901,6 +3918,7 @@ impl Mundo {
                 area.falloff.as_ref(),
                 area.dominios_ataque,
                 dueño,
+                bando_dueño,
                 &area.efectos,
                 area.bloquea,
                 admite_mismo_bando,
