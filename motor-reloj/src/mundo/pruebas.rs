@@ -19911,6 +19911,137 @@ fn uso_sobre_en_capas_evalua_la_capa_del_actor() {
 }
 
 #[test]
+fn modificadores_globales_aplican_por_aplica_bando_radio_y_cron() {
+    use crate::item::{Modificador, Op, Stat};
+    let var = |init| VarDef {
+        init,
+        min: Some(0),
+        max: Some(2),
+        cuenta_regresiva: false,
+        al_cero_entidad: None,
+    };
+    let cuando = |gte, lte| Condition::Var {
+        var: "clima".into(),
+        gte: Some(gte),
+        lte: Some(lte),
+        scope: None,
+    };
+    let reglas = vec![
+        ModificadorGlobal {
+            cuando: cuando(1, 1),
+            aplica: AplicaGlobal::Avanza,
+            bandos: Vec::new(),
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 870,
+            }],
+        },
+        ModificadorGlobal {
+            cuando: cuando(2, 2),
+            aplica: AplicaGlobal::Pies,
+            bandos: Vec::new(),
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 922,
+            }],
+        },
+        ModificadorGlobal {
+            cuando: cuando(2, 2),
+            aplica: AplicaGlobal::Pies,
+            bandos: vec!["comun".into()],
+            modificadores: vec![Modificador {
+                stat: Stat::VelMax,
+                op: Op::Mult,
+                valor: 1147,
+            }],
+        },
+        ModificadorGlobal {
+            cuando: cuando(2, 2),
+            aplica: AplicaGlobal::Avanza,
+            bandos: Vec::new(),
+            modificadores: vec![Modificador {
+                stat: Stat::Radio,
+                op: Op::Add,
+                valor: 100,
+            }],
+        },
+    ];
+    let mut mundo = Mundo::nuevo(7)
+        .con_vars_globales(vec![("clima".to_string(), var(0))], vec![])
+        .con_modificadores_globales(reglas);
+    let jugador = mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "jugador",
+        Cuerpo {
+            vel_max: 190,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let carro = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "carro",
+        Cuerpo {
+            vel_max: 666,
+            avanza: true,
+            radio: 512,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let bestia = mundo.engendrar_def(
+        Pos::desde_celda(4, 0),
+        (0, 0),
+        "bestia",
+        Cuerpo {
+            vel_max: 205,
+            bando: Some("comun".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let vel = |mundo: &Mundo, id| mundo.estadisticas_de(id).expect("stats").vel_max;
+    assert_eq!((vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)), (190, 666, 205));
+    let radio_carro = |mundo: &Mundo| {
+        let entidad = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == carro)
+            .expect("carro");
+        mundo.radio_efectiva(entidad)
+    };
+    assert_eq!(radio_carro(&mundo), 512);
+
+    mundo.paso(&[Orden::Var {
+        destino: VarDestino::Global,
+        nombre: "clima".into(),
+        op: VarOp::Set,
+        valor: 1,
+    }]);
+    mundo.paso(&[]);
+    assert_eq!(
+        (vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)),
+        (190, 565, 205),
+        "clima 1 solo frena a los que avanzan"
+    );
+
+    mundo.paso(&[Orden::Var {
+        destino: VarDestino::Global,
+        nombre: "clima".into(),
+        op: VarOp::Set,
+        valor: 2,
+    }]);
+    mundo.paso(&[]);
+    assert_eq!(
+        (vel(&mundo, jugador), vel(&mundo, carro), vel(&mundo, bestia)),
+        (171, 666, 206),
+        "clima 2 frena a pies y el bando comun compensa"
+    );
+    assert_eq!(radio_carro(&mundo), 612);
+}
+
+#[test]
 fn efecto_op_rechaza_campos_de_otra_variante() {
     let parsear = |op: serde_json::Value| {
         serde_json::from_value::<EfectoDef>(serde_json::json!({

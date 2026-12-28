@@ -151,6 +151,9 @@ impl Mundo {
             return Vec::new();
         }
         self.cron_aplicado = Some(tick);
+        // El cron puede mover las vars del ambiente (clima…): la
+        // máscara de modificadores globales se reevalúa este tick.
+        self.globales_activas.set(None);
         // Se saca el cron del mundo para poder mutar `self` sin
         // clonar todas las entradas (y sus Strings) cada tick; se
         // restaura al terminar.

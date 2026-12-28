@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::mundo::{
     AccionArea, AccionCelda, AccionEvento, AlCeroEntidad, CadenciaCron, CapaDef, Cuerpo,
-    CronAccion, CronEntry, Objetivo, ReglaEventoRuntime, Torreta, VarDef,
+    CronAccion, CronEntry, ModificadorGlobal, Objetivo, ReglaEventoRuntime, Torreta, VarDef,
 };
 use crate::rumbo;
 use crate::{
@@ -797,6 +797,7 @@ const CLAVES_RAIZ: &[&str] = &[
     "stocks",
     "equipos",
     "hud_vars",
+    "modificadores_globales",
     "ruta",
     "plantillas",
     "recompensa_kill",
@@ -1579,6 +1580,11 @@ fn cargar_manifiesto_texto(
     // valida duro y las vars nombradas deben estar declaradas.
     let cron = armar_cron(id_juego, &valor, &vars_nombres, &mundo, &spawn_names)?;
     let mundo = mundo.con_cron(cron);
+    // Ambiente global: reglas de stats por condición de vars globales;
+    // los bandos nombrados deben existir en `stocks`.
+    let modificadores_globales =
+        armar_modificadores_globales(id_juego, &valor, &vars_nombres, &mundo)?;
+    let mundo = mundo.con_modificadores_globales(modificadores_globales);
     let objetivo = armar_objetivo(id_juego, &valor, &vars_nombres, &spawn_names)?;
     let respawns = armar_respawns(id_juego, &valor, &spawn_names)?;
     let fin = armar_fin(id_juego, &valor, &vars_nombres, &mundo)?;
@@ -4347,6 +4353,56 @@ fn compilar_area(
         danio: *cantidad as i32,
         canal: canal.clone(),
     })
+}
+
+/// Ambiente global del manifiesto (`modificadores_globales`): lista de
+/// reglas `{cuando, aplica?, bandos?, modificadores}`. La condición
+/// solo admite vars globales (sin count: se evalúa en las stats de
+/// cada cuerpo, no es un censo) y cada bando nombrado debe existir en
+/// `stocks`. Sin la sección: lista vacía, histórico.
+fn armar_modificadores_globales(
+    id_juego: &str,
+    valor: &serde_json::Value,
+    vars_nombres: &HashSet<String>,
+    mundo: &Mundo,
+) -> anyhow::Result<Vec<ModificadorGlobal>> {
+    let Some(crudo) = valor.get("modificadores_globales") else {
+        return Ok(Vec::new());
+    };
+    let reglas: Vec<ModificadorGlobal> = serde_json::from_value(crudo.clone())
+        .with_context(|| format!("{id_juego}: 'modificadores_globales' inválido"))?;
+    ensure!(
+        !reglas.is_empty(),
+        "{id_juego}: 'modificadores_globales' vacío (declara reglas o quita la sección)"
+    );
+    ensure!(
+        reglas.len() <= 64,
+        "{id_juego}: 'modificadores_globales' con más de 64 reglas"
+    );
+    for (i, regla) in reglas.iter().enumerate() {
+        ensure!(
+            !regla.modificadores.is_empty(),
+            "{id_juego}: 'modificadores_globales[{i}]' sin modificadores"
+        );
+        ensure!(
+            !contiene_count(&regla.cuando),
+            "{id_juego}: 'modificadores_globales[{i}].cuando' no admite count"
+        );
+        validar_condicion_vars(
+            id_juego,
+            &format!("modificadores_globales[{i}].cuando"),
+            &regla.cuando,
+            vars_nombres,
+            None,
+        )?;
+        for bando in &regla.bandos {
+            ensure!(
+                mundo.stocks_def.contains_key(bando),
+                "{id_juego}: 'modificadores_globales[{i}]' nombra el bando '{bando}', que no está en `stocks`"
+            );
+        }
+    }
+    Ok(reglas)
 }
 
 /// Nombres de vars que declara alguna entidad (spawn o plantilla): el
@@ -7880,6 +7936,14 @@ mod pruebas {
             schema["properties"]["equipos"].is_object(),
             "el manifiesto declara equipos explícitos"
         );
+        assert!(
+            schema["properties"]["modificadores_globales"].is_object(),
+            "el manifiesto declara reglas de ambiente global"
+        );
+        assert_eq!(
+            schema["properties"]["modificadores_globales"]["items"]["properties"]["aplica"]["enum"],
+            serde_json::json!(["todos", "avanza", "pies"])
+        );
         let item = &schema["properties"]["items"]["additionalProperties"]["properties"];
         for campo in ["tags", "modificadores", "ataque", "uso", "dimensiones"] {
             assert!(
@@ -8426,6 +8490,86 @@ mod pruebas {
         escribir(&malo);
         let error = cargar(&ruta, "x").err().expect("radio cero sin defs es error");
         assert!(format!("{error:#}").contains("usar_cerca_radio"), "{error:#}");
+        let _ = std::fs::remove_dir_all(&ruta);
+    }
+
+    #[test]
+    fn modificadores_globales_validan_y_cargan() {
+        let ruta = std::env::temp_dir().join(format!(
+            "mvsr-modificadores-globales-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        let manifiesto = serde_json::json!({
+            "id": "x", "engine": "mvsr", "version": "0", "name": "x", "description": "x",
+            "vars": { "clima": { "init": 0, "min": 0, "max": 2 } },
+            "stocks": { "comun": {} },
+            "modificadores_globales": [
+                {
+                    "cuando": { "cond": "var", "var": "clima", "gte": 1 },
+                    "aplica": "avanza",
+                    "modificadores": [
+                        { "stat": "vel_max", "op": "mult", "valor": 870 }
+                    ]
+                },
+                {
+                    "cuando": { "cond": "var", "var": "clima", "gte": 2 },
+                    "aplica": "pies",
+                    "bandos": ["comun"],
+                    "modificadores": [
+                        { "stat": "agilidad", "op": "add", "valor": -100 }
+                    ]
+                }
+            ],
+            "spawn": { "entities": [{ "id": "jugador", "pos": [512, 512] }] }
+        });
+        let escribir = |m: &serde_json::Value| {
+            std::fs::write(casa.join("manifest.json"), m.to_string()).unwrap();
+        };
+        escribir(&manifiesto);
+        let cargado = cargar(&ruta, "x").expect("modificadores globales válidos cargan");
+        assert_eq!(cargado.mundo.modificadores_globales().len(), 2);
+
+        let mut malo = manifiesto.clone();
+        malo["modificadores_globales"] = serde_json::json!([]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("lista vacía es error");
+        assert!(format!("{error:#}").contains("vacío"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["modificadores_globales"][0]["modificadores"] = serde_json::json!([]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("regla sin modificadores es error");
+        assert!(format!("{error:#}").contains("sin modificadores"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["modificadores_globales"][0]["cuando"] =
+            serde_json::json!({ "cond": "count", "mob": "jugador", "gte": 1 });
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("count en cuando es error");
+        assert!(format!("{error:#}").contains("count"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["modificadores_globales"][0]["cuando"] =
+            serde_json::json!({ "cond": "var", "var": "fantasma", "gte": 1 });
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("var desconocida es error");
+        assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["modificadores_globales"][1]["bandos"] = serde_json::json!(["fantasma"]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("bando desconocido es error");
+        assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        let regla = manifiesto["modificadores_globales"][0].clone();
+        malo["modificadores_globales"] = serde_json::json!(vec![regla; 65]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("más de 64 reglas es error");
+        assert!(format!("{error:#}").contains("64"), "{error:#}");
         let _ = std::fs::remove_dir_all(&ruta);
     }
 

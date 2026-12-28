@@ -170,6 +170,35 @@ impl Mundo {
         true
     }
 
+    /// Máscara de modificadores globales activos este tick: se evalúa
+    /// una vez tras el cron (que la invalida) y se cachea; el faro
+    /// limita las reglas a 64 para que quepan.
+    pub(super) fn mascara_globales(&self) -> u64 {
+        if let Some(mascara) = self.globales_activas.get() {
+            return mascara;
+        }
+        let mut mascara = 0u64;
+        for (i, regla) in self.modificadores_globales.iter().take(64).enumerate() {
+            if self.cumple_en(&regla.cuando, None) {
+                mascara |= 1u64 << i;
+            }
+        }
+        self.globales_activas.set(Some(mascara));
+        mascara
+    }
+
+    /// ¿Alguna regla global activa alcanza a este cuerpo?
+    fn hay_global_activa_para(&self, entidad: &Entidad) -> bool {
+        let activas = self.mascara_globales();
+        activas != 0
+            && self
+                .modificadores_globales
+                .iter()
+                .take(64)
+                .enumerate()
+                .any(|(i, regla)| activas & (1u64 << i) != 0 && regla.alcanza(entidad))
+    }
+
     /// Modificadores del tile que el cuerpo ocupa al inicio del tick;
     /// ya vienen compilados como `Modificador`. En modo pila
     /// solo la cima cuenta (un tile por celda); en modo Z
@@ -259,6 +288,17 @@ impl Mundo {
         for m in self.modificadores_de_celda(entidad) {
             f(*m);
         }
+        // Ambiente global: tras la celda y antes de los efectos vivos.
+        let activas = self.mascara_globales();
+        if activas != 0 {
+            for (i, regla) in self.modificadores_globales.iter().take(64).enumerate() {
+                if activas & (1u64 << i) != 0 && regla.alcanza(entidad) {
+                    for m in &regla.modificadores {
+                        f(*m);
+                    }
+                }
+            }
+        }
         for efecto in &entidad.efectos {
             for m in &efecto.modificadores {
                 f(*m);
@@ -282,8 +322,23 @@ impl Mundo {
     #[inline(always)]
     pub(super) fn radio_efectiva(&self, entidad: &Entidad) -> i32 {
         if entidad.contenedores.is_empty() && entidad.efectos.is_empty() {
-            if !self.hay_efecto_radio {
+            let activas = self.mascara_globales();
+            let global_radio = activas != 0
+                && self
+                    .modificadores_globales
+                    .iter()
+                    .take(64)
+                    .enumerate()
+                    .any(|(i, regla)| {
+                        activas & (1u64 << i) != 0
+                            && regla.alcanza(entidad)
+                            && regla.modificadores.iter().any(|m| m.stat == Stat::Radio)
+                    });
+            if !self.hay_efecto_radio && !global_radio {
                 return entidad.radio.max(0);
+            }
+            if global_radio {
+                return self.radio_efectiva_con_mods(entidad);
             }
             let tile_radio = self
                 .modificadores_de_celda(entidad)
@@ -333,6 +388,7 @@ impl Mundo {
             && entidad.efectos.is_empty()
             && !entidad.enfocando
             && self.modificadores_de_celda(entidad).is_empty()
+            && !self.hay_global_activa_para(entidad)
         {
             let mut vel_max = entidad.vel_max.max(0);
             if entidad.vel_max > 0 {
