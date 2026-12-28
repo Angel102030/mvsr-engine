@@ -19489,6 +19489,7 @@ fn item_con_efecto_cura_y_var_al_tope_se_consume_igual() {
         .iter()
         .find(|e| e.id == id)
         .expect("jugador");
+    assert_eq!(entidad.hp, Some(10));
     assert_eq!(mundo.estadisticas_efectivas(entidad).vel_max, 1400);
     assert_eq!(entidad.efectos.len(), 1);
 }

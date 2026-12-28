@@ -8355,6 +8355,18 @@ mod pruebas {
             "{error:#}"
         );
 
+        for vacia in ["", " "] {
+            let mut malo = manifiesto.clone();
+            malo["items"]["bidon"]["usar_cerca_defs"] = serde_json::json!([vacia]);
+            escribir(&malo);
+            let error = cargar(&ruta, "x").err().expect("cerca def vacía es error");
+            assert!(
+                format!("{error:#}").contains("usar_cerca_defs")
+                    && format!("{error:#}").contains("def vacía"),
+                "{error:#}"
+            );
+        }
+
         let mut malo = manifiesto.clone();
         malo["items"]["bidon"]
             .as_object_mut()
