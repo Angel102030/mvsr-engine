@@ -2735,9 +2735,9 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
 
 #[test]
 fn el_auto_no_inventa_carga() {
-    // Purga M106 (D1): el warmup automático salió; la torreta
+    // Purga: el warmup automático salió; la torreta
     // auto con `carga` declarada no acumula sola ni dispara
-    // hasta el mínimo sin una orden `Cargar` del cliente (M97).
+    // hasta el mínimo sin una orden `Cargar` del cliente.
     let ataque = AtaqueDef {
         id: "warmup".into(),
         tipo: TipoAtaque::Instantaneo,
@@ -2802,7 +2802,7 @@ fn el_auto_no_inventa_carga() {
         .expect("el tirador vive")
         .torretas[0]
         .carga;
-    assert_eq!(carga, 0, "el auto no inventa carga (purga D1)");
+    assert_eq!(carga, 0, "el auto no inventa carga (purga)");
     let hp = mundo
         .entidades()
         .iter()
@@ -3022,7 +3022,7 @@ fn mundo_con_velo(vista: u64) -> (Mundo, Id, Id, Id) {
     (mundo, tirador, blanco, perseguidor)
 }
 
-/// M88.2: una torreta con `vista` no adquiere ni dispara a través de
+/// Una torreta con `vista` no adquiere ni dispara a través de
 /// un velo que su máscara no atraviesa. Con vuelo sí.
 #[test]
 fn la_torreta_no_dispara_a_traves_de_un_velo_que_no_ve() {
@@ -3060,7 +3060,7 @@ fn la_torreta_no_dispara_a_traves_de_un_velo_que_no_ve() {
     assert_eq!(b.hp, Some(4), "el vuelo sí muerde");
 }
 
-/// M88.2: el steering `Cercano` de un cuerpo con `vista` no adquiere
+/// El steering `Cercano` de un cuerpo con `vista` no adquiere
 /// un objetivo a través de un velo que su máscara no atraviesa.
 #[test]
 fn el_steering_cercano_no_adquiere_a_traves_de_un_velo_que_no_ve() {
@@ -3726,7 +3726,7 @@ fn la_reaccion_quieto_planta_al_agente_a_distancia_de_tiro() {
 
 /// Parada a tiro completa: el agente se planta (Quieto por
 /// objetivo_cerca) y la torreta automatica SI dispara plantada —
-/// el gate `armado` incluye Quieto-con-objetivo (M80.7 no cubria
+/// el gate `armado` incluye Quieto-con-objetivo (no cubría
 /// este caso: sin objetivo en memoria sigue sin disparar).
 #[test]
 fn el_quieto_con_objetivo_dispara_plantado() {
@@ -5180,7 +5180,7 @@ fn la_cuenta_regresiva_de_entidad_expira_a_su_tile() {
 
 #[test]
 fn convertir_hereda_el_bando_del_original() {
-    // La obra en curso (M106): la entidad incompleta expira su
+    // La obra en curso: la entidad incompleta expira su
     // cuenta regresiva y se convierte en la obra terminada, que
     // debe nacer del mismo bando y no neutral.
     let mut mundo = Mundo::nuevo(7);
@@ -5211,7 +5211,7 @@ fn convertir_hereda_el_bando_del_original() {
         },
     );
     mundo.paso(&[]);
-    // Morph único (P1/D5): la misma entidad se transforma en el
+    // Morph único (P1): la misma entidad se transforma en el
     // sitio — conserva identidad y bando; el HP se conserva
     // (la incompleta no tenía hp y sigue sin tenerlo).
     let convertida = mundo
@@ -6007,7 +6007,7 @@ fn fsm_ticks_viaja_en_el_save_v44() {
 
 #[test]
 fn la_generacion_abona_stock_por_periodo() {
-    // Generación pasiva (M106): cada `cada` ticks suma al stock
+    // Generación pasiva: cada `cada` ticks suma al stock
     // del bando con su clip; sin bando no hay a quién abonar.
     let mut mundo = Mundo::nuevo(7).con_stocks(HashMap::from([(
         "azul".to_string(),
@@ -6065,7 +6065,7 @@ fn la_generacion_abona_stock_por_periodo() {
 
 #[test]
 fn el_acumulador_de_generacion_viaja_en_el_save() {
-    // Deuda D1 de la primitiva: el `gen_acum` del
+    // Deuda de la primitiva: el `gen_acum` del
     // El save vigente sobrevive a guardar/cargar a mitad de período y
     // el abono cae en el tick correcto tras recargar.
     let mut mundo = Mundo::nuevo(7).con_stocks(HashMap::from([(
@@ -6638,7 +6638,7 @@ fn el_proyectil_con_rampa_desde_cero_acelera_en_el_rumbo_del_disparo() {
 
 #[test]
 fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
-    // Predict (M106): contra un blanco que cruza perpendicular,
+    // Predict: contra un blanco que cruza perpendicular,
     // el cañón no apunta a donde está sino a donde estará
     // cuando la bala llegue (distancia / vel del proyectil).
     let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![ProyectilDef {
@@ -8562,7 +8562,7 @@ fn var_global_set_add_con_clip() {
 
 #[test]
 fn engendrar_con_bando_y_cobro_por_var_componen_produccion() {
-    // La macro Producir murió (limpia M106): el cliente compone
+    // La macro Producir murió (limpia): el cliente compone
     // pagar el stock (Var de bando) + engendrar con bando.
     let mut mundo = Mundo::nuevo(7).con_stocks(HashMap::from([(
         "azul".to_string(),
@@ -10971,7 +10971,7 @@ fn friccion_decae_la_velocidad() {
     assert_eq!(v2, (256, 0));
 }
 
-/// M80.3: el proyectil comparte el eje de inercia del cuerpo — la
+/// El proyectil comparte el eje de inercia del cuerpo — la
 /// def declara `fric` y el motor aplica la misma `aplicar_friccion`
 /// al proyectil. El vuelo sin `fric` queda idéntico al corpus.
 #[test]
@@ -11062,7 +11062,7 @@ fn proyectil_con_friccion_comparte_la_inercia_del_cuerpo() {
     assert!(x_freno < x_libre, "la inercia acorta el recorrido");
 }
 
-/// M80.4: el `dano` deja al agresor en la memoria de la víctima
+/// El `dano` deja al agresor en la memoria de la víctima
 /// (amenaza) y la muerte emite su hecho público.
 #[test]
 fn el_dano_deja_amenaza_en_la_memoria_de_la_victima() {
@@ -11170,7 +11170,7 @@ fn el_dano_deja_amenaza_en_la_memoria_de_la_victima() {
     );
 }
 
-/// M80.4: `radio` en el `Cercano` es percepción con alcance; sin
+/// `radio` en el `Cercano` es percepción con alcance; sin
 /// radio el lock se retiene hasta la muerte (comportamiento previo).
 #[test]
 fn el_cercano_con_radio_suelta_al_objetivo_fuera_del_alcance() {
@@ -11211,7 +11211,7 @@ fn el_cercano_con_radio_suelta_al_objetivo_fuera_del_alcance() {
     assert_eq!(lock(&mundo), None, "al salir del radio lo suelta");
 }
 
-/// M80.5: el hecho `dano` enciende la reacción de huida en el
+/// El hecho `dano` enciende la reacción de huida en el
 /// siguiente think; el cuerpo se aleja del agresor (la amenaza).
 #[test]
 fn el_dano_dispara_la_reaccion_de_huida() {
@@ -11320,7 +11320,7 @@ fn el_dano_dispara_la_reaccion_de_huida() {
     assert!(cuerpo.pos.x > x0, "la presa se aleja del agresor");
 }
 
-/// M80.5: la condición de casa devuelve al cuerpo; la casa es el
+/// La condición de casa devuelve al cuerpo; la casa es el
 /// punto de nacimiento, no la posición actual.
 #[test]
 fn la_reaccion_de_casa_devuelve_al_cuerpo() {
@@ -11352,7 +11352,7 @@ fn la_reaccion_de_casa_devuelve_al_cuerpo() {
     assert!(cuerpo.pos.y < y0, "vuelve hacia la casa");
 }
 
-/// M80.6: el `heal` del ítem ya se aplica y el ítem se consume;
+/// El `heal` del ítem ya se aplica y el ítem se consume;
 /// un ítem sin `give_vars` pero con `heal` es utilizable.
 #[test]
 fn el_item_con_heal_cura_y_se_consume() {
@@ -11434,7 +11434,7 @@ fn el_item_con_heal_cura_y_se_consume() {
     );
 }
 
-/// M80.6: `daniar`/`curar` mutan hp fuera del paso; la muerte se
+/// `daniar`/`curar` mutan hp fuera del paso; la muerte se
 /// publica al drenar los hechos en el próximo paso.
 #[test]
 fn daniar_y_curar_actualizan_hp_y_publican_muerte() {
@@ -11462,7 +11462,7 @@ fn daniar_y_curar_actualizan_hp_y_publican_muerte() {
     );
 }
 
-/// M80.7/M91: el botín de una muerte se suelta en el mapa de drops
+/// El botín de una muerte se suelta en el mapa de drops
 /// de la celda de la víctima.
 #[test]
 fn la_muerte_suelta_el_botin() {
@@ -11504,7 +11504,7 @@ fn la_muerte_suelta_el_botin() {
     assert_eq!(botin[0].count, 2);
 }
 
-/// M91: el mapa de drops agrega el mismo ítem, ordena por clave y
+/// El mapa de drops agrega el mismo ítem, ordena por clave y
 /// dos mundos iguales guardan el mismo `drops`.
 #[test]
 fn los_drops_apilan_ordenan_y_guardan_igual() {
@@ -11527,7 +11527,7 @@ fn los_drops_apilan_ordenan_y_guardan_igual() {
     );
 }
 
-/// M80.7: el arma automática de un agente con reacciones solo
+/// El arma automática de un agente con reacciones solo
 /// dispara si la intención es `Perseguir`; `Quieto` la deja muda.
 #[test]
 fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
@@ -11643,7 +11643,7 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
     );
 }
 
-/// M80.10 (QA): soltar el cuerpo con una velocidad manual cancela el
+/// (QA): soltar el cuerpo con una velocidad manual cancela el
 /// camino de un `MoverA`; el `detener` del borde de carga no lo toca.
 #[test]
 fn la_velocidad_manual_cancela_el_camino() {
@@ -11858,7 +11858,7 @@ fn el_perseguidor_rodea_un_anclado_y_llega_a_la_presa() {
     );
 }
 
-/// Regresión M88-MOVER: el waypoint final se mide con el radio, no
+/// Regresión de movimiento: el waypoint final se mide con el radio, no
 /// con `radio + 512`; una orden a la celda vecina no se da por
 /// llegada desde el borde.
 #[test]
@@ -11886,7 +11886,7 @@ fn mover_a_adyacente_avanza_hasta_el_waypoint_final() {
     assert!(pos.x < 3072, "entra en la celda destino: {pos:?}");
 }
 
-/// M80.10 (D8): `detener` corta la velocidad sin tocar el camino.
+/// `detener` corta la velocidad sin tocar el camino.
 #[test]
 fn detener_corta_la_velocidad_sin_tocar_el_camino() {
     use crate::mapa::Mapa;
@@ -11903,7 +11903,7 @@ fn detener_corta_la_velocidad_sin_tocar_el_camino() {
     assert!(!mundo.entidades()[0].camino.is_empty(), "el camino sigue");
 }
 
-/// M80.10 (D1): el golpe letal de `daniar` también emite `dano`
+/// El golpe letal de `daniar` también emite `dano`
 /// (la regla global lo cuenta) además de la muerte.
 #[test]
 fn daniar_letal_emite_dano_y_muerte() {
@@ -11941,7 +11941,7 @@ fn daniar_letal_emite_dano_y_muerte() {
     assert!(mundo.noticias().any(|noticia| noticia.tipo == "muerte"));
 }
 
-/// M80.10 (D6): la amenaza solo dispara la reacción si el agresor
+/// La amenaza solo dispara la reacción si el agresor
 /// sigue dentro de su `radio`; fuera, la memoria no manda.
 #[test]
 fn la_amenaza_fuera_de_radio_no_dispara_la_reaccion() {
@@ -12069,7 +12069,7 @@ fn ordenes_de_id_inexistente_se_ignoran() {
     assert_eq!(mundo.entidades()[0].pos, Pos::new(0, 0));
 }
 
-// ── Rumbo/facing (M62 Corte 6c-1) ──────────────────────────────
+// ── Rumbo/facing (Corte 6c-1) ──────────────────────────────
 
 #[test]
 fn rumbo_instantaneo_llega_al_deseado() {
@@ -12972,7 +12972,7 @@ fn carro_persegue_y_converge_al_objetivo() {
     );
 }
 
-// ---- Corte 19 (D9): el anillo de noticias ----
+// ---- Corte 19: el anillo de noticias ----
 
 #[test]
 fn muerte_por_hp_encola_noticia_y_seq_monotona() {
@@ -13090,7 +13090,7 @@ fn el_anillo_topa_en_64_y_seq_sigue() {
     assert_eq!(mundo.ultima_seq_noticia(), 70);
 }
 
-// ---- Corte 22 (D4): bandas de IA con promoción + histéresis ----
+// ---- Corte 22: bandas de IA con promoción + histéresis ----
 
 fn mundo_de_bandas(cristal: (i32, i32), ogro2: (i32, i32)) -> (Mundo, Id, Id) {
     let mut mundo = Mundo::nuevo(7);
@@ -14908,7 +14908,7 @@ fn area_al_expirar_dana_solo_a_los_cuerpos_del_radio() {
 
 #[test]
 fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
-    // M106: con `punto_llegada`, el fuse es el punto congelado al
+    // Con `punto_llegada`, el fuse es el punto congelado al
     // disparar, no `vel × ttl`. El blanco está a 2 celdas (2048
     // unidades): con el fuse histórico la explosión ocurriría a
     // 1024 × 40 = 40960 y nunca lo tocaría; con el punto, el área
@@ -15046,7 +15046,7 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
 
 #[test]
 fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
-    // M106: la dispersión sale del RNG del World —misma semilla y
+    // La dispersión sale del RNG del World —misma semilla y
     // mismas órdenes, mismos puntos— y con dispersión 0 el estado
     // del RNG no se mueve (la trayectoria histórica es bit a bit).
     let mundo_con = |dispersion: i32| {

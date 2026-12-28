@@ -12,7 +12,7 @@ use vocabulario::color::ColorName;
 
 use crate::mundo::{AtaqueDef, CapaDef};
 
-/// Uso de un ítem sobre una celda elegida por el cliente (M98). El
+/// Uso de un ítem sobre una celda elegida por el cliente. El
 /// ítem sigue siendo contenido: el motor no conoce "planos"; conoce
 /// rango, coste y efectos.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -29,17 +29,17 @@ pub struct UsoDef {
     /// queda, como una herramienta).
     #[serde(default)]
     pub consume_item: bool,
-    /// Efectos atómicos sobre la celda; exactamente uno en M98.
+    /// Efectos atómicos sobre la celda; exactamente uno.
     pub efectos: Vec<EfectoUso>,
 }
 
-/// Efecto de un uso dirigido (M98). Primer corte: reemplazar el tile de
+/// Efecto de un uso dirigido. Primer corte: reemplazar el tile de
 /// la cima; la forma está abierta a más efectos si un cliente los pide.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum EfectoUso {
     SetTile { tile: String },
-    /// Engendra un spawn-def existente en el centro de la celda (M98);
+    /// Engendra un spawn-def existente en el centro de la celda;
     /// sirve para colocar cuerpos ya declarados (fogata, mesa) sin
     /// inventar un modelo de estructura.
     Engendrar { def: String },
@@ -65,20 +65,20 @@ pub struct ItemDef {
     #[serde(default, rename = "give_vars")]
     pub da_var: HashMap<String, i32>,
     /// Etiquetas de contenido (herramienta, arma, armadura, mochila…).
-    /// Los contenedores de equipo filtran por ellas (M92.2). Libres: no hay
+    /// Los contenedores de equipo filtran por ellas. Libres: no hay
     /// registro cerrado; el motor no conoce nombres de cliente.
     #[serde(default)]
     pub tags: Vec<String>,
-    /// Modificadores de stats al equipar (M92.4). El stat/op/valor es
+    /// Modificadores de stats al equipar. El stat/op/valor es
     /// general; el cuerpo agrega base vs efectivo.
     #[serde(default)]
     pub modificadores: Vec<Modificador>,
-    /// Ataque que el ítem aporta al equiparse (M92.5): instantáneo,
+    /// Ataque que el ítem aporta al equiparse: instantáneo,
     /// proyectil o proyectil con `al_expirar` (AoE). El emisor lo pone
     /// la bolsa/slot; el motor no adivina.
     #[serde(default)]
     pub ataque: Option<AtaqueDef>,
-    /// Dimensiones de capacidad del ítem (M92.6), p. ej.
+    /// Dimensiones de capacidad del ítem, p. ej.
     /// `{"masa": 1, "volumen": 2}`. Las claves deben estar declaradas
     /// en el registro `capacidades` del manifiesto.
     #[serde(default)]
@@ -87,7 +87,7 @@ pub struct ItemDef {
     /// (se suman a las del cuerpo; ver `Mundo::capas_efectivas`).
     #[serde(default)]
     pub capas: Vec<CapaDef>,
-    /// Uso dirigido a una celda (M98); ausente = solo uso sobre sí.
+    /// Uso dirigido a una celda; ausente = solo uso sobre sí.
     #[serde(default)]
     pub uso: Option<UsoDef>,
     /// Comentario de autoría; no viaja al mundo.
@@ -211,7 +211,7 @@ mod pruebas {
             },
             "dimensiones": { "masa": 2, "volumen": 1 }
         }))
-        .expect("el modelo M92 carga");
+        .expect("el modelo de ítems carga");
         assert_eq!(item.tags, vec!["herramienta", "arma"]);
         assert_eq!(item.modificadores.len(), 2);
         assert_eq!(item.modificadores[0].stat, Stat::HpMax);

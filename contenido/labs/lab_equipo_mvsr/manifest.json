@@ -2,7 +2,7 @@
   "id": "lab_equipo_mvsr",
   "name": "Lab: equipo, armas y capacidad (MVS-R)",
   "version": "0.1.0",
-  "description": "M92: el jugador nace con un hacha equipada en la mano (cleave instantáneo alrededor del cuerpo), un pico dentro de un cofre y una mesa que convierte baya en ración. La bolsa y el cofre declaran masa; tomar/equipar/desequipar y la receta respetan la capacidad.",
+  "description": "El jugador nace con un hacha equipada en la mano (cleave instantáneo alrededor del cuerpo), un pico dentro de un cofre y una mesa que convierte baya en ración. La bolsa y el cofre declaran masa; tomar/equipar/desequipar y la receta respetan la capacidad.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 11,

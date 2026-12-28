@@ -1,7 +1,7 @@
 //! Compilador de mapas ASCII de MVS-R al formato neutral `formato-mapa`.
 //! El texto sigue siendo la fuente de autoría; el `.map.bin` es un
 //! artefacto de runtime que no se commitea. El motor ya no lee símbolos
-//! en producción: M85.2 abrió el binario sin fallback de texto.
+//! en producción: el binario se abrió sin fallback de texto.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
@@ -26,23 +26,23 @@ struct TileAutor {
     blocks: bool,
     #[serde(default, rename = "casilla")]
     _casilla: Option<serde_json::Value>,
-    /// Modificadores realtime (M87.2); el compilador de mapas no los
+    /// Modificadores realtime; el compilador de mapas no los
     /// interpreta, pero el manifiesto no se puede rechazar por traerlos.
     #[serde(default, rename = "efecto")]
     _efecto: Option<serde_json::Value>,
-    /// Ofertas de celda (M87.3); el compilador de mapas no las usa.
+    /// Ofertas de celda; el compilador de mapas no las usa.
     #[serde(default, rename = "ofertas")]
     _ofertas: Option<serde_json::Value>,
-    /// Dominios de paso (M88); los resuelve el faro, no el binario.
+    /// Dominios de paso; los resuelve el faro, no el binario.
     #[serde(default, rename = "dominios")]
     _dominios: Option<serde_json::Value>,
-    /// Dominios de vista (M88.2); el binario no los lleva.
+    /// Dominios de vista; el binario no los lleva.
     #[serde(default, rename = "vista")]
     _vista: Option<serde_json::Value>,
     /// Coste de vista por celda (visión atenuada); el binario no lo lleva.
     #[serde(default, rename = "costo_vista")]
     _costo_vista: Option<serde_json::Value>,
-    /// Resistencias por canal (M90 C2); el binario no las lleva.
+    /// Resistencias por canal (C2); el binario no las lleva.
     #[serde(default, rename = "resistencias")]
     _resistencias: Option<serde_json::Value>,
     /// Sprite de presentación de la celda; el binario no lo lleva.
@@ -51,10 +51,10 @@ struct TileAutor {
     /// Sprites de transición de autotiling; el binario no los lleva.
     #[serde(default, rename = "gfx_trans")]
     _gfx_trans: Option<serde_json::Value>,
-    /// Superficie de capa (M107); la resuelve el faro, no el binario.
+    /// Superficie de capa; la resuelve el faro, no el binario.
     #[serde(default, rename = "superficie")]
     _superficie: Option<serde_json::Value>,
-    /// Conector de capa (M107); la resuelve el faro, no el binario.
+    /// Conector de capa; la resuelve el faro, no el binario.
     #[serde(default, rename = "conecta_capa")]
     _conecta_capa: Option<serde_json::Value>,
 }
@@ -105,7 +105,7 @@ fn capas_de_texto(texto: &str) -> Result<Vec<String>> {
     Ok(capas)
 }
 
-/// Compila un `.map` ASCII a bytes del formato M76. Los IDs se asignan
+/// Compila un `.map` ASCII a bytes del formato binario. Los IDs se asignan
 /// por orden de carácter para que la salida sea reproducible; el flag
 /// `SOLIDO` conserva la semántica de `solidos` sin meter chars al motor.
 pub fn compilar_mapa(texto: &str, solidos: &str) -> Result<Vec<u8>> {

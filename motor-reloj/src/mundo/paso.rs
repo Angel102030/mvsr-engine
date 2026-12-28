@@ -107,7 +107,7 @@ impl Mundo {
     }
 
     /// Avanza un tick con `UsarEnCelda` y devuelve el resultado real del
-    /// uso (M98). Como `SetTile`, el cron del tick corre antes: si el
+    /// uso. Como `SetTile`, el cron del tick corre antes: si el
     /// spawn ocupa la celda, el uso falla sin cobrar.
     pub fn paso_usar_en_celda(
         &mut self,
@@ -124,7 +124,7 @@ impl Mundo {
         }])
     }
 
-    /// Igual que `paso_set_tile`, pero sobre una capa concreta (M89).
+    /// Igual que `paso_set_tile`, pero sobre una capa concreta.
     pub fn paso_set_tile_en(
         &mut self,
         x: i32,
@@ -140,7 +140,7 @@ impl Mundo {
         }])
     }
 
-    /// Aplica el cron del tick actual (M101) y devuelve las órdenes de
+    /// Aplica el cron del tick actual y devuelve las órdenes de
     /// var para que el paso las procese. Las condiciones se evalúan
     /// contra las vars del inicio del paso; las acciones inmediatas
     /// (daño/cura/celda/spawn) se aplican aquí. Idempotente por tick:
@@ -248,7 +248,7 @@ impl Mundo {
         let mut scratch = std::mem::take(&mut self.scratch_tick);
         let mut resultado_set_tile = None;
         let mut resultado_uso = None;
-        // La intención de enfocar es del tick (M96): sin la orden de este
+        // La intención de enfocar es del tick: sin la orden de este
         // paso, ningún cuerpo queda enfocando.
         for entidad in &mut self.entidades {
             entidad.enfocando = false;
@@ -256,7 +256,7 @@ impl Mundo {
                 torreta.cargando = false;
             }
         }
-        // 0) Cron del manifiesto (M101): se aplica al inicio de cada
+        // 0) Cron del manifiesto: se aplica al inicio de cada
         //    paso. Si el driver ya lo aplicó para este tick, el
         //    marcador evita duplicarlo; sus órdenes de var entran antes
         //    que las del paso.
@@ -288,7 +288,7 @@ impl Mundo {
         // cobraba cooldown y la cadencia declarada no frenaba nada
         // entre órdenes.
         let mut recargas_manuales: Vec<(Id, usize, u32)> = Vec::new();
-        // Golpes instantáneos pendientes (M82/M92.5): se aplican tras la IA,
+        // Golpes instantáneos pendientes: se aplican tras la IA,
         // con su área opcional.
         let mut disparos_tick: Vec<Id> = Vec::new();
         let mut golpes: Vec<(
@@ -368,7 +368,7 @@ impl Mundo {
                     }
                 }
                 Orden::FijarBlanco { id, objetivo } => {
-                    // Designación manual del actor (M113): no dispara
+                    // Designación manual del actor: no dispara
                     // ni valida geometría aquí (cada torreta lo valida
                     // por tick); exige que el id exista y no sea el
                     // propio cuerpo. `None` la suelta.
@@ -487,7 +487,7 @@ impl Mundo {
                     }
                 }
                 Orden::Transicion { id, a } => {
-                    // Morph único (P1/D5): el cliente nombra el
+                    // Morph único (P1): el cliente nombra el
                     // destino; solo aplica si la def vigente declara
                     // una arista `Evento` hacia él.
                     let valida = self
@@ -529,7 +529,7 @@ impl Mundo {
                         continue;
                     };
                     let capa_destino = self.resolver_capa_destino(destino.capa, capa_origen);
-                    // En modo Z el camino es 3D (M107); fuera de él, el
+                    // En modo Z el camino es 3D; fuera de él, el
                     // de siempre envuelto en la capa vigente (la cima).
                     let camino_resuelto: Option<Vec<PosCapa>> = if self.capas_z {
                         self.camino_hacia_capa(
@@ -621,7 +621,7 @@ impl Mundo {
                             // (el cañón apunta donde apunta este tick) y
                             // antes de mover proyectiles (la bala vuela
                             // este mismo tick). Con designación del actor
-                            // (M113), disparar es al blanco designado y
+                            // disparar es al blanco designado y
                             // la orden se ignora si esta torreta no lo
                             // puede usar; sin designación, la orden
                             // manual hereda la presa vigente del punto
@@ -911,7 +911,7 @@ impl Mundo {
                     op,
                     valor,
                 } => {
-                    // Re corte de la pizarra (M62 Corte 7): clipa a los
+                    // Re corte de la pizarra (Corte 7): clipa a los
                     // min/max declarados; nombre no declarado = orden
                     // ignorada (nada de estado inventado por el mundo).
                     match destino {
@@ -1015,7 +1015,7 @@ impl Mundo {
         // (nombres → pos/id; id → pos/índice). Se construye antes de la
         // fase de escritura; el mundo no muta mientras lo leemos.
         // Llaves propias (no `&str` hacia `self.nombres`): el
-        // pre-paso de navegación (M105 C1) muta el mundo y no puede
+        // pre-paso de navegación (C1) muta el mundo y no puede
         // convivir con un préstamo vivo del mapa de nombres.
         scratch.tabla_ids.reiniciar(&self.entidades);
         for (i, e) in self.entidades.iter().enumerate() {
@@ -1024,7 +1024,7 @@ impl Mundo {
             }
         }
         let pos_de = &scratch.tabla_ids;
-        // Cubos del tick (M105 C2): los locks con radio barren solo
+        // Cubos del tick (C2): los locks con radio barren solo
         // su vecindario; sin radio el barrido sigue completo.
         scratch
             .claves
@@ -1059,7 +1059,7 @@ impl Mundo {
             let capa_origen = self.entidades[i].capa;
             // Con `radio`, el lock se suelta al salir del alcance; sin
             // radio se retiene hasta la muerte (comportamiento previo).
-            // Un cuerpo con máscara (M88.2) además exige LOS, con la
+            // Un cuerpo con máscara además exige LOS, con la
             // histéresis de arriba: sin ver pero dentro del radio, el
             // lock aguanta K ticks antes de soltarse.
             let lock_sin_blanco = self.entidades[i].memoria.objetivo.is_some_and(|lock| {
@@ -1167,9 +1167,9 @@ impl Mundo {
             self.entidades[i].memoria.objetivo = elegido;
         }
 
-        // Percepción (M80.5): llena `memoria.objetivo` con el más cercano
+        // Percepción: llena `memoria.objetivo` con el más cercano
         // de la whitelist dentro del radio. Un cuerpo con máscara de vista
-        // (M88.2) además exige LOS con `ve`; el legacy (máscara 0) conserva
+        // además exige LOS con `ve`; el legacy (máscara 0) conserva
         // la puerta del radio. El lock se retiene mientras el objetivo siga
         // dentro y visible.
         for i in 0..self.entidades.len() {
@@ -1302,7 +1302,7 @@ impl Mundo {
             self.entidades[i].memoria.objetivo = elegido;
         }
 
-        // Reacciones (M80.5): en el tick de think, la primera condición
+        // Reacciones: en el tick de think, la primera condición
         // que coincide fija la intención; el aviso de daño se consume.
         for i in 0..self.entidades.len() {
             if self.entidades[i].reacciones.is_empty() {
@@ -1396,11 +1396,11 @@ impl Mundo {
         // lo comparten el suavizado de MoverA y el steering de IA.
         let anclados_nav = self.snapshot_anclados_nav();
 
-                // Camino de una orden `MoverA` (M79 C2): avanza waypoints al
+                // Camino de una orden `MoverA` (C2): avanza waypoints al
         // llegar y publica el destino vigente para el mismo steering.
         // Los intermedios toleran `radio + 512` para no cortar el giro;
         // el final se mide con el radio: una orden a la celda vecina no
-        // se da por llegada desde el borde (issue M88-MOVER). Al
+        // se da por llegada desde el borde (issue -MOVER). Al
         // terminar, frena y suelta el camino.
         scratch.destino_camino.clear();
         scratch.destino_camino.resize(n_entidades, None);
@@ -1429,7 +1429,7 @@ impl Mundo {
                 // dentro de dos pasos de marcha), cuenta como llegado:
                 // voló sobre él, que es lo único que un caza puede
                 // hacer con un destino. Sin piso no aplica (el frenado
-                // exacto del issue M88-MOVER sigue mandando).
+                // exacto del issue de movimiento sigue mandando).
                 let pasado = self.entidades[i].vel_min > 0 && {
                     let vel = self.entidades[i].vel;
                     let mag = isqrt(vel.0 as i64 * vel.0 as i64 + vel.1 as i64 * vel.1 as i64);
@@ -1438,7 +1438,7 @@ impl Mundo {
                         && dist_actual <= radio + 2 * mag
                 };
                 if dist_actual <= umbral || pasado {
-                    // Waypoint alcanzado (M107): si el camino cambia de
+                    // Waypoint alcanzado: si el camino cambia de
                     // capa aquí —un conector, por construcción del A*—
                     // el cuerpo cambia de planta en el acto y sigue. La
                     // celda destino se re-chequea en su planta: un
@@ -1463,7 +1463,7 @@ impl Mundo {
                     indice += 1;
                     continue;
                 }
-                // Suavizado (M106): el A* es de 4 direcciones y su
+                // Suavizado: el A* es de 4 direcciones y su
                 // escalera celda a celda se ve en saltos (y a
                 // velocidad >1 celda/tick el waypoint queda atrás
                 // y el cuerpo oscila). Se apunta al waypoint más
@@ -1476,7 +1476,7 @@ impl Mundo {
                 // por tick salía más cara que el camino.
                 while destino_idx < limite && dist_actual <= 4 * 1024 {
                     let siguiente = self.entidades[i].camino[destino_idx + 1];
-                    // El suavizado nunca salta de planta (M107): la
+                    // El suavizado nunca salta de planta: la
                     // recta solo vale dentro de la capa vigente.
                     if siguiente.capa != self.entidades[i].capa {
                         break;
@@ -1511,7 +1511,7 @@ impl Mundo {
             }
         }
 
-                // Navegación por campo compartido (M105 C1): el primer paso
+                // Navegación por campo compartido (C1): el primer paso
         // por destino se resuelve aquí una sola vez (construir el
         // campo BFS cuesta; repetirlo por agente y por tick, mucho
         // más). La elegibilidad es la misma que la del destino de IA
@@ -1579,7 +1579,7 @@ impl Mundo {
                     )
                 };
                 // En modo Z el campo sembrado es el de la cima (2D): no se
-                // siembra nada (M107 D5); la navegación entre plantas en
+                // siembra nada; la navegación entre plantas en
                 // este corte es el camino `MoverA` ya resuelto.
                 if navegar && !self.capas_z {
                     scratch.trabajos_campo.push((
@@ -1643,7 +1643,7 @@ impl Mundo {
             let fric_efectiva = estadisticas.fric;
             let radio_efectiva = estadisticas.radio as i64;
             // El arma automática de un agente con reacciones respeta la
-            // intención (M80.7): dispara en `Perseguir` y en `Quieto`
+            // intención: dispara en `Perseguir` y en `Quieto`
             // con objetivo presente en memoria (la parada a tiro:
             // plantado a distancia de tiro con el blanco percibido sí
             // dispara); una presa que huye, un cuerpo que vuelve a casa
@@ -1839,7 +1839,7 @@ impl Mundo {
                     // endereza nunca (atasco en el borde de un
                     // corredor: a 13 unidades del centro, el
                     // círculo roza la roca vecina y el norte se
-                    // bloquea para siempre). M106.
+                    // bloquea para siempre).
                     let eje = |d: i64| -> i32 {
                         let v = (d * vel_objetivo / dist) as i32;
                         if v == 0 && d != 0 {
@@ -2067,8 +2067,8 @@ impl Mundo {
             self.entidades[i].rumbo_deseado = rumbo_deseado_nuevo;
             self.entidades[i].vel = vel;
             let cuerpo_id = self.entidades[i].id;
-            // La designación vive en el actor mientras su blanco exista
-            // (M113): si murió/desapareció se limpia aquí, con o sin
+            // La designación vive en el actor mientras su blanco exista:
+            // si murió/desapareció se limpia aquí, con o sin
             // torretas, y los locks que apuntaban a él se sueltan.
             let designacion = {
                 let actual = self.entidades[i].designacion;
@@ -2087,7 +2087,7 @@ impl Mundo {
                 if vivo { actual } else { None }
             };
             if tiene_torretas {
-                // IA de los puntos (6c-3/M82): el punto con `ataque` +
+                // IA de los puntos (6c-3): el punto con `ataque` +
                 // `objetivo` apunta y, si alineado/en rango/cooldown 0,
                 // dispara. Lock suelto cuando la presa deja de existir o
                 // sale del alcance del ataque — mismo `else` para muerte
@@ -2183,7 +2183,7 @@ impl Mundo {
                         .filter(|&b| b != u32::MAX);
                     let ataque_ref = self.entidades[i].torretas[idx].ataque.as_ref();
                     let objetivo_ref = self.entidades[i].torretas[idx].objetivo.as_ref();
-                    // Designación por actor (M113): cada torreta valida
+                    // Designación por actor: cada torreta valida
                     // rango/arco/visión/bando/dominio cada tick. Si vale,
                     // apunta al intercepto y no adquiere otro blanco ni
                     // dispara sola; si no, no cae al selector automático.
@@ -2243,7 +2243,7 @@ impl Mundo {
                             };
                             // La torreta no dispara a lo que el cuerpo no
                             // ve ni a través de un sólido: el mismo
-                            // predicado de tiro que las ofertas (M88.2).
+                            // predicado de tiro que las ofertas.
                             let vista = self.entidades[i].vista;
                             let presupuesto_vista = self.entidades[i].vista_presupuesto;
                             let origen_vista = self.entidades[i].pos.celda();
@@ -2507,7 +2507,7 @@ impl Mundo {
                                 lock_final.and_then(|id| pos_de.get(&id).copied())
                             {
                                 let _ = (tx, ty);
-                                // Predict (M106): con proyectil, el
+                                // Predict: con proyectil, el
                                 // cañón apunta al intercepto; misma
                                 // fórmula compartida con el blanco manual.
                                 let deseo_libre = lock_final
@@ -2665,7 +2665,7 @@ impl Mundo {
                                     cobrar_ataque(&mut self.entidades[i], &ataque_auto);
                                 }
                                 self.entidades[i].torretas[idx].cooldown = recarga;
-                                // M97: solo el arma con `danio_max` consume
+                                // Solo el arma con `danio_max` consume
                                 // su carga al disparar; sin el, la carga
                                 // manual se retiene tras el disparo.
                                 if consume_carga {
@@ -2717,7 +2717,7 @@ impl Mundo {
             }
 
             // 4) Integración por ejes con colisión. La pasabilidad es
-            // del cuerpo (M88): el terreno resuelve su máscara. En modo
+            // del cuerpo: el terreno resuelve su máscara. En modo
             // pila se usa la tabla densa por dominios si ya está lista;
             // un cuerpo quieto no consulta colisión este tick.
             let pasa_densa = if vel != (0, 0) {
@@ -2804,7 +2804,7 @@ impl Mundo {
             self.campos_epoch = self.campos_epoch.wrapping_add(1);
         }
 
-                // 5) Separación por solape (M62 Corte 4.2; en MVS-R el
+                // 5) Separación por solape (Corte 4.2; en MVS-R el
                 // reparto usa `masa` opcional, default 1): el
         // vector de empuje se resuelve desde la posición original de
         // todos los cuerpos (índice i/j fija el orden) y se aplica por
@@ -3101,7 +3101,7 @@ impl Mundo {
             self.emitir_hecho(Hecho::Disparo { tirador });
         }
 
-        // Golpes instantáneos de la IA (M82): daño + evento visual + efectos.
+        // Golpes instantáneos de la IA: daño + evento visual + efectos.
         for (actor, objetivo, danio, tipo, area, efectos) in golpes {
             self.golpe_instantaneo_con_area(
                 actor,
@@ -3157,7 +3157,7 @@ impl Mundo {
             {
                 continue;
             }
-            // Con designación activa (M113) el tiro va al blanco
+            // Con designación activa el tiro va al blanco
             // designado: exige que la torreta lo tenga validado este tick
             // y toma la posición del blanco al disparar.
             let designacion = origen.designacion;
@@ -3176,7 +3176,7 @@ impl Mundo {
                 blanco
             };
             // El disparo manual manda su rumbo aunque la IA de la torreta
-            // haya re-apuntado este tick (M99: el disparo libre a celda
+            // haya re-apuntado este tick (el disparo libre a celda
             // no se desvía a un blanco automático). La IA empuja `None`
             // y conserva el rumbo del cañón; la orden trae el vector.
             // Con designación manda el cañón ya apuntado al blanco.
@@ -3196,7 +3196,7 @@ impl Mundo {
                 punto.offset,
                 punto.canon,
             );
-            // Punto de llegada (M106): con blanco fijado por la IA es
+            // Punto de llegada: con blanco fijado por la IA es
             // ese blanco (posición ya predicha al apuntar); sin él
             // (orden manual a rumbo) cae a alcance de la torreta
             // sobre el rumbo de salida — sin alcance declarado, a
@@ -3261,7 +3261,7 @@ impl Mundo {
             };
             let z_nac = self.z_de_capa(origen.capa);
             // Paridad sin-Z: la XY sale SIEMPRE del
-            // rumbo del cañón, como antes de M107. La `vz` solo se
+            // rumbo del cañón, como antes. La `vz` solo se
             // deriva del blanco cuando su planta difiere de la del
             // tirador (componente vertical del intercepto 3D); en el
             // mismo plano es 0 y el vuelo es el histórico, bit a bit.
@@ -3353,7 +3353,7 @@ impl Mundo {
         // útil, el impacto con cuerpo gana al timer (orden determinista:
         // primero proyectil, luego víctima por menor índice).
 
-        // Guiado (M62 Corte 6b + predict M106): si la def trae
+        // Guiado (Corte 6b + predict): si la def trae
         // `guiado` y la bala fijó su `target`, la vel vira hacia el
         // intercepto predicho (posición + velocidad del blanco ×
         // distancia/vel_tope) al ritmo de la def (conservación de
@@ -3376,7 +3376,7 @@ impl Mundo {
                 let objetivo = self
                     .indice_por_id(target_id)
                     .and_then(|i| self.entidades.get(i))?;
-                // Predict (M106): intercepto estimado con la
+                // Predict: intercepto estimado con la
                 // velocidad tope de la def como denominador del
                 // tiempo de vuelo — con rampa subestima al
                 // principio y converge al acelerar.
@@ -3419,7 +3419,7 @@ impl Mundo {
             );
             // Plano (sin altura que corregir): fórmula histórica exacta
             // —giro XY conservando magnitud XY, sin reescalar— para
-            // que el vuelo sin-Z sea bit a bit el de antes de M107.
+            // que el vuelo sin-Z sea bit a bit el de antes.
             if vz == 0 && dz == 0 {
                 let mag_xy = isqrt(vx * vx + vy * vy);
                 if mag_xy == 0 {
@@ -3514,7 +3514,7 @@ impl Mundo {
                 proyectil.vz = sat_i32(proyectil.vz as i64 * nueva / mag);
             }
         }
-        // Inercia (M80.3): la def del proyectil declara `fric` y el
+        // Inercia: la def del proyectil declara `fric` y el
         // motor usa la misma `aplicar_friccion` que los cuerpos. Sin
         // `fric` (0) el vuelo queda idéntico al corpus anterior.
         for proyectil in &mut self.proyectiles {
@@ -3537,7 +3537,7 @@ impl Mundo {
         let zs_previas: Vec<i32> = self.proyectiles.iter().map(|p| p.z).collect();
         for proyectil in &mut self.proyectiles {
             proyectil.pos.desplazar(proyectil.vel.0, proyectil.vel.1);
-            // Sin gravedad (M107): `z` avanza a `vz` constante; nada
+            // Sin gravedad: `z` avanza a `vz` constante; nada
             // acelera la caída porque no hay caída que acelerar.
             proyectil.z = proyectil.z.saturating_add(proyectil.vz);
             proyectil.ttl -= 1;
@@ -3624,11 +3624,11 @@ impl Mundo {
                         continue;
                     }
                     // El arma no daña otros dominios: el cuerpo fuera de
-                    // la máscara es transparente para esta bala (M106).
+                    // la máscara es transparente para esta bala.
                     if !admite_dominio_ataque(proyectil.dominios_ataque, entidad.dominios) {
                         continue;
                     }
-                    // Ni otras plantas (M107 Corte 3): manda la capa en
+                    // Ni otras plantas (Corte 3): manda la capa en
                     // el punto de impacto del segmento, no la final del
                     // tick —cruzar de capa a mitad de trayecto no teletransporta el golpe—.
                     // Sin `capas_z` todos los cuerpos y proyectiles viven en la
@@ -3718,13 +3718,13 @@ impl Mundo {
                     .map(|&i| self.plantillas_proy[i].colision)
                     .unwrap_or_default();
                 // Los muros solo detienen a `todo`: `solo_objetivo`
-                // y `ninguna` son transparentes (visión D6).
+                // y `ninguna` son transparentes (visión).
                 if colision != Colision::Todo {
                     continue;
                 }
                 let (px, py) = poses_previas[i];
                 let z0 = zs_previas[i];
-                // Borde del mundo en altura (M107 C3, D8): salir de la
+                // Borde del mundo en altura (C3): salir de la
                 // pila es salir del mundo, como salir por un lateral,
                 // en la fracción real del salto donde se cruza el borde.
                 if self.capas_z && (p.z < 0 || p.z >= mapa.estratos() as i32 * 1024) {
@@ -3742,7 +3742,7 @@ impl Mundo {
                     choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z), t));
                     continue;
                 }
-                // Losa al cruzar de capa (M107 Corte 3): cada borde
+                // Losa al cruzar de capa (Corte 3): cada borde
                 // entre franjas se chequea en la (x,y) del cruce; si
                 // está sellado, la bala impacta la losa superior.
                 let mut choque_losa: Option<((i32, i32), u16, i64)> = None;
@@ -3843,7 +3843,7 @@ impl Mundo {
             }
         }
 
-        // Fuse (M82.2 + M106 + M107): con `punto_llegada`, el área revienta
+        // Fuse (+ +): con `punto_llegada`, el área revienta
         // al cruzar el punto fijo de llegada (una sola vez, en el
         // punto) y el TTL es respaldo de vida; sin él, revienta al
         // agotar el TTL en su posición final. El dueño no se daña a
@@ -3896,7 +3896,7 @@ impl Mundo {
                     proyectil.pos
                 };
                 indices_explosion.push(idx);
-                // La capa del área es la efectiva del proyectil (M107):
+                // La capa del área es la efectiva del proyectil:
                 // el fuse revienta en la planta del disparo.
                 let admite_mismo_bando = area
                     .admite_mismo_bando
@@ -3959,7 +3959,7 @@ impl Mundo {
         );
         proyectiles_destruidos.extend(indices_explosion);
 
-        // `al_impactar` (M99) daña la celda que detuvo la bala, en la
+        // `al_impactar` daña la celda que detuvo la bala, en la
         // capa donde paró (la losa superior si fue losa). El impacto
         // de cuerpo y el fuse del mismo tick ganan: la bala ya tiene
         // su desenlace y no se duplica sobre la celda.

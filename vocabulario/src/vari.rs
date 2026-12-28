@@ -1,4 +1,4 @@
-//! Contadores del contenido (M62): la forma `vars` que mundo, bando y
+//! Contadores del contenido: la forma `vars` que mundo, bando y
 //! entidad comparten. Puro datos; el recorte vive aquí.
 
 use serde::{Deserialize, Serialize};

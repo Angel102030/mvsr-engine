@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab: FPS chiquito de puntería",
-  "description": "Arena top-down para calar proyectiles, apuntado y el modo Enfocar (M96): el jugador dispara con bala (alcance largo, cadencia 5), mantiene clic derecho para enfocar (512/1024 de velocidad) y puede disparar a una celda libre con `disparar <x> <y>`. Los blancos tienen 2 hp y las cajas declaran vida: `al_impactar` las rompe a piso. No es un core 3D.",
+  "description": "Arena top-down para calar proyectiles, apuntado y el modo Enfocar: el jugador dispara con bala (alcance largo, cadencia 5), mantiene clic derecho para enfocar (512/1024 de velocidad) y puede disparar a una celda libre con `disparar <x> <y>`. Los blancos tienen 2 hp y las cajas declaran vida: `al_impactar` las rompe a piso. No es un core 3D.",
   "tick_hz": 20,
   "seed": 7,
   "jugador": "jugador",

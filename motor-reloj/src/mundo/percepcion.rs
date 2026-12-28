@@ -109,7 +109,7 @@ impl Mundo {
         }
     }
 
-    /// Generación pasiva (M106): cada cuerpo con `genera` acumula
+    /// Generación pasiva: cada cuerpo con `genera` acumula
     /// ticks y abona su stock al vencer el período. Sin bando no
     /// hay a quién abonar (se acumula igual, sin efecto).
     pub(super) fn generar_pasivo(&mut self) {
@@ -181,12 +181,12 @@ impl Mundo {
             .or_else(|| self.mapa.as_ref()?.tile_id(x, y, entrada as usize))
     }
 
-    /// ID visible de una celda: la cima de la pila, como antes de M89.
+    /// ID visible de una celda: la cima de la pila, como antes.
     pub fn tile_actual(&self, x: i32, y: i32) -> Option<u16> {
         self.tile_en(x, y, self.entrada_cima()?)
     }
 
-    /// Único predicado de movimiento (M88): ¿un cuerpo con esta máscara
+    /// Único predicado de movimiento: ¿un cuerpo con esta máscara
     /// puede ocupar la celda? Una celda con `dominios` exige
     /// intersección no vacía; sin máscara manda `blocks` (legacy/fallback).
     pub fn pasa(&self, dominios: u64, x: i32, y: i32) -> bool {
@@ -200,7 +200,7 @@ impl Mundo {
         .pasa(dominios, x, y)
     }
 
-    /// El mismo predicado de paso, en una capa concreta (M107): fuera
+    /// El mismo predicado de paso, en una capa concreta: fuera
     /// de modo Z solo la cima tiene física, y esta capa la respeta
     /// igual que `pasa`.
     pub(crate) fn pasa_en(&self, dominios: u64, x: i32, y: i32, capa: u16) -> bool {
@@ -220,14 +220,14 @@ impl Mundo {
         .pasa_en(dominios, x, y, capa)
     }
 
-    /// Tile efectivo en una capa (M107): override de casilla de esa
-    /// entrada o el plano del mapa. Es el `tile_en` de M89 leído como
+    /// Tile efectivo en una capa: override de casilla de esa
+    /// entrada o el plano del mapa. Es el `tile_en` leído como
     /// planta en modo Z.
     pub fn tile_en_capa(&self, x: i32, y: i32, capa: u16) -> Option<u16> {
         self.tile_en(x, y, capa)
     }
 
-    /// Único predicado de vista (M88.2): ¿un cuerpo con esta máscara ve a
+    /// Único predicado de vista: ¿un cuerpo con esta máscara ve a
     /// través de la celda? Intersección con `vista` del tile; sin máscara
     /// manda `es_solida` (legacy/fallback).
     pub fn ve(&self, vista: u64, x: i32, y: i32) -> bool {
@@ -242,7 +242,7 @@ impl Mundo {
     }
 
     /// ¿El borde vertical entre `z` y `z+1` en `(x, y)` deja *mirar*
-    /// a través (M107 Corte 2)? Sellado solo si el tile superior es
+    /// a través (Corte 2)? Sellado solo si el tile superior es
     /// `superficie` y ningún lado declara `conecta_capa` — la misma
     /// losa que cierra el paso de cuerpos, leída para la vista.
     pub(super) fn borde_no_sellado(&self, x: i32, y: i32, z: u16) -> bool {
@@ -264,7 +264,7 @@ impl Mundo {
         inf.map(|d| d.conecta_capa).unwrap_or(false) || sup.map(|d| d.conecta_capa).unwrap_or(false)
     }
 
-    /// Línea muestreada entre capas (M107 Corte 2, D6): las celdas XY
+    /// Línea muestreada entre capas (Corte 2): las celdas XY
     /// son el Bresenham de siempre en streaming (sin materializar, es
     /// ruta caliente de percepción/torretas) y la capa interpola
     /// entera por progreso. Cada muestra exige `ve` en su capa (y paga
@@ -471,7 +471,7 @@ impl Mundo {
         true
     }
 
-    /// Línea de visión entre capas (M107 Corte 2): misma regla que
+    /// Línea de visión entre capas (Corte 2): misma regla que
     /// `linea_visible`, muestreando por planta con chequeo de borde.
     pub fn linea_visible_en(
         &self,
@@ -484,7 +484,7 @@ impl Mundo {
         self.linea_en(vista, desde, capa_desde, hasta, capa_hasta, None, false)
     }
 
-    /// Línea de visión entre capas con presupuesto (M107 Corte 2).
+    /// Línea de visión entre capas con presupuesto (Corte 2).
     pub fn linea_visible_en_presupuesto(
         &self,
         vista: u64,
@@ -505,7 +505,7 @@ impl Mundo {
         )
     }
 
-    /// Línea de tiro entre capas (M107 Corte 2): vista por planta y
+    /// Línea de tiro entre capas (Corte 2): vista por planta y
     /// paso físico por planta, como `linea_de_tiro` por la cima.
     pub fn linea_de_tiro_en(
         &self,
@@ -518,7 +518,7 @@ impl Mundo {
         self.linea_en(vista, desde, capa_desde, hasta, capa_hasta, None, true)
     }
 
-    /// Línea de tiro entre capas con presupuesto (M107 Corte 2).
+    /// Línea de tiro entre capas con presupuesto (Corte 2).
     pub fn linea_de_tiro_en_presupuesto(
         &self,
         vista: u64,
@@ -564,7 +564,7 @@ impl Mundo {
         self.linea_visible_en_presupuesto(vista, presupuesto, desde, cima, hasta, cima)
     }
 
-    /// Línea de tiro (M80.10 + M88.2): el blanco debe verse (`ve`) y el
+    /// Línea de tiro (+): el blanco debe verse (`ve`) y el
     /// proyectil tener paso físico (nada sólido en la línea). Un tile
     /// puede bloquear vista sin bloquear balas, o al revés; la oferta
     /// exige ambas para no mentir.
@@ -607,8 +607,8 @@ impl Mundo {
             .collect()
     }
 
-    /// Evalúa una condición del vocabulario contra la pizarra global
-    /// (M80.6): la usan el cron y el fin; el faro ya la validó.
+    /// Evalúa una condición del vocabulario contra la pizarra global.
+    /// La usan el cron y el fin; el faro ya la validó.
     pub fn cumple(&self, condicion: &vocabulario::events::Condition) -> bool {
         self.cumple_en(condicion, None)
     }
@@ -763,8 +763,8 @@ pub(super) fn lado_cubos(entidades: &[Entidad]) -> i32 {
     lado
 }
 
-/// Cubos espaciales por bloque del mundo (M105 C2, bloque
-/// M106 C3): índice → cubo de su bloque. Se reconstruye por tick
+/// Cubos espaciales por bloque del mundo (C2, bloque
+/// C3): índice → cubo de su bloque. Se reconstruye por tick
 /// desde las posiciones del paso; con miles de cuerpos, los
 /// escaneos por vecindario salen de aquí en vez de barrer todas
 /// las entidades.
@@ -829,7 +829,7 @@ fn rango_cubos_cercanos(
 }
 
 /// Llena `candidatos` con los índices de los cubos que tocan el disco
-/// del radio (M105 C2) y devuelve `true`; con radio ilimitado o
+/// del radio (C2) y devuelve `true`; con radio ilimitado o
 /// astronómico limpia el buffer y devuelve `false` (barrido completo).
 /// El rango de bloques cubre todo centro a distancia ≤ radio del origen
 /// (puede traer vecinos fuera del disco, en los bordes del bloque: los
@@ -1052,7 +1052,7 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
     ev.mejor.map(|(_, _, id)| id)
 }
 
-/// Evalúa una condición de reacción (M80.5) en el tick de think.
+/// Evalúa una condición de reacción en el tick de think.
 pub(super) fn cumple_reaccion(
     condicion: &CondicionReaccion,
     entidad: &Entidad,

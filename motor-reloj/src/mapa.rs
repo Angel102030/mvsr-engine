@@ -51,13 +51,13 @@ struct Denso {
     /// Un plano completo por estrato, de abajo arriba.
     estratos: Vec<Vec<u16>>,
     solidos: Vec<bool>,
-    /// Sólidos por capa derivados del catálogo (M107, modo Z): un
+    /// Sólidos por capa derivados del catálogo (modo Z): un
     /// plano por estrato. Vacío = no derivado; `es_solida_en` cae
     /// entonces a la cima legacy.
     solidos_capa: Vec<Vec<bool>>,
 }
 
-/// Edición runtime sobre el artefacto (M89): el `.map.bin` es
+/// Edición runtime sobre el artefacto: el `.map.bin` es
 /// estático, así que `reemplazar_tile_en` anota aquí y la lectura lo
 /// aplica encima del chunk. Disperso: solo celdas tocadas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +102,7 @@ struct Chunks {
     capacidad: usize,
     /// IDs de tile usados en todo el mapa, juntados al validar.
     ids_presentes: Arc<[u16]>,
-    /// `blocks` por ID de tile tras `derivar_solidos_capa` (M107):
+    /// `blocks` por ID de tile tras `derivar_solidos_capa`:
     /// 64 KB fijos en vez de un plano denso por capa. `None` = sin
     /// derivar, toda capa cae a los flags de la cima.
     blocks_derivados: Option<Arc<[bool; 65536]>>,
@@ -544,7 +544,7 @@ impl Mapa {
         self.chunk_flags(a, cx, cy)[indice]
     }
 
-    /// Sólido en una capa concreta (M107): fuera del mapa **o de la
+    /// Sólido en una capa concreta: fuera del mapa **o de la
     /// pila vertical** bloquea. Sin derivar (mapas legacy/tests), toda
     /// capa cae al plano de la cima de siempre: en modo pila la única
     /// física que existe es la cima, y preguntar por otra capa ahí
@@ -579,7 +579,7 @@ impl Mapa {
         }
     }
 
-    /// Deriva los sólidos por capa desde el catálogo (M107): la cima
+    /// Deriva los sólidos por capa desde el catálogo: la cima
     /// conserva el plano de flags del binario —es la misma información
     /// que `blocks` de la cima— y cada capa inferior lee `blocks` del
     /// tile de esa celda en su plano de IDs. Los dominios de paso no
@@ -797,7 +797,7 @@ impl Mapa {
         Ok(())
     }
 
-    /// Reemplaza una entrada de la pila (M89). El plano de colisión
+    /// Reemplaza una entrada de la pila. El plano de colisión
     /// solo cambia si la entrada es la cima: la física sigue leyendo
     /// arriba. En archivo queda como edición dispersa sobre el chunk.
     pub(crate) fn reemplazar_tile_en(
@@ -843,7 +843,7 @@ impl Mapa {
         }
     }
 
-    /// A* determinista 4-vecinos (M79 C2). Devuelve las celdas desde
+    /// A* determinista 4-vecinos (C2). Devuelve las celdas desde
     /// `desde` hasta `hasta`, ambas incluidas; `None` si no hay paso o
     /// un extremo es sólido. Coste 1 por celda; desempate por
     /// `(f, índice)` para que dos corridas elijan el mismo camino.
@@ -856,7 +856,7 @@ impl Mapa {
         self.camino_astar_con(desde, hasta, |x, y| !self.es_solida(x, y))
     }
 
-    /// A* con un predicado de paso por celda (M88): el llamador decide
+    /// A* con un predicado de paso por celda: el llamador decide
     /// (dominios del cuerpo). El predicado solo se consulta dentro del
     /// mapa; fuera de rango no hay camino.
     pub fn camino_astar_con<P>(
@@ -968,7 +968,7 @@ impl Mapa {
         )
     }
 
-    /// A* 3D de rejilla (M107): nodos `(x, y, z)`; laterales en la misma
+    /// A* 3D de rejilla: nodos `(x, y, z)`; laterales en la misma
     /// capa y verticales en la misma `(x, y)` cuando `cruza(x, y, z)`
     /// abre el borde entre `z` y `z+1`. Coste 1 por paso (lateral o
     /// vertical); desempate por `(f, índice)` como el 2D, para que dos

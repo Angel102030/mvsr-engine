@@ -54,7 +54,7 @@ pub struct FinJuego {
     pub derrota: Option<FinCondicion>,
 }
 
-/// Metadata de presentación ya extraída del contenido (M62 Reset 5.4):
+/// Metadata de presentación ya extraída del contenido (Reset 5.4):
 /// el driver no relee `manifest.json` para sprites ni gfx.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Presentacion {
@@ -68,12 +68,12 @@ pub struct Presentacion {
     pub torretas_gfx: HashMap<String, String>,
     /// `gfx` por id de proyectil.
     pub proyectiles: HashMap<String, String>,
-    /// Glifo y color por id de spawn/plantilla (M62 Reset 5.5).
+    /// Glifo y color por id de spawn/plantilla (Reset 5.5).
     pub glifos: HashMap<String, Glifo>,
-    /// Nombre de presentación por id de spawn/plantilla (M81): el panel
+    /// Nombre de presentación por id de spawn/plantilla: el panel
     /// y los drivers muestran «Lobo», no `lobo_01`; ausente = el id.
     pub nombres: HashMap<String, String>,
-    /// Glifo de presentación por id de tile (M87.5): se invierte del
+    /// Glifo de presentación por id de tile: se invierte del
     /// `tile_ids` de autoría (el menor carácter por id). El motor no
     /// guarda glifos de tile; el driver los resuelve por id.
     pub tiles: HashMap<String, char>,
@@ -142,7 +142,7 @@ pub struct Manifiesto {
     /// productor. Dato público para que los clientes (driver,
     /// clientes) compongan la producción con primitivas
     /// (Var de bando + Engendrar): el Mundo ya no cola ni cobra
-    /// (limpia de macros M106).
+    /// (limpia de macros).
     pub produccion: HashMap<String, Vec<RecetaProduccion>>,
 }
 
@@ -157,7 +157,7 @@ impl Manifiesto {
             .then_some(id)
     }
 
-    /// Aplica el cron del tick actual (M80.6/M101). El `Mundo` es el
+    /// Aplica el cron del tick actual. El `Mundo` es el
     /// dueño de las reglas y marca el tick; el envoltorio se conserva
     /// para los drivers que ya lo llaman antes del paso. Las vars se
     /// devuelven como órdenes y el daño/cura/celda/spawn se aplica ya.
@@ -166,14 +166,14 @@ impl Manifiesto {
     }
 }
 
-/// Sector de fuego del punto, relativo al casco (M62 Corte 6c-2).
+/// Sector de fuego del punto, relativo al casco (Corte 6c-2).
 #[derive(Deserialize)]
 struct ArcoJson {
     centro: i32,
     apertura: i32,
 }
 
-/// Definición de var del manifiesto/spawn (M62 Corte 7).
+/// Definición de var del manifiesto/spawn (Corte 7).
 #[derive(Deserialize)]
 struct VarDefJson {
     init: Option<i64>,
@@ -234,7 +234,7 @@ struct TorretaJson {
     /// Cadencia de rotación del cañón (0..=1024; 0 = fijo al casco).
     #[serde(default)]
     giro: i32,
-    /// Selector de objetivo del punto (M62 Corte 6c-3); ausente = el
+    /// Selector de objetivo del punto (Corte 6c-3); ausente = el
     /// punto no apunta por sí solo (dispara solo por orden).
     #[serde(default)]
     objetivo: Option<Objetivo>,
@@ -243,14 +243,14 @@ struct TorretaJson {
     /// Distancia de nacimiento sobre el rumbo del cañón (>= 0).
     #[serde(default)]
     canon: i32,
-    /// Ataque declarativo (M82); el camino único.
+    /// Ataque declarativo; el camino único.
     #[serde(default)]
     ataque: Option<crate::mundo::AtaqueDef>,
-    /// Guarda de fuego (M83): si no se cumple, no auto-dispara ni se
+    /// Guarda de fuego: si no se cumple, no auto-dispara ni se
     /// publica `Atacar`; mismo subconjunto que cron (vars globales).
     #[serde(default)]
     cuando: Option<vocabulario::events::Condition>,
-    /// Fuego automático encendido (M83.2); default true.
+    /// Fuego automático encendido; default true.
     #[serde(default = "auto_por_defecto")]
     auto: bool,
     /// Retorno al reposo tras perder el lock (opcional, apagado por
@@ -299,11 +299,11 @@ fn giro_en_sitio_por_defecto() -> bool {
 struct Entrada {
     id: String,
     pos: [i32; 2],
-    /// Capa de nacimiento (M107): solo con `capas_z`; ausente = default
+    /// Capa de nacimiento: solo con `capas_z`; ausente = default
     /// del modo (0 en Z, cima en el resto, que resuelve el `Mundo`).
     #[serde(default)]
     capa: Option<u16>,
-    /// Cruza capas por bordes no sellados (M107 Corte 3).
+    /// Cruza capas por bordes no sellados (Corte 3).
     #[serde(default)]
     cruza_capas: bool,
     #[serde(default)]
@@ -315,7 +315,7 @@ struct Entrada {
     /// `avanza`; 0 = el cuerpo puede frenar a cero (legacy).
     #[serde(default)]
     vel_min: i32,
-    /// Modo de puntería (M96): multiplicador de `vel_max` mientras se
+    /// Modo de puntería: multiplicador de `vel_max` mientras se
     /// mantiene `Enfocar`. 1024 = neutro (rechazo); 0 = penalización
     /// máxima (el clamp deja 1 unidad/tick).
     #[serde(default)]
@@ -395,14 +395,14 @@ struct Entrada {
     /// Rozamiento por tick, fracción 1024.
     #[serde(default)]
     fric: i32,
-    /// Nombre de spawn o whitelist dinámica (M62 Corte 6c-3).
+    /// Nombre de spawn o whitelist dinámica (Corte 6c-3).
     #[serde(default)]
     perseguir: Option<Objetivo>,
-    /// Dominios de paso del cuerpo (M88): debe compartir alguno con la
+    /// Dominios de paso del cuerpo: debe compartir alguno con la
     /// celda; ausente = 0, el cuerpo legacy solo pisa celdas sin máscara.
     #[serde(default)]
     dominios: Option<Vec<String>>,
-    /// Dominios de vista del cuerpo (M88.2); ausente = hereda `dominios`.
+    /// Dominios de vista del cuerpo; ausente = hereda `dominios`.
     #[serde(default)]
     vista: Option<Vec<String>>,
     /// Presupuesto de vista atenuada (visión con coste): puntos
@@ -410,29 +410,29 @@ struct Entrada {
     /// `costo_vista`. Ausente = sin presupuesto (binario actual).
     #[serde(default)]
     vista_presupuesto: Option<i32>,
-    /// Resistencias por tipo de daño (M90): porcentaje entero,
+    /// Resistencias por tipo de daño: porcentaje entero,
     /// 100 = neutro, 0 = inmune. Ausente = neutro a todo.
     #[serde(default)]
     resistencias: Option<HashMap<String, i32>>,
-    /// Percepción por radio (M80.5); llena la memoria del agente.
+    /// Percepción por radio; llena la memoria del agente.
     #[serde(default)]
     percibe: Option<crate::mundo::Percepcion>,
-    /// Tabla de reacciones (M80.5): la política del agente.
+    /// Tabla de reacciones: la política del agente.
     #[serde(default)]
     reacciones: Option<Vec<crate::mundo::Reaccion>>,
-    /// Utility sobre ofertas (M80.5).
+    /// Utility sobre ofertas.
     #[serde(default)]
     utilidad: Option<crate::mundo::Utilidad>,
-    /// Botín de la muerte (M80.7).
+    /// Botín de la muerte.
     #[serde(default)]
     drops: Option<Vec<crate::mundo::Drop>>,
-    /// Recetas de la estación (M80.8).
+    /// Recetas de la estación.
     #[serde(default)]
     recetas: Option<Vec<crate::mundo::RecetaEstacion>>,
     /// HP del cuerpo (Corte 6a). Ausente = inmortal.
     #[serde(default)]
     hp: Option<i32>,
-    /// Tope de HP (M80.10); ausente = el `hp` inicial.
+    /// Tope de HP; ausente = el `hp` inicial.
     #[serde(default)]
     hp_max: Option<i32>,
     /// Capas de absorción ordenadas; cada `var` debe existir en `vars`.
@@ -442,17 +442,17 @@ struct Entrada {
     /// explícito se respeta (la poza es terreno, no bloquea).
     #[serde(default = "radio_de_def", deserialize_with = "radio_desde_json")]
     radio: i32,
-    /// Puntos de disparo anclados al casco (M62 Corte 6c-2).
+    /// Puntos de disparo anclados al casco (Corte 6c-2).
     #[serde(default)]
     torretas: Vec<TorretaJson>,
     /// Vars declaradas del cuerpo con su recorte `min`/`max` (Corte 7).
     #[serde(default)]
     vars: Option<HashMap<String, VarDefJson>>,
-    /// Ítem declarado en `items` que este spawn representa (Corte 21 /
-    /// D1); vínculo validado, el motor aún no lo interpreta.
+    /// Ítem declarado en `items` que este spawn representa (Corte 21);
+    /// vínculo validado, el motor aún no lo interpreta.
     #[serde(default)]
     item: Option<String>,
-    /// Tags del spawn/def (Corte 22 / D4): material crudo para anclas
+    /// Tags del spawn/def (Corte 22): material crudo para anclas
     /// (`#tag`) y elección/señuelo. Deben ser strings no vacíos.
     #[serde(default)]
     tags: Option<Vec<String>>,
@@ -461,34 +461,34 @@ struct Entrada {
     /// dos es error.
     #[serde(default)]
     contents: Option<HashMap<String, u32>>,
-    /// Configuración de contenedores (M92.2): `acepta`, `max`,
+    /// Configuración de contenedores: `acepta`, `max`,
     /// `capacidad`, `equipo` y los ítems iniciales de cada uno.
     #[serde(default)]
     contenedores: Option<HashMap<String, ContenedorJson>>,
-    /// Bando declarado (M79 C1); debe existir en `stocks`.
+    /// Bando declarado (C1); debe existir en `stocks`.
     #[serde(default)]
     bando: Option<String>,
-    /// Recetas de producción (M79 C3): qué puede producir este def.
+    /// Recetas de producción (C3): qué puede producir este def.
     #[serde(default)]
     produce: Option<Vec<RecetaJson>>,
-    /// Glifo de presentación (M62 Reset 5.5); viaja con `color`.
+    /// Glifo de presentación (Reset 5.5); viaja con `color`.
     #[serde(default)]
     symbol: Option<char>,
     /// Color RGB opaco del glifo; viaja con `symbol`.
     #[serde(default)]
     color: Option<[u8; 3]>,    /// Obras que el cuerpo puede engendrar a cambio de una var global
-    /// (M84); el def debe existir en spawn/plantillas.
+    /// El def debe existir en spawn/plantillas.
     #[serde(default)]
     engendrables: Vec<crate::mundo::Engendrable>,
     /// Máquina de estados acotada (FSM v1): transiciones entre defs
     /// por triggers cerrados (evento de cliente, timer, dominio).
     #[serde(default)]
     fsm: Option<FsmJson>,
-    /// Generación pasiva de stock por bando (M106): abono cada
+    /// Generación pasiva de stock por bando: abono cada
     /// `cada` ticks. Validado duro (cantidad/cada > 0).
     #[serde(default)]
     genera: Option<GeneraJson>,
-    /// HP al transformarse en el sitio hacia esta def (morph P1/D5).
+    /// HP al transformarse en el sitio hacia esta def (morph P1).
     #[serde(default)]
     hp_al_transformar: crate::mundo::HpAlTransformar,
     /// Presentación leída del JSON crudo por `glifos_de`; se aceptan
@@ -503,7 +503,7 @@ struct Entrada {
     _name: Option<String>,
 }
 
-/// Generación pasiva declarada en la plantilla (M106).
+/// Generación pasiva declarada en la plantilla.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GeneraJson {
@@ -541,7 +541,7 @@ enum CuandoJson {
     Dominio { dominio: String },
 }
 
-/// Contenedor declarado por una entrada (M92.2). `contents` es el
+/// Contenedor declarado por una entrada. `contents` es el
 /// estado inicial; el resto es config del def.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -556,12 +556,12 @@ struct ContenedorJson {
     equipo: bool,
     #[serde(default)]
     contents: HashMap<String, u32>,
-    /// Config de emisor del slot (M92.5b); exige `equipo` y `max: 1`.
+    /// Config de emisor del slot; exige `equipo` y `max: 1`.
     #[serde(default)]
     emisor: Option<EmisorJson>,
 }
 
-/// Emisor de un slot de arma (M92.5b): los ejes de una torreta sin
+/// Emisor de un slot de arma: los ejes de una torreta sin
 /// `ataque` ni estado.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -587,7 +587,7 @@ struct EmisorJson {
 }
 
 /// Valida los ítems iniciales contra la config de su contenedor
-/// (M92.2): stacks, tags y capacidad. Los ítems ya existen en `items`.
+/// (stacks, tags y capacidad). Los ítems ya existen en `items`.
 fn validar_contenido_inicial(
     id_juego: &str,
     entrada_id: &str,
@@ -674,7 +674,7 @@ struct ProyectilJson {
     vel: i32,
     ttl: u32,
     danio: i32,
-    /// Tipo del daño (M90); ausente = sin tipo (neutro).
+    /// Tipo del daño; ausente = sin tipo (neutro).
     #[serde(default)]
     canal: Option<String>,
     #[serde(default = "radio_proy_de_def")]
@@ -682,42 +682,42 @@ struct ProyectilJson {
     #[serde(default)]
     gfx: Option<String>,
     /// Cadencia de viraje hacia el target (rumbo/tick) — guiado; ausente
-    /// = balístico (M62 Corte 6b).
+    /// = balístico (Corte 6b).
     #[serde(default)]
     guiado: Option<i32>,
-    /// Rozamiento por tick, fracción 1024 (M80.3); ausente = 0.
+    /// Rozamiento por tick, fracción 1024; ausente = 0.
     #[serde(default)]
     fric: i32,
     /// Magnitud al nacer (opt-in): ausente = `vel` plena.
     #[serde(default)]
     vel_inicial: Option<i32>,
-    /// Herencia de velocidad del lanzador (M113): fracción 0..=1024
+    /// Herencia de velocidad del lanzador: fracción 0..=1024
     /// proyectada sobre el rumbo del disparo; ausente = 0.
     #[serde(default)]
     hereda_velocidad: i32,
-    /// Componente vertical al nacer (M107 Corte 3), unidades 1024 de
+    /// Componente vertical al nacer (Corte 3), unidades 1024 de
     /// altura por tick; ausente = 0 (o la derivada del blanco).
     #[serde(default)]
     vel_z_inicial: Option<i32>,
     /// Aceleración por tick hasta `vel` (opt-in); ausente = 0.
     #[serde(default)]
     acel: i32,
-    /// Colisión declarada (M62 Corte 14): `todo` (default) ·
+    /// Colisión declarada (Corte 14): `todo` (default) ·
     /// `solo_objetivo` · `ninguna`.
     #[serde(default)]
     colision: crate::mundo::Colision,
-    /// Daño en área al expirar (M82.2).
+    /// Daño en área al expirar.
     #[serde(default)]
     al_expirar: Option<crate::mundo::ImpactoArea>,
     /// Tiro a punto fijo: el área revienta al cruzar el punto congelado
     /// al disparar. Ausente = explosión al TTL.
     #[serde(default)]
     punto_llegada: bool,
-    /// Dispersión del punto por disparo (M106, radio 1024); ausente
+    /// Dispersión del punto por disparo (radio 1024); ausente
     /// = tiro exacto.
     #[serde(default)]
     dispersion: i32,
-    /// Dispersión de la magnitud inicial (M106, fracción 1024);
+    /// Dispersión de la magnitud inicial (fracción 1024);
     /// ausente = sin variar.
     #[serde(default)]
     dispersion_vel: i32,
@@ -729,7 +729,7 @@ struct ProyectilJson {
     /// entidad que dispara; ausente = ×1.
     #[serde(default)]
     dispersion_escala_var: Option<String>,
-    /// Daño a la celda que detiene el proyectil (M99).
+    /// Daño a la celda que detiene el proyectil.
     #[serde(default)]
     al_impactar: Option<crate::mundo::DanioCelda>,
 }
@@ -754,7 +754,7 @@ fn buscar_manifiesto(raiz: &PathBuf, id_juego: &str) -> Option<PathBuf> {
 }
 
 
-/// Huella estable del texto del manifiesto (D6 purga M106):
+/// Huella estable del texto del manifiesto (purga):
 /// FNV-1a de 64 bits sobre los bytes tal cual están en disco. El
 /// save la viaja y `cargar_sobre` exige que coincida con la del
 /// manifiesto destino (defs nunca dentro del save).
@@ -857,7 +857,7 @@ fn cargar_manifiesto_texto(
 ) -> anyhow::Result<Manifiesto> {
     let manifiesto_hash = huella_manifiesto(texto);
     let mut valor: serde_json::Value = serde_json::from_str(texto)?;
-    // B3 (purga M106): `_comentario` (convencion de documentacion
+    // B3 (purga): `_comentario` (convencion de documentacion
     // en todo el contenido) se retira recursivamente antes de
     // deserializar para que nunca se confunda con una clave; las
     // claves retiradas por la purga se rechazan abajo con error duro.
@@ -889,7 +889,7 @@ fn cargar_manifiesto_texto(
             );
         }
     }
-    // B3 (purga M106): las claves retiradas por P0/P1/P2 son error
+    // B3 (purga): las claves retiradas por P0/P1/P2 son error
     // duro de carga en cualquier seccion (no aviso del pase crudo):
     // el contrato ya no las acepta y fingir que cargan es la deriva
     // que el candado existe para cortar. `_comentario` ya salio
@@ -906,7 +906,7 @@ fn cargar_manifiesto_texto(
                 for clave in RETIRADAS {
                     if mapa.contains_key(*clave) {
                         anyhow::bail!(
-                            "{id_juego}: clave retirada '{clave}' en {ruta} (purga M106 P0/P2)"
+                            "{id_juego}: clave retirada '{clave}' en {ruta} (purga P0/P2)"
                         );
                     }
                 }
@@ -925,10 +925,10 @@ fn cargar_manifiesto_texto(
         }
     }
     rechazar_claves_retiradas(&valor, "$", id_juego)?;
-    // D7 (correccion B-D7): las vars de casilla comparten el `VarDef`
+    // (correccion B): las vars de casilla comparten el `VarDef`
     // permisivo de `vocabulario`; sin este escaneo, claves de entidad
     // (`cuenta_regresiva`, `al_cero_entidad`) se ignorarian en
-    // silencio. Antes de D7 el tipo propio de casilla las rechazaba.
+    // silencio. Antes el tipo propio de casilla las rechazaba.
     fn rechazar_claves_en_vars_de_casilla(
         v: &serde_json::Value,
         ruta: &str,
@@ -982,16 +982,16 @@ fn cargar_manifiesto_texto(
     );
     ensure!(
         valor.get("oleadas").is_none(),
-        "{id_juego}: 'oleadas' murió en M101; el contenido declara `cron` con `tick` y `spawn_entity`"
+        "{id_juego}: 'oleadas' se retiró; el contenido declara `cron` con `tick` y `spawn_entity`"
     );
     revisar_ataques_proyectil(&valor, id_juego)?;
-    // Registro cerrado de dominios (M88), compilado antes de deserializar
+    // Registro cerrado de dominios, compilado antes de deserializar
     // ítems/spawn porque `dominios_ataque` viaja como nombres en el
-    // manifiesto y como máscara en el runtime/save (M106).
+    // manifiesto y como máscara en el runtime/save.
     let dominios = crate::dominios::RegistroDominios::desde_manifest(&valor, id_juego)?;
     compilar_dominios_ataque(&mut valor, &dominios, id_juego)?;
-    // Modo de capas Z (M107): opt-in explícito por juego. Sin la clave,
-    // los estratos son pila M89 y nada de lo de abajo cambia.
+    // Modo de capas Z: opt-in explícito por juego. Sin la clave,
+    // los estratos son pila y nada de lo de abajo cambia.
     let capas_z = match valor.get("capas_z") {
         None | Some(serde_json::Value::Null) => false,
         Some(crudo) => crudo.as_bool().with_context(|| {
@@ -1005,7 +1005,7 @@ fn cargar_manifiesto_texto(
         })?,
     };
     ensure!(hz > 0, "{id_juego}: `tick_hz` debe ser mayor a 0");
-    // Capacidades (M92.1): registro cerrado de dimensiones de ítem
+    // Capacidades: registro cerrado de dimensiones de ítem
     // (`masa`/`volumen`/…); un nombre usado y no declarado es error.
     let capacidades = crate::item::RegistroCapacidades::desde_manifest(&valor, id_juego)?;
     // Ítems: modelo propio y cerrado del motor; un campo desconocido
@@ -1034,7 +1034,7 @@ fn cargar_manifiesto_texto(
         if let Some(uso) = &def.uso {
             ensure!(
                 uso.efectos.len() == 1,
-                "{id_juego}: item '{id}' `uso` exige exactamente un efecto (M98)"
+                "{id_juego}: item '{id}' `uso` exige exactamente un efecto"
             );
             for (coste, cantidad) in &uso.coste {
                 ensure!(
@@ -1080,7 +1080,7 @@ fn cargar_manifiesto_texto(
         );
     }
     // Los nombres de vars globales se conocen antes de armar tiles y
-    // cuerpos: las ofertas de celda (M87.3) pueden condicionar por var.
+    // cuerpos: las ofertas de celda pueden condicionar por var.
     let vars_nombres: HashSet<String> = valor
         .pointer("/vars")
         .and_then(serde_json::Value::as_object)
@@ -1090,12 +1090,12 @@ fn cargar_manifiesto_texto(
     // para traducir `dominios_ataque`); tiles y cuerpos solo llevan
     // máscaras.
     // El runtime de ítems existe antes de engendrar: un arma que nace
-    // equipada materializa su torreta (M92.5b).
+    // equipada materializa su torreta.
     let mut mundo = Mundo::nuevo(semilla)
         .con_items(&items)
         .con_capas_z(capas_z)
         .con_tiles(cargar_tiles(&valor, id_juego, &items_nombres, &vars_nombres, &dominios, capas_z)?);
-    // Vars de casilla declaradas (M99): un daño a celda que no exista en
+    // Vars de casilla declaradas: un daño a celda que no exista en
     // ninguna casilla no puede tocar nada; es contenido muerto.
     let vars_casilla: HashSet<String> = mundo
         .tiles()
@@ -1118,7 +1118,7 @@ fn cargar_manifiesto_texto(
             }
         }
     }
-    // Mapa binario (M85.2b): el manifiesto conserva la ruta de autoría
+    // Mapa binario: el manifiesto conserva la ruta de autoría
     // `.map`, pero el runtime lee solo el artefacto binario `.map.bin`.
     // No hay fallback de texto en producción.
     if let Some(ruta_mapa) = valor.pointer("/mapa").and_then(serde_json::Value::as_str) {
@@ -1175,7 +1175,7 @@ fn cargar_manifiesto_texto(
             })?;
         }
         if capas_z {
-            // Sólidos por planta desde el catálogo (M107): el binario
+            // Sólidos por planta desde el catálogo: el binario
             // solo trae el flag de la cima; las capas inferiores se
             // derivan de `blocks` de cada plano de IDs.
             mapa.derivar_solidos_capa(mundo.tiles());
@@ -1191,10 +1191,10 @@ fn cargar_manifiesto_texto(
         "{id_juego}: `capas_z` exige el catálogo `tiles`/`tile_ids` (los sólidos por planta se derivan de `blocks`)"
     );
     // Una oferta que apunta a una capa exige mapa y una entrada dentro de
-    // la pila (M89). Vive fuera del bloque del mapa para que `validate`
+    // la pila. Vive fuera del bloque del mapa para que `validate`
     // también rechace el contenido muerto de un juego sin mapa.
     let estratos = mundo.mapa().map_or(0, |mapa| mapa.estratos());
-    // Conectores de capa contra el mapa real (M107): cada tile con
+    // Conectores de capa contra el mapa real: cada tile con
     // `conecta_capa` necesita una capa vecina y que el tile vecino no
     // sea un sólido `blocks` (aterrizar en un muro no es un diseño).
     if capas_z {
@@ -1309,7 +1309,7 @@ fn cargar_manifiesto_texto(
         }
         mundo = mundo.con_proyectiles(defs);
     }
-    // Ataques de ítems (M92.5): mismo contrato que una torreta, con la
+    // Ataques de ítems: mismo contrato que una torreta, con la
     // plantilla de proyectil ya conocida.
     for (id, def) in &items {
         if let Some(ataque) = &def.ataque {
@@ -1327,7 +1327,7 @@ fn cargar_manifiesto_texto(
         .with_context(|| format!("{id_juego}: el manifiesto debe traer 'spawn'"))?;
     let spawn: Spawn = serde_json::from_value(crudo.clone())
         .with_context(|| format!("{id_juego}: 'spawn' inválido"))?;
-    // Plantillas (M62 Corte 8): defs engendrables solo por cron o
+    // Plantillas (Corte 8): defs engendrables solo por cron o
     // `Orden::Engendrar`. Mismo formato que spawn; se registran en el
     // mundo PERO no se engenderan al cargar.
     let plantillas_json: Vec<Entrada> = valor
@@ -1446,7 +1446,7 @@ fn cargar_manifiesto_texto(
             Some(id)
         }
     };
-    // Bandas por def (Corte 22 / D4): distancia viva al ancla decide
+    // Bandas por def (Corte 22): distancia viva al ancla decide
     // cadencia de think; ausente o `false` → sin bandas (think cada tick).
     let jugador_nombre = valor
         .get("jugador")
@@ -1523,7 +1523,7 @@ fn cargar_manifiesto_texto(
     // `dispersion_escala_var` (Corte 2): la plantilla nombra una var
     // del tirador; si el cuerpo no la declara, la escala nacería en
     // ×1 en silencio. Error duro por def, como `capas`. El
-    // cruce incluye torretas de ítem (M92.5b): cada cuerpo con slot
+    // cruce incluye torretas de ítem: cada cuerpo con slot
     // emisor se cruza contra los ítems que el slot acepta. El disparo
     // 6a (plantilla por nombre, sin torreta) no es decidible en
     // estático: ahí la ausencia de la var nace en ×1 por convención
@@ -1716,7 +1716,7 @@ fn armar_presentacion(
             ))
         })
         .collect();
-    // Presentación del terreno (M87.5): el motor no guarda glifos de
+    // Presentación del terreno: el motor no guarda glifos de
     // tile; el driver los resuelve por id. `tile_ids` es el único glifo
     // de autoría; con varios caracteres por id se elige el menor para
     // que dos corridas pínten lo mismo.
@@ -1781,7 +1781,7 @@ fn validar_capas(id_juego: &str, contexto: &str, capas: &[CapaDef]) -> anyhow::R
 }
 
 /// Arma el cuerpo de un spawn def (compartido por `spawn` y
-/// `plantillas` — M62 Corte 8): valida `avanza` (exige `giro` y
+/// `plantillas` — Corte 8): valida `avanza` (exige `giro` y
 /// `vel_max > 0`), objetivos de steering y vars; construye el
 /// `Cuerpo` del mundo.
 fn armar_cuerpo(
@@ -2516,7 +2516,7 @@ fn armar_cuerpo(
     Ok(cuerpo)
 }
 
-/// Arma y valida la generación pasiva declarada (M106): stock no
+/// Arma y valida la generación pasiva declarada: stock no
 /// vacío, cantidad y período positivos (un abono de 0 o un período
 /// de 0 ticks serían config muerta silenciosa).
 fn armar_genera(
@@ -2620,8 +2620,8 @@ fn armar_fsm(
     Ok(Some(crate::mundo::FsmDef { transiciones }))
 }
 
-/// Percepción por radio (M80.5): whitelist no vacía, nombres de spawn
-/// conocidos y radio no negativo; la LOS se resuelve en el paso (M88.2).
+/// Percepción por radio: whitelist no vacía, nombres de spawn
+/// conocidos y radio no negativo; la LOS se resuelve en el paso.
 fn validar_percepcion(
     id_juego: &str,
     contexto: &str,
@@ -2740,8 +2740,8 @@ fn revisar_ataques_proyectil(
     Ok(())
 }
 
-/// Contrato de una plantilla de proyectil (M62 Corte 6a): rango de
-/// `guiado`/`fric`, área y canal de celdas (M99); el resto ya lo validó
+/// Contrato de una plantilla de proyectil (Corte 6a): rango de
+/// `guiado`/`fric`, área y canal de celdas; el resto ya lo validó
 /// serde.
 fn armar_proyectil(
     id_juego: &str,
@@ -2968,7 +2968,7 @@ fn armar_emisor(
     })
 }
 
-/// Daño a una celda (M99): la var debe existir en alguna `casilla` y el
+/// Daño a una celda: la var debe existir en alguna `casilla` y el
 /// daño ser positivo; de otro modo el golpe no puede cambiar nada.
 fn validar_danio_celda(
     id_juego: &str,
@@ -2995,7 +2995,7 @@ fn validar_danio_celda(
 /// Compila cada `dominios_ataque` declarado por nombres (en ataques y
 /// en áreas) a su máscara `u64`, antes de deserializar. El manifiesto
 /// habla nombres del registro cerrado; el runtime y el save solo
-/// llevan bits (misma regla que `dominios` de cuerpos/tiles, M88).
+/// llevan bits (misma regla que `dominios` de cuerpos/tiles).
 fn compilar_dominios_ataque(
     valor: &mut serde_json::Value,
     registro: &crate::dominios::RegistroDominios,
@@ -3115,7 +3115,7 @@ fn validar_efectos(
     Ok(())
 }
 
-/// Un área (M99): radio positivo y al menos un canal con daño; `celdas`
+/// Un área: radio positivo y al menos un canal con daño; `celdas`
 /// se valida contra el catálogo de casillas.
 fn validar_area_celdas(
     id_juego: &str,
@@ -3149,7 +3149,7 @@ fn validar_area_celdas(
     Ok(())
 }
 
-/// Contrato de un ataque (M82/M92.5): alcance/cadencia positivos, id
+/// Contrato de un ataque: alcance/cadencia positivos, id
 /// con nombre, coherencia tipo↔campos y área con centro explícito.
 fn validar_ataque(
     id_juego: &str,
@@ -3388,7 +3388,7 @@ fn validar_al_cero_entidades(
 }
 
 /// Convierte las vars del manifiesto (globales o por cuerpo) al
-/// formato del núcleo (M62 Corte 7): recorte `min <= init <= max` y
+/// formato del núcleo (Corte 7): recorte `min <= init <= max` y
 /// `min <= max` — fuera de rango, la carga es error duro.
 fn armar_vars(
     id_juego: &str,
@@ -3546,7 +3546,7 @@ fn cargar_tiles(
             .as_ref()
             .map(crate::tile::TileEfecto::modificadores_avanza)
             .unwrap_or_default();
-        // Capas Z (M107): superficie/conector solo en modo Z, y una
+        // Capas Z: superficie/conector solo en modo Z, y una
         // superficie no puede bloquear a la vez (apoyar y bloquear se
         // contradicen; el paro lo dan los dominios o el sólido vecino).
         ensure!(
@@ -3764,9 +3764,9 @@ fn cargar_tiles(
             );
         }
     }
-    // Ofertas de celda (M87.3): los destinos de `set_tile` se cruzan una
+    // Ofertas de celda: los destinos de `set_tile` se cruzan una
     // vez que el catálogo completo está armado. La `entrada` de una
-    // oferta que apunta a otra capa (M89) también se valida aquí.
+    // oferta que apunta a otra capa también se valida aquí.
     for tile in catalogo.values() {
         for oferta in &tile.ofertas {
             match &oferta.accion {
@@ -3794,7 +3794,7 @@ fn cargar_tiles(
             }
         }
     }
-    // D-r2-2 (M87.1): el puente de autoría se cruza contra el catálogo;
+    // D-r2-2: el puente de autoría se cruza contra el catálogo;
     // el compilador ya lo hacía, pero la validación del faro no.
     if let Some(crudo_ids) = valor.get("tile_ids") {
         let ids: std::collections::BTreeMap<String, String> =
@@ -3828,7 +3828,7 @@ fn id_tile_valido(id: &str) -> bool {
 }
 
 /// Carga las vars globales del manifiesto (definiciones + init) y
-/// valida que `hud_vars` solo nombre vars declaradas (M62 Corte 7).
+/// valida que `hud_vars` solo nombre vars declaradas (Corte 7).
 fn cargar_vars_globales(
     id_juego: &str,
     mundo: crate::Mundo,
@@ -3862,7 +3862,7 @@ fn cargar_vars_globales(
     Ok(mundo.con_vars_globales(defs.into_iter().collect(), hud))
 }
 
-/// Carga los stocks por bando (M79 C1): `stocks: {bando: {var: {init,min,max}}}`.
+/// Carga los stocks por bando (C1): `stocks: {bando: {var: {init,min,max}}}`.
 /// Los bandos son los que el contenido puede usar; un `bando` de spawn
 /// que no exista aquí es error duro de carga.
 fn cargar_stocks(
@@ -3939,7 +3939,7 @@ fn cargar_equipos(
     Ok(mundo.con_equipos(por_bando))
 }
 
-/// Recetas de producción (M79 C3): cada def productor declara qué
+/// Recetas de producción (C3): cada def productor declara qué
 /// unidades puede producir, con coste en stocks, ticks y punto de
 /// reunión. Def producida desconocida o coste sin stock = error duro.
 fn armar_recetas(
@@ -4058,7 +4058,7 @@ fn compilar_accion_noticia(
     }))
 }
 
-/// Compila una acción de celda declarada (M87.1). Devuelve `None` para
+/// Compila una acción de celda declarada. Devuelve `None` para
 /// las acciones del vocabulario compartido (`set_var`, `add_var`, …).
 /// Los ids son canónicos: el glifo de `tile_ids` es solo del mapa.
 fn compilar_accion_celda(
@@ -4182,7 +4182,7 @@ fn resolver_tile(
     })
 }
 
-/// La `entrada` de la pila (M89) debe existir en el mapa; ausente no
+/// La `entrada` de la pila debe existir en el mapa; ausente no
 /// valida nada (al ejecutar se resuelve la cima).
 fn validar_entrada(
     id_juego: &str,
@@ -4223,11 +4223,11 @@ fn validar_celda_en_mapa(
     Ok(())
 }
 
-/// Arma las reglas periódicas del manifiesto (M62 Corte 15; M80.6):
+/// Arma las reglas periódicas del manifiesto (Corte 15):
 /// forma corta `{cada_ticks, var, delta}` o regla con `cuando` y
 /// `hacer`. Las vars deben estar declaradas; `damage`/`heal` exigen
 /// `jugador` (el asiento). Capability no soportada = error duro.
-/// Compila `affect_area` al runtime (M92.5): daño circular con offsets
+/// Compila `affect_area` al runtime: daño circular con offsets
 /// y radio en celdas del vocabulario compartido; el runtime usa unidades
 /// 1024 y el centro es el asiento declarado.
 fn compilar_area(
@@ -4556,7 +4556,7 @@ fn armar_cron(
     Ok(cron)
 }
 
-/// Condición de vars globales del vocabulario (M80.6): var/all/any/not;
+/// Condición de vars globales del vocabulario: var/all/any/not;
 /// el resto es capability no soportada.
 /// Forma de un `Count` (compartida por cron/fin/torretas): cotas,
 /// modos excluyentes (área, bisectriz y radio no se mezclan, como
@@ -4837,7 +4837,7 @@ fn validar_censos(
     Ok(())
 }
 
-/// Arma el pago por cuerpos muertos del manifiesto (M62 Corte 15):
+/// Arma el pago por cuerpos muertos del manifiesto (Corte 15):
 /// defs conocidas (spawn o plantilla), `var` declarada en `vars` y
 /// `valor >= 0`.
 fn armar_objetivo(
@@ -4903,7 +4903,7 @@ fn armar_respawns(
     Ok(j.into_iter().map(|r| RespawnDef { def: r.id, ticks: r.ticks }).collect())
 }
 
-/// Arma las condiciones de fin de partida del manifiesto (M62 Corte 15):
+/// Arma las condiciones de fin de partida del manifiesto (Corte 15):
 /// cada condición nombra una var declarada en `vars`.
 fn armar_fin(
     id_juego: &str,
@@ -6263,7 +6263,7 @@ mod pruebas {
 
     #[test]
     fn el_faro_rechaza_fsm_invalidas() {
-        // FSM v1 (M106): triggers cerrados y defs conocidas, o error
+        // FSM v1: triggers cerrados y defs conocidas, o error
         // duro — nunca un campo que el motor ignora en silencio.
         let ruta = std::env::temp_dir().join(format!("mvsr-fsm-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&ruta);
@@ -7328,7 +7328,7 @@ mod pruebas {
 
     #[test]
     fn la_escala_de_un_item_con_emisor_exige_la_var_en_el_cuerpo() {
-        // Corte 2 (B2): la torreta materializada por ítem (M92.5b)
+        // Corte 2 (B2): la torreta materializada por ítem
         // cuyo ataque apunta a una plantilla con escala exige la var
         // en el cuerpo que equipa el slot, no solo en torretas base.
         let ruta = std::env::temp_dir().join("mvsr-dispersion-escala-item");
@@ -7787,11 +7787,11 @@ mod pruebas {
         assert!(
             schema["properties"]["tiles"]["additionalProperties"]["properties"]["dominios"]
                 .is_object(),
-            "el catálogo declara dominios (M88)"
+            "el catálogo declara dominios"
         );
         assert!(
             schema["properties"]["capacidades"].is_object(),
-            "el manifiesto declara capacidades (M92.1)"
+            "el manifiesto declara capacidades"
         );
         assert!(
             schema["properties"]["equipos"].is_object(),
@@ -7801,40 +7801,40 @@ mod pruebas {
         for campo in ["tags", "modificadores", "ataque", "uso", "dimensiones"] {
             assert!(
                 item[campo].is_object(),
-                "el schema de ítem declara `{campo}` (M92)"
+                "el schema de ítem declara `{campo}`"
             );
         }
         let area = &item["ataque"]["properties"]["area"];
         assert_eq!(
             area["properties"]["danio"]["minimum"], 0,
-            "M99: el área puede no dañar cuerpos si declara `celdas`"
+            "El área puede no dañar cuerpos si declara `celdas`"
         );
         assert!(
             area["anyOf"].is_array(),
-            "M99: el área exige `danio` > 0 o `celdas`"
+            "El área exige `danio` > 0 o `celdas`"
         );
         let entrada = &schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"];
         assert!(
             entrada["enfocar"]["properties"]["vel_max"].is_object(),
-            "M96: el spawn declara el modo de puntería `enfocar.vel_max`"
+            "El spawn declara el modo de puntería `enfocar.vel_max`"
         );
         let al_expirar = &schema["properties"]["proyectiles"]["items"]["properties"]["al_expirar"];
         assert_eq!(
             al_expirar["properties"]["danio"]["minimum"], 0,
-            "M99: `al_expirar` puede no dañar cuerpos si declara `celdas`"
+            "`al_expirar` puede no dañar cuerpos si declara `celdas`"
         );
         assert!(
             al_expirar["anyOf"].is_array(),
-            "M99: `al_expirar` exige `danio` > 0 o `celdas`"
+            "`al_expirar` exige `danio` > 0 o `celdas`"
         );
         assert!(
             al_expirar["properties"]["celdas"].is_object(),
-            "M99: `al_expirar` declara el canal de celdas"
+            "`al_expirar` declara el canal de celdas"
         );
         assert!(
             item["ataque"]["properties"]["area"].is_object()
                 && item["ataque"]["properties"]["centro"].is_object(),
-            "el ataque de ítem declara área/centro (M92.5)"
+            "el ataque de ítem declara área/centro"
         );
         let entidad = &schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"];
         assert!(
@@ -7845,13 +7845,13 @@ mod pruebas {
         );
         assert!(
             entidad["contenedores"]["additionalProperties"]["properties"]["emisor"].is_object(),
-            "el contenedor declara emisor (M92.5b)"
+            "el contenedor declara emisor"
         );
         assert!(
             schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"]
                 ["dominios"]
                 .is_object(),
-            "los cuerpos declaran dominios (M88)"
+            "los cuerpos declaran dominios"
         );
         assert!(
             schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"]

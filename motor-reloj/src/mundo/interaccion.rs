@@ -360,7 +360,7 @@ impl Mundo {
         &self.vars
     }
 
-    /// Stocks de todos los bandos (M79 C1).
+    /// Stocks de todos los bandos (C1).
     pub fn stocks(&self) -> HashMap<String, HashMap<String, i64>> {
         self.stocks.clone()
     }
@@ -427,7 +427,7 @@ impl Mundo {
             .collect()
     }
 
-    /// Valida si un contenedor puede recibir un ítem (M92.2): tags
+    /// Valida si un contenedor puede recibir un ítem: tags
     /// (`acepta`), stacks distintos (`max`) y capacidad por dimensión.
     /// No mira el origen; la transferencia completa lo hace abajo.
     pub fn puede_recibir(
@@ -450,7 +450,7 @@ impl Mundo {
         )
     }
 
-    /// Núcleo de la validación de recepción (M92.6): la bolsa puede ser
+    /// Núcleo de la validación de recepción: la bolsa puede ser
     /// la viva o una proyección (recetas). El dueño/bando no entra aquí.
     fn validar_recibir_en_bolsa<'a>(
         &self,
@@ -514,7 +514,7 @@ impl Mundo {
         Ok(())
     }
 
-    /// Valida una receta completa (M92.6): el actor tiene el coste y la
+    /// Valida una receta completa: el actor tiene el coste y la
     /// producción cabe en `principal` después de consumirlo. La
     /// proyección usa el mismo orden determinista que `consumir_en_bolsas`.
     pub fn puede_elaborar(
@@ -551,7 +551,7 @@ impl Mundo {
 
     /// Primer contenedor de equipo (orden determinista) que acepta el
     /// ítem y tiene lugar. Un ítem con `ataque` prefiere un slot con
-    /// `emisor` (M92.5b); si no hay, cae al primero que acepte. La
+    /// `emisor`; si no hay, cae al primero que acepte. La
     /// oferta `Equipar` lleva el nombre y el ejecutor revalida.
     pub fn equipo_para(&self, id: Id, item: &str) -> Option<String> {
         let entidad = self.entidades.iter().find(|entidad| entidad.id == id)?;
@@ -575,8 +575,8 @@ impl Mundo {
         candidatos.into_iter().next()
     }
 
-    /// Torreta materializada por un ítem de un slot con emisor
-    /// (M92.5b). Sin ataque en el ítem no hay torreta.
+    /// Torreta materializada por un ítem de un slot con emisor.
+    /// Sin ataque en el ítem no hay torreta.
     fn torreta_de_item(&self, item: &str, contenedor: &str, emisor: &EmisorDef) -> Option<Torreta> {
         let ataque = self.items.get(item)?.ataque.clone()?;
         let arco = emisor.arco;
@@ -615,7 +615,7 @@ impl Mundo {
     /// Rehace las torretas de un cuerpo: conserva las base y reconstruye
     /// las de los slots con `emisor` a partir del ítem activo. Si el
     /// mismo ítem sigue, conserva rumbo/cooldown/lock/carga; si cambió,
-    /// la torreta nace fresca (M92.5b/M97).
+    /// la torreta nace fresca.
     pub(crate) fn reconciliar_torretas(&mut self, id: Id) {
         // El nacimiento llama aquí justo tras hacer push: mirar el último
         // evita el barrido O(n) en el caso común de spawn.
@@ -719,7 +719,7 @@ impl Mundo {
         let Some(destino) = self.entidades.iter().find(|entidad| entidad.id == hacia) else {
             return Err("sin_entidad");
         };
-        // Trasladar ítems entre plantas no existe (M107 Corte 2): el
+        // Trasladar ítems entre plantas no existe (Corte 2): el
         // mismo XY en otra planta es otro sitio.
         if self.capas_z && destino.capa != origen.capa {
             return Err("sin_progreso");
@@ -810,7 +810,7 @@ impl Mundo {
         true
     }
 
-    /// Valida un uso dirigido a celda sin mutar (M98): ítem en bolsa,
+    /// Valida un uso dirigido a celda sin mutar: ítem en bolsa,
     /// rango, mapa, todos los efectos y coste completo. Un fallo no
     /// consume nada.
     pub fn validar_uso_en_celda(
@@ -846,7 +846,7 @@ impl Mundo {
             match efecto {
                 EfectoUso::SetTile { tile } => {
                     let id = self.tile_id(tile).ok_or("no_registrado")?;
-                    // En modo Z el uso apunta a la planta del actor (M107).
+                    // En modo Z el uso apunta a la planta del actor.
                     let (tile_ahi, validacion) = if self.capas_z {
                         (
                             self.tile_en_capa(x, y, origen.capa),
@@ -891,7 +891,7 @@ impl Mundo {
         Ok(())
     }
 
-    /// Ejecuta un uso dirigido ya validado (M98): cobra materiales e
+    /// Ejecuta un uso dirigido ya validado: cobra materiales e
     /// ítem y aplica los efectos. El llamador validó todo antes; un
     /// fallo de efecto no se espera y dejaría el cobro hecho.
     pub(super) fn usar_en_celda(&mut self, id: Id, item: &str, x: i32, y: i32) -> Result<(), &'static str> {
@@ -1064,8 +1064,8 @@ impl Mundo {
     /// nacimiento ya con offset rotado y canon aplicados (crudo en
     /// unidades 1024), el rumbo del cañón y el cooldown. El driver
     /// escala; el núcleo ya resolvió la geometría.
-    /// Vars globales actuales (M62 Corte 7).
-    /// Fija una var global con su recorte declarado (M80.8): la usan las
+    /// Vars globales actuales (Corte 7).
+    /// Fija una var global con su recorte declarado: la usan las
     /// recetas; una var no declarada se ignora, como `Orden::Var`.
     pub(crate) fn fijar_var_global(&mut self, nombre: &str, op: VarOp, valor: i64) {
         if let Some(def) = self.vars_globales_def.get(nombre).cloned() {
@@ -1091,7 +1091,7 @@ impl Mundo {
         self.casilla_var_en(x, y, self.entrada_cima()?, nombre)
     }
 
-    /// Valor perezoso de un contador en una entrada concreta (M89). La
+    /// Valor perezoso de un contador en una entrada concreta. La
     /// celda virgen vale su `init`; leerla no crea una entrada sparse.
     pub fn casilla_var_en(&self, x: i32, y: i32, entrada: u16, nombre: &str) -> Option<i64> {
         let id = self.tile_en(x, y, entrada)?;
@@ -1111,7 +1111,7 @@ impl Mundo {
         self.casilla_vars_en(x, y, self.entrada_cima()?)
     }
 
-    /// Todos los contadores declarados por una entrada concreta (M89).
+    /// Todos los contadores declarados por una entrada concreta.
     pub fn casilla_vars_en(&self, x: i32, y: i32, entrada: u16) -> Option<BTreeMap<String, i64>> {
         let id = self.tile_en(x, y, entrada)?;
         let def = self.tile_def(id)?.casilla.as_ref()?;
@@ -1145,7 +1145,7 @@ impl Mundo {
     }
 
     /// Escribe un contador de una entrada y resuelve su `al_cero` sobre
-    /// esa misma entrada (M89). El destino solo acepta vars declaradas
+    /// esa misma entrada. El destino solo acepta vars declaradas
     /// por el tile de la entrada; una capa inferior no espera a que la
     /// celda se desocupe, porque no es la superficie pisada.
     pub(crate) fn fijar_var_casilla_en(
@@ -1222,14 +1222,14 @@ impl Mundo {
             self.invalidar_campos();
             // El botín cae a la superficie que se pisa: en modo Z es la
             // planta de la casilla; en modo pila es siempre la cima,
-            // aunque la casilla que expiró viva abajo (M89).
+            // aunque la casilla que expiró viva abajo.
             let capa_drops = if self.capas_z {
                 entrada
             } else {
                 self.capa_superior()
             };
             // La casilla declara drops con la gramática compartida
-            // (DropSpec, D7); el suelo suelta conteos concretos: un
+            // (DropSpec); el suelo suelta conteos concretos: un
             // rango se resuelve aquí con el dado del mundo.
             let drops_suelo: Vec<Drop> = al_cero
                 .drops
@@ -1262,7 +1262,7 @@ impl Mundo {
         self.validar_set_tile_en(x, y, entrada, id)
     }
 
-    /// Valida una sustitución en una entrada concreta (M89). La
+    /// Valida una sustitución en una entrada concreta. La
     /// ocupación y la ruta solo protegen la cima: son la superficie que
     /// se pisa; una capa inferior no cambia la física. Los drops del
     /// mapa no ocupan.
@@ -1302,8 +1302,8 @@ impl Mundo {
         self.set_tile_en(x, y, entrada, id)
     }
 
-    /// Sustituye una entrada de la pila y reinicia su estado de casilla
-    /// (M89). El cambio queda sparse para el save; solo la cima mueve el
+    /// Sustituye una entrada de la pila y reinicia su estado de casilla.
+    /// El cambio queda sparse para el save; solo la cima mueve el
     /// plano de colisión.
     pub fn set_tile_en(
         &mut self,
@@ -1331,9 +1331,9 @@ impl Mundo {
         Ok(())
     }
 
-    /// Aplica una acción de celda ya compilada (M87.1). Devuelve cuántas
+    /// Aplica una acción de celda ya compilada. Devuelve cuántas
     /// celdas aceptaron la acción (una escritura no-op también cuenta).
-    /// `entrada` elige la capa de la pila (M89); ausente = cima. El
+    /// `entrada` elige la capa de la pila; ausente = cima. El
     /// barrido recorre solo el registro sparse, en orden de coordenada;
     /// una celda ocupada o con la var ausente se salta sin error (la
     /// forma ya la validó el faro).
@@ -1428,7 +1428,7 @@ impl Mundo {
     /// Rehidrata sobre el manifiesto: valida coordenadas, entradas,
     /// tiles y vars, y aplica los overrides al mapa fresco antes de
     /// aceptar el save. Una ficha sin `entrada` es de v≤30 y cae en la
-    /// cima (M89); una entrada fuera de la pila es error duro.
+    /// cima; una entrada fuera de la pila es error duro.
     pub(crate) fn restaurar_casillas_sobre_mapa(
         &mut self,
         casillas: BTreeMap<(i32, i32, Option<u16>), CasillaRuntime>,
@@ -1502,12 +1502,12 @@ impl Mundo {
         Ok(())
     }
 
-    /// Drops de una celda en la cima (M91); vacío si no hay.
+    /// Drops de una celda en la cima; vacío si no hay.
     pub fn drops_en(&self, x: i32, y: i32) -> &[ItemStack] {
         self.drops_en_capa(x, y, self.capa_superior())
     }
 
-    /// Drops de una celda en una planta (M107 Corte 2).
+    /// Drops de una celda en una planta (Corte 2).
     pub fn drops_en_capa(&self, x: i32, y: i32, capa: u16) -> &[ItemStack] {
         self.drops
             .get(&(x, y, capa))
@@ -1524,11 +1524,11 @@ impl Mundo {
     }
 
     /// Toma un stack del mapa de drops de la celda y lo suma a la bolsa
-    /// `principal` del actor. Valida la capacidad de `principal` (M92.6);
+    /// `principal` del actor. Valida la capacidad de `principal`;
     /// por eso el stack queda entero en el suelo si no cabe. El `paso`
     /// que lo ordena cobra la revisión y re-ancla la foto.
     pub(crate) fn tomar_drop(&mut self, actor: Id, x: i32, y: i32, item: &str) -> bool {
-        // La planta manda (M107 Corte 2): el drop vive en la capa en
+        // La planta manda (Corte 2): el drop vive en la capa en
         // que cayó; desde otra planta es otro suelo, aunque sea la
         // misma (x, y).
         let Some(capa_actor) = self
@@ -1547,7 +1547,7 @@ impl Mundo {
             return false;
         };
         // El suelo no es una fuente infinita: si la bolsa no acepta el
-        // stack completo, queda entero donde está (atómico, M92.2).
+        // stack completo, queda entero donde está (atómico).
         if self
             .puede_recibir(actor, "principal", item, cantidad)
             .is_err()
@@ -1593,7 +1593,7 @@ impl Mundo {
     }
 
     /// Igual que `puede_engendrar` pero en una planta concreta
-    /// (M107 Corte 4: la orden `Engendrar` puede declararla).
+    /// (Corte 4: la orden `Engendrar` puede declararla).
     pub(crate) fn puede_engendrar_en(&self, def: &str, pos: Pos, capa: u16) -> bool {
         let Some(cuerpo) = self.spawn_defs.get(def) else {
             return false;
@@ -1613,7 +1613,7 @@ impl Mundo {
             }
         }
         for e in &self.entidades {
-            // Otra planta no colisiona con el nacimiento (M107); un
+            // Otra planta no colisiona con el nacimiento; un
             // cuerpo traspasable tampoco ocupa espacio físico.
             if e.capa != capa || e.traspasable {
                 continue;
@@ -1665,7 +1665,7 @@ impl Mundo {
         self.engendrar_interior(pos, vel, "", Some(def.to_string()), cuerpo, true)
     }
 
-    /// Engendra una def del contenido en una posición (M62 Corte 8).
+    /// Engendra una def del contenido en una posición (Corte 8).
     /// Retorna `None` si `puede_engendrar` dice que no — la orden es
     /// ignorada (determinista).
     pub(crate) fn engendrar_por_def(&mut self, def: &str, pos: Pos) -> Option<Id> {
@@ -1676,7 +1676,7 @@ impl Mundo {
         Some(self.engendrar_interior(pos, (0, 0), "", Some(def.to_string()), cuerpo, false))
     }
 
-    /// Engendra en una planta concreta (M107 Corte 4): valida y nace
+    /// Engendra en una planta concreta (Corte 4): valida y nace
     /// ahí aunque la plantilla declare otra.
     pub(crate) fn engendrar_en_capa(&mut self, def: &str, pos: Pos, capa: u16) -> Option<Id> {
         let capa = self.capa_acotada(capa);
@@ -1820,7 +1820,7 @@ impl Mundo {
         if let (Some(d), Some(cuerpo_registro)) = (def_registro, cuerpo_registro) {
             self.spawn_defs.insert(d, cuerpo_registro);
         }
-        // Un arma que nace equipada materializa su torreta (M92.5b).
+        // Un arma que nace equipada materializa su torreta.
         self.reconciliar_torretas(id);
         id
     }
@@ -1849,7 +1849,7 @@ pub(super) fn aplicar_var_entidad(
     }
 }
 
-/// Recorte del valor de una var a `[min, max]` declarado (M62 Corte
+/// Recorte del valor de una var a `[min, max]` declarado (Corte
 /// 7): `max` es tope, jamás anillo; `Add` saturante. Una única forma
 /// en todo el mundo — todo recorte del hermanice pasa por aquí.
 pub(super) fn fijar_var(actual: i64, def: &VarDef, op: VarOp, valor: i64) -> i64 {

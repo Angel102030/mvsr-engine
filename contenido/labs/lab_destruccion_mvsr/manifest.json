@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab: daño a celdas por impacto",
-  "description": "Un muro declara vida como var de casilla y al_cero a escombro con una piedra. El jugador dispara a la celda del muro (M99): el proyectil `todo` choca, `al_impactar` resta vida y al cero el muro cae, deja de bloquear y suelta su drop. El segundo disparo se hace tras la cadencia.",
+  "description": "Un muro declara vida como var de casilla y al_cero a escombro con una piedra. El jugador dispara a la celda del muro: el proyectil `todo` choca, `al_impactar` resta vida y al cero el muro cae, deja de bloquear y suelta su drop. El segundo disparo se hace tras la cadencia.",
   "tick_hz": 20,
   "seed": 7,
   "jugador": "jugador",

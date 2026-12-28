@@ -6,7 +6,7 @@
 use super::*;
 
 impl Mundo {
-    /// Apunta manualmente una torreta (M79.1): el `Atacar` de agencia
+    /// Apunta manualmente una torreta: el `Atacar` de agencia
     /// fija el cañón al blanco antes del `Disparo`. Fuera de rango/
     /// índice devuelve `false` sin mutar.
     pub fn apuntar_torreta(&mut self, id: Id, indice: usize, angulo: i32) -> bool {
@@ -67,7 +67,7 @@ impl Mundo {
     }
 
     /// Transforma en el sitio al cuerpo `id` a la def `a` (morph
-    /// único P1/D5, compartido por FSM y `Convertir`): recopia los
+    /// único P1, compartido por FSM y `Convertir`): recopia los
     /// campos de def (física, torretas, dominios, reacciones…)
     /// conservando identidad, posición, velocidad, bando, vars,
     /// contenedores y camino; por defecto el HP se conserva clampado al
@@ -131,7 +131,7 @@ impl Mundo {
             e.vista_presupuesto = cuerpo.vista_presupuesto;
             e.resistencias = cuerpo.resistencias;
             // Torretas de la def destino con el estado por índice
-            // conservado (matriz D5): rumbo, cooldown, carga y lock
+            // conservado (matriz): rumbo, cooldown, carga y lock
             // del punto viejo viajan al punto nuevo en la misma
             // ranura; los puntos nuevos nacen con su estado de def.
             let previas: Vec<(i32, u32, i32, Option<Id>)> = e
@@ -170,10 +170,10 @@ impl Mundo {
         true
     }
 
-    /// Modificadores del tile que el cuerpo ocupa al inicio del tick
-    /// (M92.4); ya vienen compilados como `Modificador`. En modo pila
-    /// solo la cima cuenta (un tile por celda en M86); en modo Z
-    /// cuenta la planta del cuerpo (M107); sin efecto = neutro.
+    /// Modificadores del tile que el cuerpo ocupa al inicio del tick;
+    /// ya vienen compilados como `Modificador`. En modo pila
+    /// solo la cima cuenta (un tile por celda); en modo Z
+    /// cuenta la planta del cuerpo; sin efecto = neutro.
     fn modificadores_de_celda(&self, entidad: &Entidad) -> &[Modificador] {
         if !self.hay_efecto_tiles {
             return &[];
@@ -371,12 +371,12 @@ impl Mundo {
         stats
     }
 
-    /// Daña un cuerpo desde fuera del paso (M80.6): hp, hecho `dano` y
+    /// Daña un cuerpo desde fuera del paso: hp, hecho `dano` y
     /// `muerte` si cae. El mundo drena los hechos en el próximo `paso`.
-    /// Golpe instantáneo (M82): daño directo + evento visual para que
+    /// Golpe instantáneo: daño directo + evento visual para que
     /// los drivers pinten el rayo/impacto. El daño letal sigue el
     /// pipeline normal de `daniar`.
-    /// Golpe instantáneo con área opcional (M92.5): el impacto directo
+    /// Golpe instantáneo con área opcional: el impacto directo
     /// y, si el ataque la declara, el área en el centro elegido.
     pub(crate) fn golpe_instantaneo_con_area(
         &mut self,
@@ -449,10 +449,10 @@ impl Mundo {
         }
     }
 
-    /// Área de daño circular (M92.5): el mismo primitivo para el
+    /// Área de daño circular: el mismo primitivo para el
     /// `al_expirar` del proyectil, el área instantánea y las acciones
     /// de cuerpo. Excluye al dueño y a su bando, como la agencia.
-    /// `celdas` agrega el canal de celdas de M99 (misma geometría de
+    /// `celdas` agrega el canal de celdas (misma geometría de
     /// centro en radio); `danio` de cuerpos puede ser 0 si solo hay
     /// celdas.
     /// Aplica un efecto temporal a una entidad (mismo grupo —o mismo id
@@ -693,7 +693,7 @@ impl Mundo {
         bloquea: bool,
         admite_mismo_bando: bool,
     ) {
-        // C3 (purga M106, V2): tope de profundidad para la cadena
+        // C3 (purga, V2): tope de profundidad para la cadena
         // síncrona área→muerte→área de las explosiones encadenadas.
         // Pasado el tope, el área no
         // se aplica: invariante anti-desborde, no balance.
@@ -812,7 +812,7 @@ impl Mundo {
                 if matches!(entidad.ubicacion, Ubicacion::DentroDe(_)) {
                     return None;
                 }
-                // La planta manda (M107 Corte 2): el área no baja
+                // La planta manda (Corte 2): el área no baja
                 // de piso ni sube a él.
                 if entidad.capa != capa {
                     return None;
@@ -901,10 +901,10 @@ impl Mundo {
     }
 
     /// Daña una celda con su canal resuelto contra el tile de la cima
-    /// (M90 C2): inmune (`default: 0` incluido) = no toca ni cuenta.
+    /// (C2): inmune (`default: 0` incluido) = no toca ni cuenta.
     /// Es la única puerta de daño a casillas, para el área y para el
     /// impacto directo del proyectil.
-    /// Lo mismo en una planta concreta (M107): resistencias y var se
+    /// Lo mismo en una planta concreta: resistencias y var se
     /// resuelven contra el tile de esa capa.
     pub(super) fn danar_celda_en(&mut self, x: i32, y: i32, capa: u16, danio: &DanioCelda) -> bool {
         let resistencias = self
@@ -919,7 +919,7 @@ impl Mundo {
         self.fijar_var_casilla_en(x, y, capa, &danio.var, VarOp::Add, -(monto as i64))
     }
 
-    /// Daña las celdas cuyo centro cae en el radio (M99). Recorre el
+    /// Daña las celdas cuyo centro cae en el radio. Recorre el
     /// mapa en orden de coordenada para que los `al_cero` y sus drops
     /// salgan deterministas; una celda sin la var se salta sin error.
     fn danar_celdas_en_area(
@@ -974,8 +974,8 @@ impl Mundo {
         tocadas
     }
 
-    /// Área centrada en un cuerpo con un offset en unidades 1024
-    /// (M92.5): cron/eventos y trampas. El cuerpo es el dueño (no se
+    /// Área centrada en un cuerpo con un offset en unidades 1024:
+    /// cron/eventos y trampas. El cuerpo es el dueño (no se
     /// daña a sí mismo ni a su bando).
     pub(crate) fn aplicar_area_desde(&mut self, id: Id, area: &AccionArea) {
         let Some((pos, capa)) = self
@@ -1192,7 +1192,7 @@ impl Mundo {
         }
     }
 
-    /// Detiene un cuerpo sin tocar su camino (M80.10): al recargar un
+    /// Detiene un cuerpo sin tocar su camino: al recargar un
     /// save, la velocidad instantánea del avatar no debe arrastrarlo; el
     /// `camino` de un `MoverA` sí se conserva. No es una orden: es una
     /// corrección de borde del driver al abrir.
@@ -1202,7 +1202,7 @@ impl Mundo {
         }
     }
 
-    /// Cura un cuerpo desde fuera del paso (M80.6); sin hp no hace nada.
+    /// Cura un cuerpo desde fuera del paso; sin hp no hace nada.
     pub fn curar(&mut self, id: Id, cantidad: i32) {
         let Some(idx) = self.indice_por_id(id) else {
             return;
@@ -1220,7 +1220,7 @@ impl Mundo {
         }
     }
 
-    /// Suelta el botín de una muerte (M80.7): un cuerpo-contenedor por
+    /// Suelta el botín de una muerte: un cuerpo-contenedor por
     /// ítem sorteado. La bolsa `principal` es lo que el jugador toma.
     pub(super) fn soltar_drops(&mut self, pos: Pos, capa: u16, drops: &[Drop]) {
         let (x, y) = pos.celda();
@@ -1275,7 +1275,7 @@ impl Mundo {
             .collect()
     }
 
-    /// Plantillas de proyectil cargadas (M62 Corte 6a); el driver las
+    /// Plantillas de proyectil cargadas (Corte 6a); el driver las
     /// lee para pintar sus defs.
     pub fn plantillas_proy(&self) -> &[ProyectilDef] {
         &self.plantillas_proy
@@ -1415,7 +1415,7 @@ pub(super) fn escala_para(origen: &Entidad, plantilla: &ProyectilDef) -> i64 {
         .max(0)
 }
 
-/// ¿El segmento `a→b` cruza el punto `p` a menos de `radio` (M106,
+/// ¿El segmento `a→b` cruza el punto `p` a menos de `radio` (el
 /// fuse de punto de llegada)? Incluye el extremo inicial: un
 /// nacimiento ya sobre el punto revienta en el primer tick de vuelo
 /// en vez de esperar el respaldo de TTL.
@@ -1427,7 +1427,7 @@ pub(super) fn cruza_punto(a: Pos, b: Pos, p: Pos, radio: i64) -> bool {
     ) <= radio
 }
 
-/// Punto de llegada de un nacimiento sin blanco fijado (M106): el
+/// Punto de llegada de un nacimiento sin blanco fijado: el
 /// rumbo `dir` desde `desde` a `alcance` unidades. Lo comparten el
 /// cuerpo sin torretas, el disparo manual sin lock y los splits sin
 /// destino heredado.
@@ -1439,7 +1439,7 @@ pub(super) fn punto_a_rumbo(desde: Pos, dir: i32, alcance: i64) -> Pos {
     )
 }
 
-/// Magnitud inicial con herencia del lanzador (M113): suma `hereda`
+/// Magnitud inicial con herencia del lanzador: suma `hereda`
 /// (fracción 0..=1024) de la componente de `vel_lanzador` sobre el
 /// rumbo `dir`. Solo cambia la rapidez a lo largo del tiro; la
 /// dirección queda intacta para que `punto_llegada` no se desvíe.
@@ -1559,7 +1559,7 @@ pub(super) fn nacimiento_punto(
 }
 
 impl Mundo {
-    /// Valida un blanco designado para una torreta concreta (M113) y
+    /// Valida un blanco designado para una torreta concreta y
     /// devuelve el rumbo deseado hacia su intercepto. Misma regla para
     /// el apuntado del paso y la proyección `propio`: rango, arco,
     /// visión/LOS, bando y dominio.
@@ -1683,7 +1683,7 @@ pub(super) fn aplicar_a_stat(stats: &mut Estadisticas, modificador: Modificador)
     }
 }
 
-/// Monto resuelto de un golpe tipado (M90): la víctima declara un
+/// Monto resuelto de un golpe tipado: la víctima declara un
 /// porcentaje por tipo (100 = neutro, 0 = inmune, >100 = débil);
 /// un tipo no declarado cae a la llave `default` si existe (el
 /// default legado de tala) y si no, a neutro. Entero

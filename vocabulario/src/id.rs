@@ -1,6 +1,6 @@
-//! Identificadores del contenido (M62, Ruta A): verdaderas identidades
-//! estables, no punteros. Los motores las guardan, las serializan en
-//! saves y las publican en el catálogo.
+//! Identificadores del contenido: verdaderas identidades
+//! estables, no punteros. El motor las guarda, las serializa en
+//! saves y las publica en el catálogo.
 
 use serde::{Deserialize, Serialize};
 

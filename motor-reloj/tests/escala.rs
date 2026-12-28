@@ -1,8 +1,8 @@
-//! Gate de escala M106 C3: escalones 200 → 1000 → 2000 unidades
+//! Gate de escala C3: escalones 200 → 1000 → 2000 unidades
 //! vivas en un mapa 3000×3000 tipo XL (río sólido con puentes),
 //! con el ejército real del contenido —soldados de una torreta y
 //! tanques de cuatro— cruzando hacia el líder enemigo con
-//! `perseguir` fijo (peor caso de navegación, como el C4 de M105)
+//! `perseguir` fijo (peor caso de navegación, como el C4)
 //! y las torretas resolviendo blanco cada tick.
 //!
 //! Es una medición, no un test de candado: corre ignorado y solo
@@ -241,7 +241,7 @@ fn medir(total: usize) -> (f64, f64, usize) {
 
     // Régimen: el primer tick puebla los campos de flujo (9M
     // celdas, una vez por destino) y queda fuera de la medición,
-    // igual que en el criterio de M105.
+    // igual que en el criterio.
     for _ in 0..10 {
         mundo.paso(&[]);
     }

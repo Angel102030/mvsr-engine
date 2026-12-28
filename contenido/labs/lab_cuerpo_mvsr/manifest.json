@@ -2,7 +2,7 @@
   "id": "lab_cuerpo_mvsr",
   "name": "Lab: cuerpo compartido (MVS-R)",
   "version": "0.1.0",
-  "description": "M80.3: la inercia del proyectil es el mismo eje que la del cuerpo. Dos tiradores idénticos disparan a diez celdas; el de la bala `recto` llega, el de `con_fric` (rozamiento 256/tick) se queda corto. El laboratorio prueba que `fric` frena un proyectil con la misma función que un cuerpo, sin ramas especiales.",
+  "description": "La inercia del proyectil es el mismo eje que la del cuerpo. Dos tiradores idénticos disparan a diez celdas; el de la bala `recto` llega, el de `con_fric` (rozamiento 256/tick) se queda corto. El laboratorio prueba que `fric` frena un proyectil con la misma función que un cuerpo, sin ramas especiales.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 3,

@@ -1,6 +1,6 @@
 {
   "id": "lab_aa_capa_mvsr",
-  "name": "Lab: antiaéreo entre capas (M107 Corte 3)",
+  "name": "Lab: antiaéreo entre capas (Corte 3)",
   "version": "0.1.0",
   "description": "Cañón antiaéreo en la planta 0 contra blancos en la planta 1: el misil guiado sube de capa con inercia vertical (sin gravedad) hasta el plano del blanco; el blanco sobre la plataforma de losa está a salvo de los disparos que intentan cruzarla. `engine: \"mvsr\"`.",
   "engine": "mvsr",
@@ -81,5 +81,5 @@
     ]
   },
   "ayuda": "El cañón AA dispara misiles guiados que suben de capa sin gravedad y derriban al volador sobre su plataforma de losa en la planta 1; si un disparo intentara cruzar una losa sellada en su camino, se estrellaría en ella (eso lo monta el test).",
-  "_comentario": "M107 Corte 3: segundo cliente de las capas Z (el primero es lab_edificio). La plataforma (6..8,2) es losa superficie en la capa 1 bajo el volador; el resto de la capa 1 es aire. El cruce guiado del misil va por el aire de (4,2), no por la losa."
+  "_comentario": "Corte 3: segundo cliente de las capas Z (el primero es lab_edificio). La plataforma (6..8,2) es losa superficie en la capa 1 bajo el volador; el resto de la capa 1 es aire. El cruce guiado del misil va por el aire de (4,2), no por la losa."
 }

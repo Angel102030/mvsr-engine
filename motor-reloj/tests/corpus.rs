@@ -312,7 +312,7 @@ fn lab_torretas_mvsr_carga_y_corre_determinista() {
     assert_eq!(total_puntos, 5, "torre (1) + tanque (3) + jugador (1)");
 }
 
-/// M92: el hacha equipada nace como torreta; desequipar la retira y
+/// El hacha equipada nace como torreta; desequipar la retira y
 /// equipar la devuelve, con la bolsa respetando masa.
 #[test]
 fn lab_equipo_mvsr_equipa_y_desequipa() {
@@ -386,7 +386,7 @@ fn lab_equipo_mvsr_equipa_y_desequipa() {
     );
 }
 
-/// M86.1: el catálogo viaja del manifiesto al mundo y el binario conserva
+/// El catálogo viaja del manifiesto al mundo y el binario conserva
 /// los IDs/flags. El runtime no vuelve a leer símbolos de autoría.
 #[test]
 fn lab_tiles_mvsr_carga_catalogo_ids_y_flags() {
@@ -404,7 +404,7 @@ fn lab_tiles_mvsr_carga_catalogo_ids_y_flags() {
     assert!(mapa.es_solida(2, 2));
 }
 
-/// M86.2/M91: la casilla nace perezosa, se vuelve sparse al escribir y
+/// La casilla nace perezosa, se vuelve sparse al escribir y
 /// `al_cero` cambia tile/drops una vez. El save v32 rehidrata el
 /// override y el mapa de drops.
 #[test]
@@ -472,7 +472,7 @@ fn lab_casillas_mvsr_ciclo_de_vida_y_save() {
     assert!(!recargado.mapa().unwrap().es_solida(1, 1));
 }
 
-/// M89: cada capa de la pila tiene su ficha; `al_cero` de la base no
+/// Cada capa de la pila tiene su ficha; `al_cero` de la base no
 /// colapsa la cima y el save v32 conserva la entrada.
 #[test]
 fn lab_pilas_mvsr_estado_por_capa_y_save() {
@@ -527,7 +527,7 @@ fn lab_pilas_mvsr_estado_por_capa_y_save() {
     );
 }
 
-/// M98: un ítem con `uso` levanta terreno en una celda elegida, cobra y
+/// Un ítem con `uso` levanta terreno en una celda elegida, cobra y
 /// conserva el plano; la oferta dirigida no viene del catálogo.
 #[test]
 fn lab_planos_mvsr_usa_item_en_celda() {
@@ -566,7 +566,7 @@ fn lab_planos_mvsr_usa_item_en_celda() {
     );
 }
 
-/// M96: el foco es transitorio y multiplica `vel_max` mientras se
+/// El foco es transitorio y multiplica `vel_max` mientras se
 /// re-manda; sin la orden vuelve a la base. No toca el save.
 #[test]
 fn lab_enfocar_mvsr_cuesta_velocidad_mientras_se_mantiene() {
@@ -641,7 +641,7 @@ fn lab_enfocar_mvsr_cuesta_velocidad_mientras_se_mantiene() {
     assert!(!entidad.enfocando, "el modo transitorio no se guarda");
 }
 
-/// M96/M99: la arena FPS cala el disparo libre, el proyectil y el
+/// La arena FPS cala el disparo libre, el proyectil y el
 /// enfriamiento; el blanco recibe daño y las cajas se rompen por
 /// `al_impactar` + `al_cero`.
 #[test]
@@ -702,7 +702,7 @@ fn lab_fps_mvsr_dispara_blancos_y_cajas() {
     assert!(!mundo.mapa().unwrap().es_solida(3, 2));
 }
 
-/// M99: el disparo libre a la celda del muro descuenta vida y, al cero,
+/// El disparo libre a la celda del muro descuenta vida y, al cero,
 /// el `al_cero` lo cambia a escombro y suelta el drop.
 #[test]
 fn lab_destruccion_mvsr_dispara_al_muro_y_lo_derrumba() {
@@ -755,7 +755,7 @@ fn lab_destruccion_mvsr_dispara_al_muro_y_lo_derrumba() {
     assert_eq!(mundo.drops_en(7, 3)[0].item, "piedra");
 }
 
-/// M91: la rata suelta rama/madera al mapa; el jugador los toma por
+/// La rata suelta rama/madera al mapa; el jugador los toma por
 /// celda y el stack sobrevive a save v32.
 #[test]
 fn lab_drops_mvsr_pickup_y_save() {
@@ -813,7 +813,7 @@ fn lab_drops_mvsr_pickup_y_save() {
     assert_eq!(recargado.drops_en(2, 1)[0].item, "madera");
 }
 
-/// M88: el río solo lo cruza quien comparte dominio con la celda; el
+/// El río solo lo cruza quien comparte dominio con la celda; el
 /// prado legacy sigue pasando a todos y la máscara del cuerpo se
 /// rehidrata por def al cargar (no viaja en el save).
 #[test]
@@ -889,7 +889,7 @@ fn lab_dominios_mvsr_pasa_por_mascara() {
     assert_eq!(dominios_de(&recargado, jugador), tierra);
 }
 
-/// M106: el ataque con `dominios_ataque` solo daña blancos cuyo
+/// El ataque con `dominios_ataque` solo daña blancos cuyo
 /// dominio intersecta; el tanque de tierra (más cerca) sale ileso y
 /// el volador (más lejos) recibe el fuego.
 #[test]
@@ -922,7 +922,7 @@ fn lab_dominios_ataque_mvsr_solo_dana_su_dominio() {
     );
 }
 
-/// M106: el lab de generación pasiva abona al bando del molino cada
+/// El lab de generación pasiva abona al bando del molino cada
 /// `cada` ticks; el molino sin bando acumula pero no abona a nadie y
 /// el rojo se queda en su init.
 #[test]
@@ -953,7 +953,7 @@ fn lab_genera_mvsr_abona_solo_al_bando() {
     );
 }
 
-/// M88.2: la niebla es pasable por ambos dominios pero solo la vista de
+/// La niebla es pasable por ambos dominios pero solo la vista de
 /// vuelo la atraviesa; la percepción con máscara exige LOS y el legacy
 /// (máscara 0) conserva el radio.
 #[test]
@@ -1050,7 +1050,7 @@ fn lab_los_mvsr_percibe_por_vista() {
     assert!(recargado.ve(vuelo, 4, 2));
 }
 
-/// M80.3: el lab del cuerpo prueba la inercia compartida. Dos tiradores
+/// El lab del cuerpo prueba la inercia compartida. Dos tiradores
 /// idénticos disparan a 10 celdas: la bala `recto` mata su blanco; la
 /// bala con `fric: 256` se queda corta y el blanco sobrevive. La
 /// plantilla con fric viaja en el save v20.
@@ -1071,11 +1071,11 @@ fn lab_cuerpo_mvsr_la_inercia_acorta_el_vuelo() {
 
     let guardado = motor_reloj::SaveMvsr::guardar(&mundo);
     assert!(guardado.version >= 20, "el save ya lleva la plantilla con fric");
-    // D6 (purga M106): las defs nunca viajan en el save; la fricción
+    // (purga): las defs nunca viajan en el save; la fricción
     // de la plantilla se lee del manifiesto al cargar sobre él.
     assert!(
         guardado.plantillas_proy.is_empty(),
-        "D6: las defs nunca viajan en el save"
+        "Las defs nunca viajan en el save"
     );
     let cargado = guardado
         .cargar_sobre(cargar_lab("lab_cuerpo_mvsr"))
@@ -1089,7 +1089,7 @@ fn lab_cuerpo_mvsr_la_inercia_acorta_el_vuelo() {
     );
 }
 
-/// M80.4: el bus de hechos alimenta las reglas globales del manifiesto.
+/// El bus de hechos alimenta las reglas globales del manifiesto.
 /// Un impacto cuenta `dano`, la muerte cuenta `muerte` y el spawn del
 /// cron cuenta `aparicion`. `oleadas_hechas` es una var de contenido,
 /// no un contador interno del motor.
@@ -1123,7 +1123,7 @@ fn lab_eventos_mvsr_cuenta_dano_muerte_y_aparicion() {
     );
 }
 
-/// M80.8: recetas de estación. La mesa publica `elaborar` solo si el
+/// Recetas de estación. La mesa publica `elaborar` solo si el
 /// actor puede pagar; el ejecutor cobra de la bolsa `principal`, produce
 /// en ella y aplica las vars de la receta.
 #[test]
@@ -1177,7 +1177,7 @@ fn lab_recetas_mvsr_cobra_y_produce() {
     assert_eq!(hp, Some(5), "heal con tope");
 }
 
-/// M80.6: el cron con condición y acciones. `n` sube de 0 a 2 y se
+/// El cron con condición y acciones. `n` sube de 0 a 2 y se
 /// apaga; `hora` incrementa y al llegar a 23 hace wrap a 0 sumando día.
 #[test]
 fn lab_cron_mvsr_condiciones_y_wrap() {
@@ -1204,7 +1204,7 @@ fn lab_cron_mvsr_condiciones_y_wrap() {
     assert_eq!(hp, Some(8), "damage/heal del cron al asiento");
 }
 
-/// M80.5: percepción + reacciones. Las dos fieras perciben al jugador
+/// Percepción + reacciones. Las dos fieras perciben al jugador
 /// en el mismo motor; la tabla del ciervo fija `huir` y la del lobo
 /// `perseguir`. Sin verbos de juego: la intención mueve el steering.
 #[test]
@@ -1225,7 +1225,7 @@ fn lab_reacciones_mvsr_huye_y_persigue() {
     assert!(x("lobo") > 3584, "el lobo persigue hacia la derecha");
 }
 
-/// M80.5: el utility puntúa el catálogo real y el consumidor ejecuta la
+/// El utility puntúa el catálogo real y el consumidor ejecuta la
 /// oferta ganadora. El tirador elige el blanco más cercano; el golpe
 /// entra por el mismo `ejecutar_oferta` del humano.
 #[test]
@@ -1272,7 +1272,7 @@ fn lab_utilidad_mvsr_elige_el_blanco_mas_cercano() {
     assert_eq!(hp("blanco_c"), Some(2), "el resto no se toca");
 }
 
-/// M102: el utility general puntúa ofertas con rasgos reales. El agente
+/// El utility general puntúa ofertas con rasgos reales. El agente
 /// herido elige `Usar` (venda), y ya curado elige `Atacar`; el `verbo`
 /// filtra y las ofertas sin rasgo no ganan.
 #[test]
@@ -1440,7 +1440,7 @@ fn lab_equipos_mvsr_expone_el_mapa_explicito() {
     assert_eq!(equipos.get("rojo").map(String::as_str), Some("rojo"));
 }
 
-/// M79 C1: el lab de bandos carga con stocks por bando y el jugador
+/// C1: el lab de bandos carga con stocks por bando y el jugador
 /// lleva el bando declarado; el estado ya puede publicar ambos.
 #[test]
 fn lab_rts_bandos_carga_stocks_y_bando() {
@@ -1470,7 +1470,7 @@ fn lab_rts_bandos_carga_stocks_y_bando() {
     assert_eq!(bando, Some("azul"));
 }
 
-/// M79 C2: A* determinista y seguidor de camino. La unidad debe rodear
+/// C2: A* determinista y seguidor de camino. La unidad debe rodear
 /// los muros, llegar a la meta y soltar el camino; dos corridas
 /// idénticas terminan en el mismo estado.
 #[test]

@@ -41,7 +41,7 @@ impl Marco {
         Self::desde_mundo_en(mundo, (0, 0), u32::MAX, u32::MAX)
     }
 
-    /// Copia derivada recortada a una ventana del mundo (M105 C3):
+    /// Copia derivada recortada a una ventana del mundo (C3):
     /// `origen`/`columnas`/`filas` en celdas del mundo, clampeadas
     /// al mapa; `Marco.origen` guarda la esquina real recortada y
     /// las coordenadas de `celda()` son locales a la ventana. En un
@@ -63,7 +63,7 @@ impl Marco {
     }
 
     /// Como `desde_mundo_en` pero retratando una planta concreta
-    /// (M107 Corte 4): el sólido y el actor de cada celda son los de
+    /// (Corte 4): el sólido y el actor de cada celda son los de
     /// esa capa — el cutaway del conductor.
     pub fn desde_mundo_en_capa(
         mundo: &Mundo,

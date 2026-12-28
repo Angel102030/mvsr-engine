@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::mundo::{Id, Orden};
 
-/// v4 (M104.3): eventos de ciclo de vida (`Controlador`) y atribución
-/// por sesión (`sesion`/`seq`) en las entradas. v3 (M104.0.7/0.8): un
+/// v4: eventos de ciclo de vida (`Controlador`) y atribución
+/// por sesión (`sesion`/`seq`) en las entradas. v3 (0.8): un
 /// `Batch` aplica N entradas ordenadas con **un** `paso`. v2 y v3 siguen
 /// aceptándose al reproducir.
 pub const REPLAY_VERSION: u32 = 4;
@@ -29,7 +29,7 @@ pub enum EntradaReplay {
         oferta: String,
         revision: u64,
     },
-    /// Evento de ciclo de vida del server (M104.3): marca o desmarca el
+    /// Evento de ciclo de vida del server: marca o desmarca el
     /// controlador externo de un actor al llegar a su tick. Sin esto, una
     /// unión tardía o una baja no se pueden reproducir bit a bit.
     Controlador {
