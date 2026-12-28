@@ -8,15 +8,17 @@ use super::*;
 impl Mundo {
     /// Volumen ocupado en un vehículo (suma de sus pasajeros).
     pub(super) fn volumen_ocupada(&self, vehiculo: Id) -> i64 {
-        let Some(v) = self.entidades.iter().find(|e| e.id == vehiculo) else {
+        let Some(v) = self
+            .indice_por_id(vehiculo)
+            .and_then(|idx| self.entidades.get(idx))
+        else {
             return 0;
         };
         v.pasajeros
             .iter()
             .filter_map(|pid| {
-                self.entidades
-                    .iter()
-                    .find(|e| e.id == *pid)
+                self.indice_por_id(*pid)
+                    .and_then(|idx| self.entidades.get(idx))
                     .map(|e| e.volumen as i64)
             })
             .sum()
@@ -242,9 +244,9 @@ impl Mundo {
             return false;
         };
         let destino = pos_de.get(&vehiculo).copied().and_then(|(x, y)| {
-            self.entidades
-                .iter()
-                .find(|e| e.id == vehiculo)
+            pos_de
+                .indice(&vehiculo)
+                .and_then(|idx| self.entidades.get(idx))
                 .map(|e| (x, y, e.capa))
         });
         match destino {
@@ -276,7 +278,7 @@ impl Mundo {
             mundo.entidades[i].embarcando = None;
             mundo.entidades[i].embarque_limite = 0;
         };
-        let Some(vi) = self.entidades.iter().position(|e| e.id == vehiculo) else {
+        let Some(vi) = self.indice_por_id(vehiculo) else {
             cancelar(self);
             return false;
         };
@@ -328,7 +330,7 @@ impl Mundo {
                 u.embarcando = None;
                 u.embarque_limite = 0;
             }
-            if let Some(v) = self.entidades.iter_mut().find(|e| e.id == vehiculo)
+            if let Some(v) = self.entidades.get_mut(vi)
                 && !v.pasajeros.contains(&unidad_id)
             {
                 v.pasajeros.push(unidad_id);

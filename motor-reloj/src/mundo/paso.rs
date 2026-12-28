@@ -404,8 +404,12 @@ impl Mundo {
                     // ya (ambos libres, sin anidar, mismo bando, cabe
                     // hoy); radio y volumen se revalidan al abordar.
                     let valida = {
-                        let unidad = self.entidades.iter().find(|e| e.id == *id);
-                        let veh = self.entidades.iter().find(|e| e.id == *vehiculo);
+                        let unidad = self
+                            .indice_por_id(*id)
+                            .and_then(|idx| self.entidades.get(idx));
+                        let veh = self
+                            .indice_por_id(*vehiculo)
+                            .and_then(|idx| self.entidades.get(idx));
                         match (unidad, veh) {
                             (Some(u), Some(v)) => {
                                 *id != *vehiculo
@@ -568,7 +572,10 @@ impl Mundo {
                     rumbo,
                     torreta,
                 } => {
-                    if let Some(origen) = self.entidades.iter().find(|e| e.id == *id) {
+                    if let Some(origen) = self
+                        .indice_por_id(*id)
+                        .and_then(|idx| self.entidades.get(idx))
+                    {
                         // Suspendido dentro de un vehículo no dispara.
                         if matches!(origen.ubicacion, Ubicacion::DentroDe(_)) {
                             continue;
@@ -1051,9 +1058,8 @@ impl Mundo {
             // histéresis de arriba: sin ver pero dentro del radio, el
             // lock aguanta K ticks antes de soltarse.
             let lock_sin_blanco = self.entidades[i].memoria.objetivo.is_some_and(|lock| {
-                self.entidades
-                    .iter()
-                    .find(|e| e.id == lock)
+                self.indice_por_id(lock)
+                    .and_then(|idx| self.entidades.get(idx))
                     .is_some_and(|e| e.sin_blanco)
             });
             let (en_radio, visible) = if lock_sin_blanco {
@@ -1071,7 +1077,9 @@ impl Mundo {
                     let en_radio = radio.is_none_or(|r| dist2 <= (r as i64) * (r as i64));
                     let capa_lock = if self.capas_z {
                         self.entidades[i].memoria.objetivo.and_then(|lock| {
-                            self.entidades.iter().find(|e| e.id == lock).map(|e| e.capa)
+                            self.indice_por_id(lock)
+                                .and_then(|idx| self.entidades.get(idx))
+                                .map(|e| e.capa)
                         })
                     } else {
                         Some(self.capa_superior())
@@ -1181,9 +1189,8 @@ impl Mundo {
             // Un blanco que mutó a `sin_blanco` deja de serlo al instante:
             // el lock se suelta en vez de retenerse hasta perderlo de vista.
             let lock_sin_blanco = self.entidades[i].memoria.objetivo.is_some_and(|lock| {
-                self.entidades
-                    .iter()
-                    .find(|e| e.id == lock)
+                self.indice_por_id(lock)
+                    .and_then(|idx| self.entidades.get(idx))
                     .is_some_and(|e| e.sin_blanco)
             });
             let (en_radio, visible) = if lock_sin_blanco {
@@ -1202,7 +1209,9 @@ impl Mundo {
                         .is_none_or(|radio| dist2 <= (radio as i64) * (radio as i64));
                     let capa_lock = if self.capas_z {
                         self.entidades[i].memoria.objetivo.and_then(|lock| {
-                            self.entidades.iter().find(|e| e.id == lock).map(|e| e.capa)
+                            self.indice_por_id(lock)
+                                .and_then(|idx| self.entidades.get(idx))
+                                .map(|e| e.capa)
                         })
                     } else {
                         Some(self.capa_superior())
@@ -1473,8 +1482,7 @@ impl Mundo {
                         self.entidades[i].dominios,
                         radio as i32,
                         self.entidades[i].capa,
-                        &anclados_nav.celdas,
-                        &anclados_nav.con_radio,
+                        &anclados_nav,
                     ) {
                         destino_idx += 1;
                     } else {
@@ -2306,9 +2314,8 @@ impl Mundo {
                             // sirve y se re-elige.
                             let en_objetivo_id = |id: Id| -> bool {
                                 let sin_blanco = self
-                                    .entidades
-                                    .iter()
-                                    .find(|e| e.id == id)
+                                    .indice_por_id(id)
+                                    .and_then(|idx| self.entidades.get(idx))
                                     .is_some_and(|e| e.sin_blanco);
                                 if sin_blanco {
                                     return false;
@@ -4261,7 +4268,10 @@ impl Mundo {
                 }
                 None => {
                     if let Some(id) = self.nombres.get(ancla.as_str()) {
-                        if let Some(entidad) = self.entidades.iter().find(|e| e.id == *id) {
+                        if let Some(entidad) = self
+                            .indice_por_id(*id)
+                            .and_then(|idx| self.entidades.get(idx))
+                        {
                             out.push(entidad.pos);
                         }
                     }
@@ -4302,7 +4312,11 @@ impl Mundo {
                 .find(|e| e.def.as_deref() == Some(def.as_str()))
                 .map(|e| e.pos),
             Ancla::EnSi(true) => {
-                origen.and_then(|id| self.entidades.iter().find(|e| e.id == id).map(|e| e.pos))
+                origen.and_then(|id| {
+                    self.indice_por_id(id)
+                        .and_then(|idx| self.entidades.get(idx))
+                        .map(|e| e.pos)
+                })
             }
             _ => None,
         }
