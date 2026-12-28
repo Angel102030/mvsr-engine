@@ -726,6 +726,122 @@ fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
 }
 
 #[test]
+fn el_proyectil_rapido_pega_antes_de_salir_por_el_borde_z() {
+    // El cuerpo está a media trayectoria; el proyectil sale del rango
+    // Z al final del mismo tick. El choque de borde ocurre después
+    // (t > entrada), así que no debe cancelar el impacto al cuerpo.
+    let mapa = Mapa::desde_planos(4, 1, vec![vec![0; 4]], vec![false; 4]);
+    let mut mundo = Mundo::nuevo(7)
+        .con_mapa(mapa)
+        .con_capas_z(true)
+        .con_proyectiles(vec![ProyectilDef {
+            hereda_velocidad: 0,
+            id: "bala".into(),
+            vel: 2048,
+            vel_inicial: None,
+            vel_z_inicial: Some(-1024),
+            acel: 0,
+            ttl: 10,
+            danio: 10,
+            canal: None,
+            radio: 128,
+            gfx: None,
+            guiado: None,
+            fric: 0,
+            colision: Colision::Todo,
+            al_expirar: None,
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+        }]);
+    let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
+    let presa = mundo.engendrar_def(
+        Pos::new(1024, 512),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            hp: Some(20),
+            radio: 128,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "bala".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == presa)
+        .and_then(|e| e.hp);
+    assert_eq!(hp, Some(10), "el cuerpo recibe el impacto antes del borde Z");
+}
+
+#[test]
+fn el_proyectil_rapido_pega_antes_de_la_losa_sellada() {
+    let mut losa = crate::TileDef::default();
+    losa.id = "losa".into();
+    losa.superficie = true;
+    let tiles = TileCatalog::from([(1, losa)]);
+    let mapa = Mapa::desde_planos(4, 1, vec![vec![0; 4], vec![1; 4]], vec![false; 4]);
+    let mut mundo = Mundo::nuevo(7)
+        .con_mapa(mapa)
+        .con_capas_z(true)
+        .con_tiles(tiles)
+        .con_proyectiles(vec![ProyectilDef {
+            hereda_velocidad: 0,
+            id: "bala".into(),
+            vel: 2048,
+            vel_inicial: None,
+            vel_z_inicial: Some(1024),
+            acel: 0,
+            ttl: 10,
+            danio: 10,
+            canal: None,
+            radio: 128,
+            gfx: None,
+            guiado: None,
+            fric: 0,
+            colision: Colision::Todo,
+            al_expirar: None,
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+        }]);
+    let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
+    let presa = mundo.engendrar_def(
+        Pos::new(1024, 512),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            hp: Some(20),
+            radio: 128,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "bala".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == presa)
+        .and_then(|e| e.hp);
+    assert_eq!(hp, Some(10), "la losa posterior no cancela el impacto previo");
+}
+
+#[test]
 fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
     let bomba = |radio| ProyectilDef {
         hereda_velocidad: 0,

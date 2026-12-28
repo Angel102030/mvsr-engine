@@ -210,10 +210,20 @@
                 "vel_max": { "const": 1024 },
                 "agilidad": { "const": 1024 },
                 "fric": { "const": 1024 },
-                "vel_max_avanza": { "const": 1024 },
-                "solo_avanza": { "const": false }
+                "vel_max_avanza": { "const": 1024 }
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "solo_avanza": { "const": true } },
+                  "required": ["solo_avanza"]
+                },
+                "then": {
+                  "not": { "required": ["vel_max_avanza"] }
+                }
+              }
+            ]
           },
           "ofertas": {
             "type": "array",

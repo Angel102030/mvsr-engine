@@ -3487,13 +3487,13 @@ pub(crate) fn entrada_segmento_circulo(
     let (abx, aby) = (b.0 - a.0, b.1 - a.1);
     let len2 = abx as i128 * abx as i128 + aby as i128 * aby as i128;
     let (dx, dy) = (p.0 - a.0, p.1 - a.1);
+    let radio2 = radio as i128 * radio as i128;
     if len2 == 0 {
-        return (dx * dx + dy * dy <= radio * radio).then_some(0);
+        return (dx as i128 * dx as i128 + dy as i128 * dy as i128 <= radio2).then_some(0);
     }
     let proy = dx as i128 * abx as i128 + dy as i128 * aby as i128;
     let perp2_num = (dx as i128 * dx as i128 + dy as i128 * dy as i128) * len2
         - proy * proy;
-    let radio2 = radio as i128 * radio as i128;
     if perp2_num > radio2 * len2 {
         return None;
     }

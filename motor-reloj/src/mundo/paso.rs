@@ -3592,6 +3592,7 @@ impl Mundo {
             });
             let mut mejor: Option<usize> = None;
             let mut entrada_mejor = i64::MAX;
+            let mut dist_mejor = i64::MAX;
             macro_rules! probar_candidato {
                 ($e_idx:expr) => {{
                     let e_idx = $e_idx;
@@ -3669,9 +3670,17 @@ impl Mundo {
                         (entidad.pos.x as i64, entidad.pos.y as i64),
                         radio_total,
                     ) {
-                        if entrada < entrada_mejor {
-                            entrada_mejor = entrada;
-                            mejor = Some(e_idx);
+                        if entrada <= entrada_mejor {
+                            let dist = distancia_segmento_punto(
+                                (px as i64, py as i64),
+                                (proyectil.pos.x as i64, proyectil.pos.y as i64),
+                                (entidad.pos.x as i64, entidad.pos.y as i64),
+                            );
+                            if entrada < entrada_mejor || dist < dist_mejor {
+                                entrada_mejor = entrada;
+                                dist_mejor = dist;
+                                mejor = Some(e_idx);
+                            }
                         }
                     }
                 }};
@@ -3716,15 +3725,27 @@ impl Mundo {
                 let (px, py) = poses_previas[i];
                 let z0 = zs_previas[i];
                 // Borde del mundo en altura (M107 C3, D8): salir de la
-                // pila es salir del mundo, como salir por un lateral.
+                // pila es salir del mundo, como salir por un lateral,
+                // en la fracción real del salto donde se cruza el borde.
                 if self.capas_z && (p.z < 0 || p.z >= mapa.estratos() as i32 * 1024) {
-                    choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z), 0));
+                    let borde = if p.z < 0 {
+                        0i64
+                    } else {
+                        mapa.estratos() as i64 * 1024
+                    };
+                    let denom = p.z as i64 - z0 as i64;
+                    let t = if denom == 0 {
+                        0
+                    } else {
+                        ((borde - z0 as i64) * 1024 / denom).clamp(0, 1024)
+                    };
+                    choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z), t));
                     continue;
                 }
                 // Losa al cruzar de capa (M107 Corte 3): cada borde
                 // entre franjas se chequea en la (x,y) del cruce; si
                 // está sellado, la bala impacta la losa superior.
-                let mut choque_losa: Option<((i32, i32), u16)> = None;
+                let mut choque_losa: Option<((i32, i32), u16, i64)> = None;
                 if self.capas_z && p.vz != 0 {
                     let (c0, c1) = (z0.div_euclid(1024), p.z.div_euclid(1024));
                     let (lo, hi) = if c0 <= c1 { (c0, c1) } else { (c1, c0) };
@@ -3754,13 +3775,22 @@ impl Mundo {
                         };
                         let celda = (celda(px, p.pos.x), celda(py, p.pos.y));
                         if !self.borde_no_sellado(celda.0, celda.1, z_edge as u16) {
-                            choque_losa = Some((celda, (z_edge + 1) as u16));
-                            break;
+                            let (mut num, mut den) = (t_num * 1024, denom);
+                            if den < 0 {
+                                num = -num;
+                                den = -den;
+                            }
+                            let t = (num / den).clamp(0, 1024);
+                            // Si el salto cruza varias losas en el mismo
+                            // tick, la primera en la trayectoria manda.
+                            if choque_losa.is_none_or(|(_, _, mejor)| t < mejor) {
+                                choque_losa = Some((celda, (z_edge + 1) as u16, t));
+                            }
                         }
                     }
                 }
-                if let Some((celda, capa_sup)) = choque_losa {
-                    choques.push((i, celda, capa_sup, 0));
+                if let Some((celda, capa_sup, t)) = choque_losa {
+                    choques.push((i, celda, capa_sup, t));
                     continue;
                 }
                 let desde = Pos::new(px, py);
