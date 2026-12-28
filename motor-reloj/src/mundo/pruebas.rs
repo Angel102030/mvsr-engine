@@ -19911,6 +19911,35 @@ fn uso_sobre_en_capas_evalua_la_capa_del_actor() {
 }
 
 #[test]
+fn efecto_op_rechaza_campos_de_otra_variante() {
+    let parsear = |op: serde_json::Value| {
+        serde_json::from_value::<EfectoDef>(serde_json::json!({
+            "id": "prueba",
+            "duracion_ticks": 10,
+            "ops": [op]
+        }))
+    };
+    assert!(
+        parsear(serde_json::json!({ "tipo": "dano", "cantidad": 2, "canal": "fuego" })).is_ok()
+    );
+    assert!(parsear(serde_json::json!({ "tipo": "cura", "cantidad": 2 })).is_ok());
+    assert!(
+        parsear(serde_json::json!({ "tipo": "add_var", "var": "energia", "value": -1 })).is_ok()
+    );
+    for invalido in [
+        serde_json::json!({ "tipo": "dano", "cantidad": 2, "var": "energia" }),
+        serde_json::json!({ "tipo": "cura", "cantidad": 2, "canal": "fuego" }),
+        serde_json::json!({ "tipo": "add_var", "var": "energia", "value": -1, "cantidad": 2 }),
+        serde_json::json!({ "tipo": "cura", "cantidad": 2, "foo": 1 }),
+    ] {
+        assert!(
+            parsear(invalido.clone()).is_err(),
+            "una op no puede mezclar campos de otra variante: {invalido}"
+        );
+    }
+}
+
+#[test]
 fn item_con_efecto_ops_late_y_grupo_tope_dos() {
     let item: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
         "name": "Venda",
