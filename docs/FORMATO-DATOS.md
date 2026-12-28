@@ -874,21 +874,30 @@ capacidad/equipo. Un campo desconocido es error de carga.
   `usar:<item>:pos:<x>:<y>` con la celda que
   apuntó (no se publica una oferta por celda) y el plano/herramienta
   queda salvo `consume_item: true`. `sobre` es la lista blanca de
-  tiles destino del efecto `set_tile` (la celda actual debe ser de
-  uno de ellos; ausente = cualquier celda que `validar_set_tile`
-  acepte; solo vale con `set_tile` y cada tile debe existir).
+  tiles de la celda actual sobre los que puede aplicarse el efecto
+  `set_tile`: la celda elegida debe ser de uno de esos tiles antes de
+  reemplazarla; ausente = cualquier celda que `validar_set_tile`
+  acepte; solo vale con `set_tile`, no puede ser una lista vacía y
+  cada tile debe existir.
 - `efecto` aplica un `EfectoDef` temporal al actor al consumir con
   `UsarItem` (misma gramática de `ops`/`modificadores`, `grupo` y
-  `grupo_tope` que ataques/áreas): el ítem se ofrece si el efecto es
-  aplicable aunque `heal`/`give_vars` estén al tope, salvo cuerpos con
-  `sin_efectos`. Exige al menos una op o modificador; el estado vive
-  en la entidad, no en el save.
-- `usar_cerca_def` (una def) y `usar_cerca_defs` (lista de defs
-  alternativas) restringen el uso a estar a `usar_cerca_radio` celdas
-  (default 3) de una entidad de alguna de esas defs, o embarcado en
-  ella; lejos, la oferta no se publica ni el uso se gasta. Cada def
-  debe existir en spawn/plantillas y el radio ser `>= 1`; ausentes =
-  usable en cualquier sitio.
+  `grupo_tope` que ataques/áreas). El ítem se ofrece mientras el
+  cuerpo no tenga `sin_efectos`: la oferta no comprueba si
+  `heal`/`give_vars` están al tope ni si ya hay un efecto activo del
+  mismo grupo; al consumir se aplica con `grupo`/`grupo_tope`
+  (reemplaza o expulsa al más viejo según el tope). Exige al menos una
+  op o modificador. La definición (`efecto` del ítem) es contenido y
+  se rehidrata del manifiesto; los efectos activos por entidad son
+  estado transitorio y no viajan en el save.
+- `usar_cerca_defs` (lista no vacía de defs de spawn/plantilla)
+  restringe la oferta y el uso a estar a `usar_cerca_radio` celdas
+  (default 3, `>= 1`) de una entidad libre de alguna de esas defs, o
+  embarcado (`DentroDe`) en una de ellas; lejos, la oferta no se
+  publica ni el uso se gasta. El propio actor no cuenta aunque su def
+  esté en la lista; a distancia solo cuentan entidades libres (no
+  embarcadas) y el radio en celdas es euclídeo (1 celda = 1024
+  unidades fijas). Ausente = usable en cualquier sitio; cada def debe
+  existir en spawn/plantillas.
 - El manifiesto declara el registro cerrado `capacidades` (array de
   nombres, p. ej. `["masa","volumen"]`) cuando usa `dimensiones`; un
   nombre usado y no declarado es error de carga.

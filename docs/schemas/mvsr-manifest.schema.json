@@ -421,7 +421,7 @@
                 "type": "array",
                 "items": { "type": "string", "minLength": 1 },
                 "minItems": 1,
-                "description": "Lista blanca de tiles destino para el efecto `set_tile`: la celda actual debe ser uno de esos tiles; ausente = cualquier celda válida. Solo vale con `set_tile`; cada tile debe existir."
+                "description": "Lista blanca de tiles de la celda actual sobre los que puede aplicarse el efecto `set_tile`: la celda elegida debe ser de uno de esos tiles antes de reemplazarla; ausente = cualquier celda válida. Solo vale con `set_tile`, no puede estar vacía; cada tile debe existir."
               },
               "efectos": {
                 "type": "array",
@@ -454,9 +454,19 @@
           },
           "efecto": {
             "type": "object",
-            "description": "Efecto temporal que `UsarItem` aplica al actor al consumir el ítem (mismo `EfectoDef` de ataques/áreas: grupo/tope y expiración).",
+            "description": "Efecto temporal que `UsarItem` aplica al actor al consumir el ítem (mismo `EfectoDef` de ataques/áreas: grupo/tope y expiración). Debe declarar al menos una op o un modificador.",
             "required": ["id", "duracion_ticks"],
             "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": ["ops"],
+                "properties": { "ops": { "type": "array", "minItems": 1 } }
+              },
+              {
+                "required": ["modificadores"],
+                "properties": { "modificadores": { "type": "array", "minItems": 1 } }
+              }
+            ],
             "properties": {
               "id": { "type": "string", "minLength": 1 },
               "grupo": { "type": "string" },
@@ -466,16 +476,37 @@
               "ops": {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "required": ["tipo"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "tipo": { "enum": ["dano", "cura", "add_var"] },
-                    "cantidad": { "type": "integer", "minimum": 0 },
-                    "canal": { "type": "string" },
-                    "var": { "type": "string" },
-                    "value": { "type": "integer" }
-                  }
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": ["tipo", "cantidad"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "tipo": { "const": "dano" },
+                        "cantidad": { "type": "integer", "minimum": 0 },
+                        "canal": { "type": "string" }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["tipo", "cantidad"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "tipo": { "const": "cura" },
+                        "cantidad": { "type": "integer", "minimum": 0 }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["tipo", "var", "value"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "tipo": { "const": "add_var" },
+                        "var": { "type": "string", "minLength": 1 },
+                        "value": { "type": "integer" }
+                      }
+                    }
+                  ]
                 }
               },
               "modificadores": {
@@ -485,29 +516,28 @@
                   "required": ["stat", "op", "valor"],
                   "additionalProperties": false,
                   "properties": {
-                    "stat": { "type": "string" },
-                    "op": { "type": "string" },
+                    "stat": {
+                      "type": "string",
+                      "enum": ["vel_max", "agilidad", "fric", "hp_max", "radio"]
+                    },
+                    "op": { "type": "string", "enum": ["add", "mult"] },
                     "valor": { "type": "integer" }
                   }
                 }
               }
             }
           },
-          "usar_cerca_def": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Solo se puede usar junto a una entidad de esta def (spawn/plantilla) o embarcado en ella; ausente = usable en cualquier sitio."
-          },
           "usar_cerca_defs": {
             "type": "array",
             "items": { "type": "string", "minLength": 1 },
-            "description": "Defs alternativas junto a las que se puede usar; se suma a `usar_cerca_def` si ambas se declaran."
+            "minItems": 1,
+            "description": "Defs de spawn/plantilla junto a las que se puede usar el ítem (o en las que se puede ir embarcado); ausente = usable en cualquier sitio. No se admite lista vacía."
           },
           "usar_cerca_radio": {
             "type": "integer",
             "minimum": 1,
             "default": 3,
-            "description": "Radio en celdas para `usar_cerca_def(s)`."
+            "description": "Radio en celdas para `usar_cerca_defs`."
           },
           "dimensiones": {
             "type": "object",
@@ -517,7 +547,7 @@
           "_comentario": {}
         }
       },
-      "description": "Ítems de MVS-R: modelo propio y cerrado (name, symbol, color, description, heal, give_vars, tags, modificadores, capas, ataque, uso, efecto, usar_cerca_def(s)/radio, dimensiones, _comentario). Los campos de otros modelos (slot, bonos, capacidad_extra, effect, zone, produce) no se aceptan; el faro los rechaza."
+      "description": "Ítems de MVS-R: modelo propio y cerrado (name, symbol, color, description, heal, give_vars, tags, modificadores, capas, ataque, uso, efecto, usar_cerca_defs, usar_cerca_radio, dimensiones, _comentario). Los campos de otros modelos (slot, bonos, capacidad_extra, effect, zone, produce) no se aceptan; el faro los rechaza."
     },
     "proyectiles": {
       "type": "array",

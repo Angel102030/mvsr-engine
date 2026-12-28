@@ -3116,18 +3116,17 @@ pub struct ItemRuntime {
 }
 
 /// Restricción de cercanía declarada por un ítem: hay que estar a
-/// `radio` celdas de una entidad de alguna de las defs, o embarcado en
-/// ella, para poder usarlo.
+/// `radio` celdas de una entidad libre de alguna de las defs, o
+/// embarcado en ella, para poder usarlo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CercaniaItem {
-    pub(crate) def: Option<String>,
     pub(crate) defs: Vec<String>,
     pub(crate) radio: u32,
 }
 
 impl CercaniaItem {
     pub(crate) fn admite_def(&self, def: &str) -> bool {
-        self.def.as_deref() == Some(def) || self.defs.iter().any(|d| d == def)
+        self.defs.iter().any(|d| d == def)
     }
 }
 
@@ -4390,14 +4389,14 @@ impl Mundo {
         self.cercania_item = defs
             .iter()
             .filter_map(|(clave, def)| {
-                if def.usar_cerca_def.is_none() && def.usar_cerca_defs.is_empty() {
+                let cerca = def.usar_cerca_defs.as_ref()?;
+                if cerca.is_empty() {
                     return None;
                 }
                 Some((
                     clave.clone(),
                     CercaniaItem {
-                        def: def.usar_cerca_def.clone(),
-                        defs: def.usar_cerca_defs.clone(),
+                        defs: cerca.clone(),
                         radio: def.usar_cerca_radio,
                     },
                 ))
