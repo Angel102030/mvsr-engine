@@ -9,48 +9,211 @@ use super::*;
 /// tick: celdas bloqueadas y burbujas infladas por el radio del
 /// buscador. Se arma una vez por paso y lo comparten el suavizado de
 /// `MoverA` y el steering; los anclados son estáticos en el tick.
+///
+/// `con_radio` se indexa en cubos de 4×4 celdas: una consulta solo
+/// recorre los cubos que pueden tocar la burbuja del anclado (cota por
+/// `max_radio`), y aplica la misma desigualdad exacta que el barrido
+/// completo. El resultado es bit-idéntico; el coste deja de ser O(N).
+#[derive(Default)]
 pub(super) struct AncladosNav {
     pub(super) celdas: FastSet<(i32, i32)>,
     pub(super) con_radio: Vec<(Pos, i32)>,
+    cubos: FastMap<(i32, i32), Vec<usize>>,
+    max_radio: i32,
 }
 
+const CUBO_ANCLADOS: i64 = 4;
+
 impl AncladosNav {
+    fn insertar(&mut self, pos: Pos, radio: i32) {
+        let indice = self.con_radio.len();
+        self.celdas.insert(pos.celda());
+        self.con_radio.push((pos, radio));
+        let (cx, cy) = pos.celda();
+        let cubo = (
+            (cx as i64).div_euclid(CUBO_ANCLADOS) as i32,
+            (cy as i64).div_euclid(CUBO_ANCLADOS) as i32,
+        );
+        self.cubos.entry(cubo).or_default().push(indice);
+        self.max_radio = self.max_radio.max(radio);
+    }
+
+    pub(super) fn esta_vacio(&self) -> bool {
+        self.celdas.is_empty() && self.con_radio.is_empty()
+    }
+
+    /// Rango de cubos (inclusivo) que puede contener un anclado cuya
+    /// burbuja alcanza el rectángulo de píxeles `[min_x,max_x]×[min_y,max_y]`.
+    /// El radio máximo de los anclados es cota conservadora; la consulta
+    /// final filtra con la distancia exacta de cada anclado.
     #[inline]
-    fn celda_libre_en(
-        celdas: &FastSet<(i32, i32)>,
-        con_radio: &[(Pos, i32)],
+    fn rango_cubos(
+        min_x: i64,
+        max_x: i64,
+        min_y: i64,
+        max_y: i64,
+    ) -> ((i32, i32), (i32, i32)) {
+        let min_cx = min_x.div_euclid(1024);
+        let max_cx = max_x.div_euclid(1024);
+        let min_cy = min_y.div_euclid(1024);
+        let max_cy = max_y.div_euclid(1024);
+        (
+            (
+                min_cx.div_euclid(CUBO_ANCLADOS) as i32,
+                min_cy.div_euclid(CUBO_ANCLADOS) as i32,
+            ),
+            (
+                max_cx.div_euclid(CUBO_ANCLADOS) as i32,
+                max_cy.div_euclid(CUBO_ANCLADOS) as i32,
+            ),
+        )
+    }
+
+    fn candidatos_bbox(
+        &self,
+        min_x: i64,
+        max_x: i64,
+        min_y: i64,
+        max_y: i64,
+        radio: i32,
+    ) -> Vec<usize> {
+        if self.con_radio.is_empty() {
+            return Vec::new();
+        }
+        let alcance = radio as i64 + self.max_radio as i64;
+        let ((bx0, by0), (bx1, by1)) =
+            Self::rango_cubos(min_x - alcance, max_x + alcance, min_y - alcance, max_y + alcance);
+        let mut indices = Vec::new();
+        for by in by0..=by1 {
+            for bx in bx0..=bx1 {
+                if let Some(cubo) = self.cubos.get(&(bx, by)) {
+                    indices.extend_from_slice(cubo);
+                }
+            }
+        }
+        indices
+    }
+
+    /// Índices de anclados que podrían tocar alguna celda del rectángulo
+    /// inclusivo `[min_x,max_x]×[min_y,max_y]` para un buscador de `radio`.
+    pub(super) fn candidatos_en_celdas(
+        &self,
+        min_x: i32,
+        max_x: i32,
+        min_y: i32,
+        max_y: i32,
+        radio: i32,
+    ) -> Vec<usize> {
+        if min_x > max_x || min_y > max_y {
+            return Vec::new();
+        }
+        self.candidatos_bbox(
+            min_x as i64 * 1024,
+            (max_x as i64 + 1) * 1024 - 1,
+            min_y as i64 * 1024,
+            (max_y as i64 + 1) * 1024 - 1,
+            radio,
+        )
+    }
+
+    pub(super) fn candidatos_cerca_de(&self, pos: Pos, radio: i32) -> Vec<usize> {
+        self.candidatos_bbox(pos.x as i64, pos.x as i64, pos.y as i64, pos.y as i64, radio)
+    }
+
+    #[inline]
+    fn burbuja_libre_en_celda(
+        &self,
         x: i32,
         y: i32,
         radio: i32,
+        saltar: &[usize],
     ) -> bool {
-        if celdas.contains(&(x, y)) {
-            return false;
-        }
-        if con_radio.is_empty() {
+        if self.con_radio.is_empty() {
             return true;
         }
         let cx = x as i64 * 1024 + 512;
         let cy = y as i64 * 1024 + 512;
-        con_radio.iter().all(|(pos_anclado, radio_anclado)| {
-            let dx = cx - pos_anclado.x as i64;
-            let dy = cy - pos_anclado.y as i64;
-            let rr = *radio_anclado as i64 + radio as i64;
-            dx * dx + dy * dy >= rr * rr
-        })
+        let alcance = radio as i64 + self.max_radio as i64;
+        let ((bx0, by0), (bx1, by1)) =
+            Self::rango_cubos(cx - alcance, cx + alcance, cy - alcance, cy + alcance);
+        for by in by0..=by1 {
+            for bx in bx0..=bx1 {
+                if let Some(cubo) = self.cubos.get(&(bx, by)) {
+                    for &indice in cubo {
+                        if !saltar.is_empty() && saltar.contains(&indice) {
+                            continue;
+                        }
+                        let (pos_anclado, radio_anclado) = self.con_radio[indice];
+                        let dx = cx - pos_anclado.x as i64;
+                        let dy = cy - pos_anclado.y as i64;
+                        let rr = radio_anclado as i64 + radio as i64;
+                        if dx * dx + dy * dy < rr * rr {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    #[inline]
+    pub(super) fn celda_libre_en(&self, x: i32, y: i32, radio: i32) -> bool {
+        if self.celdas.contains(&(x, y)) {
+            return false;
+        }
+        self.burbuja_libre_en_celda(x, y, radio, &[])
+    }
+
+    pub(super) fn burbuja_libre_en_punto(&self, pos: Pos, radio: i32) -> bool {
+        if self.con_radio.is_empty() {
+            return true;
+        }
+        let cx = pos.x as i64;
+        let cy = pos.y as i64;
+        let alcance = radio as i64 + self.max_radio as i64;
+        let ((bx0, by0), (bx1, by1)) =
+            Self::rango_cubos(cx - alcance, cx + alcance, cy - alcance, cy + alcance);
+        for by in by0..=by1 {
+            for bx in bx0..=bx1 {
+                if let Some(cubo) = self.cubos.get(&(bx, by)) {
+                    for &indice in cubo {
+                        let (pos_anclado, radio_anclado) = self.con_radio[indice];
+                        let dx = cx - pos_anclado.x as i64;
+                        let dy = cy - pos_anclado.y as i64;
+                        let rr = radio_anclado as i64 + radio as i64;
+                        if dx * dx + dy * dy < rr * rr {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Anclados cuya burbuja contiene exactamente `pos` para `radio`.
+    pub(super) fn burbujas_en_punto(&self, pos: Pos, radio: i32) -> Vec<usize> {
+        self.candidatos_cerca_de(pos, radio)
+            .into_iter()
+            .filter(|&indice| {
+                let (pos_anclado, radio_anclado) = self.con_radio[indice];
+                let dx = pos.x as i64 - pos_anclado.x as i64;
+                let dy = pos.y as i64 - pos_anclado.y as i64;
+                let rr = radio_anclado as i64 + radio as i64;
+                dx * dx + dy * dy < rr * rr
+            })
+            .collect()
     }
 }
 
 impl Mundo {
     /// Snapshot de anclados para la navegación del paso actual.
     pub(super) fn snapshot_anclados_nav(&self) -> AncladosNav {
-        let mut anclados = AncladosNav {
-            celdas: FastSet::default(),
-            con_radio: Vec::new(),
-        };
+        let mut anclados = AncladosNav::default();
         for entidad in &self.entidades {
             if entidad.anclado && !entidad.traspasable && entidad.radio > 0 {
-                anclados.celdas.insert(entidad.pos.celda());
-                anclados.con_radio.push((entidad.pos, entidad.radio));
+                anclados.insertar(entidad.pos, entidad.radio);
             }
         }
         anclados
@@ -155,28 +318,9 @@ impl Mundo {
         // grande (fábrica/CC) invade las celdas vecinas y una ruta
         // por centros de celda pegada a él equilibra al cuerpo
         // contra su círculo de separación para siempre (M106).
-        let mut anclados_con_radio: Vec<(Pos, i32)> = Vec::new();
-        for entidad in &self.entidades {
-            if entidad.anclado && !entidad.traspasable && entidad.radio > 0 {
-                anclados_con_radio.push((entidad.pos, entidad.radio));
-            }
-        }
-        let mut anclados: FastSet<(i32, i32)> = FastSet::with_capacity_and_hasher(
-            anclados_con_radio.len(),
-            Default::default(),
-        );
-        for (pos, _) in &anclados_con_radio {
-            anclados.insert(pos.celda());
-        }
+        let anclados = self.snapshot_anclados_nav();
         let libre_de_anclados = |centro: Pos| -> bool {
-            anclados_con_radio
-                .iter()
-                .all(|(pos_anclado, radio_anclado)| {
-                    let dx = centro.x as i64 - pos_anclado.x as i64;
-                    let dy = centro.y as i64 - pos_anclado.y as i64;
-                    let rr = *radio_anclado as i64 + radio as i64;
-                    dx * dx + dy * dy >= rr * rr
-                })
+            anclados.burbuja_libre_en_punto(centro, radio)
         };
         let desde_celda = desde.celda();
         if let Some(mapa) = self.mapa.as_ref() {
@@ -228,7 +372,7 @@ impl Mundo {
                 }
                 ok
             };
-            let destino_valido = !anclados.contains(&hasta_celda)
+            let destino_valido = !anclados.celdas.contains(&hasta_celda)
                 && libre_de_anclados(hasta)
                 && terreno.pasa(dominios, hasta_celda.0, hasta_celda.1)
                 && disco_destino_valido;
@@ -244,7 +388,6 @@ impl Mundo {
                     radio,
                     self.capa_superior(),
                     &anclados,
-                    &anclados_con_radio,
                 )
                 && self.recta_sin_coste_lento(&terreno, dominios, desde, hasta, self.costos_tiles())
             {
@@ -277,7 +420,7 @@ impl Mundo {
                 + (desde_celda.1 - hasta.celda().1).abs();
             if dist_celdas > 64 {
                 if let Some(camino) =
-                    self.camino_grueso(desde, hasta, dominios, radio, &anclados, &anclados_con_radio)
+                    self.camino_grueso(desde, hasta, dominios, radio, &anclados)
                 {
                     return Some(camino);
                 }
@@ -352,15 +495,10 @@ impl Mundo {
                 // lo encerraba. Solo se relajan las burbujas que
                 // contienen al origen (salir de la propia); la
                 // celda del anclado bloquea siempre.
-                let burbujas_origen: Vec<(Pos, i32)> = anclados_con_radio
-                    .iter()
-                    .filter(|(pos_anclado, radio_anclado)| {
-                        let dx = desde.x as i64 - pos_anclado.x as i64;
-                        let dy = desde.y as i64 - pos_anclado.y as i64;
-                        let rr = *radio_anclado as i64 + radio as i64;
-                        dx * dx + dy * dy < rr * rr
-                    })
-                    .copied()
+                let burbujas_origen: Vec<(Pos, i32)> = anclados
+                    .burbujas_en_punto(desde, radio)
+                    .into_iter()
+                    .map(|indice| anclados.con_radio[indice])
                     .collect();
                 let libre_o_escape = |centro: Pos| -> bool {
                     libre_de_anclados(centro)
@@ -376,7 +514,7 @@ impl Mundo {
                     hasta.celda(),
                     |x, y| {
                         (x, y) == desde_celda
-                            || (!anclados.contains(&(x, y))
+                            || (!anclados.celdas.contains(&(x, y))
                                 && libre_o_escape(Pos::new(x * 1024 + 512, y * 1024 + 512))
                                 && terreno.pasa(dominios, x, y)
                                 && (radio <= 512 || cabe_en(x, y)))
@@ -440,15 +578,14 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados: &FastSet<(i32, i32)>,
-        anclados_con_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
     ) -> Option<Vec<Pos>> {
         // La ventana justa (+8) no alcanza cuando la ruta debe
         // salir de la caja de los extremos a buscar una puerta (una
         // casa entre origen y destino): se reintenta con margen
         // amplio antes de rendirse, porque el llamador sin ruta
         // gruesa paga el A* fino sobre el mapa entero.
-        self.camino_local_ponderado_margen(desde, hasta, dominios, radio, anclados, anclados_con_radio, 8)
+        self.camino_local_ponderado_margen(desde, hasta, dominios, radio, anclados, 8)
             .or_else(|| {
                 self.camino_local_ponderado_margen(
                     desde,
@@ -456,7 +593,6 @@ impl Mundo {
                     dominios,
                     radio,
                     anclados,
-                    anclados_con_radio,
                     56,
                 )
             })
@@ -468,8 +604,7 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados: &FastSet<(i32, i32)>,
-        anclados_con_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
         margen: i32,
     ) -> Option<Vec<Pos>> {
         SCRATCH_CAMINO_LOCAL.with(|celda| {
@@ -480,7 +615,6 @@ impl Mundo {
                 dominios,
                 radio,
                 anclados,
-                anclados_con_radio,
                 margen,
                 &mut guard,
             )
@@ -493,8 +627,7 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados: &FastSet<(i32, i32)>,
-        anclados_con_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
         margen: i32,
         scratch: &mut ScratchCaminoLocal,
     ) -> Option<Vec<Pos>> {
@@ -509,7 +642,6 @@ impl Mundo {
                 dominios,
                 radio,
                 anclados,
-                anclados_con_radio,
             )
         {
             return Some(vec![hasta]);
@@ -521,7 +653,6 @@ impl Mundo {
             radio,
             self.capa_superior(),
             anclados,
-            anclados_con_radio,
         ) {
             return Some(vec![hasta]);
         }
@@ -551,7 +682,6 @@ impl Mundo {
                         radio,
                         self.capa_superior(),
                         anclados,
-                        anclados_con_radio,
                     ) {
                         let mut resto: Vec<Pos> = seg[i..].to_vec();
                         if let Some(ultimo) = resto.last_mut() {
@@ -623,7 +753,9 @@ impl Mundo {
         bloqueado.resize(total, false);
         let bloqueados_pad = &mut scratch.bloqueados_pad;
         bloqueados_pad.clear();
-        for (p, r_anclado) in anclados_con_radio {
+        let candidatos = anclados.candidatos_en_celdas(ox, ox + w - 1, oy, oy + h - 1, radio);
+        for indice in candidatos {
+            let (p, r_anclado) = anclados.con_radio[indice];
             let celda = p.celda();
             if celda.0 >= ox && celda.0 < ox + w && celda.1 >= oy && celda.1 < oy + h {
                 let i = idx(celda.0, celda.1);
@@ -632,7 +764,7 @@ impl Mundo {
                     bloqueados_pad.push(idx_p(celda.0, celda.1));
                 }
             }
-            let rr = *r_anclado as i64 + radio as i64;
+            let rr = r_anclado as i64 + radio as i64;
             let r2 = rr * rr;
             if r2 == 0 {
                 continue;
@@ -891,8 +1023,7 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados: &FastSet<(i32, i32)>,
-        anclados_con_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
     ) -> Option<Vec<Pos>> {
         let (ancho, alto, bw, bh) = self.dims_bloques();
         if bw == 0 || bh == 0 {
@@ -907,13 +1038,8 @@ impl Mundo {
             pasa_densa: None,
         };
         let dc = hasta.celda();
-        let libre = anclados_con_radio.iter().all(|(p, r_anclado)| {
-            let dx = hasta.x as i64 - p.x as i64;
-            let dy = hasta.y as i64 - p.y as i64;
-            let rr = *r_anclado as i64 + radio as i64;
-            dx * dx + dy * dy >= rr * rr
-        });
-        if anclados.contains(&dc) || !libre || !terreno.pasa(dominios, dc.0, dc.1) {
+        let libre = anclados.burbuja_libre_en_punto(hasta, radio);
+        if anclados.celdas.contains(&dc) || !libre || !terreno.pasa(dominios, dc.0, dc.1) {
             return None;
         }
         if radio > 512 {
@@ -941,7 +1067,6 @@ impl Mundo {
                     dominios,
                     radio,
                     anclados,
-                    anclados_con_radio,
                 )?;
                 camino.append(&mut seg);
                 return Some(camino);
@@ -951,7 +1076,7 @@ impl Mundo {
                 hasta,
                 dominios,
                 radio,
-                Some((anclados, anclados_con_radio)),
+                Some(anclados),
             ) {
                 Some(e) => e,
                 None => {
@@ -966,7 +1091,6 @@ impl Mundo {
                     dominios,
                     radio,
                     anclados,
-                    anclados_con_radio,
                 )?;
                 camino.append(&mut seg);
                 return Some(camino);
@@ -977,7 +1101,6 @@ impl Mundo {
                 dominios,
                 radio,
                 anclados,
-                anclados_con_radio,
             )?;
             camino.append(&mut seg);
             actual = entrada_pos;
@@ -1124,15 +1247,7 @@ impl Mundo {
     #[inline]
     pub(super) fn recta_pasa(&self, desde: Pos, hasta: Pos, dominios: u64, radio: i32, capa: u16) -> bool {
         let anclados = self.snapshot_anclados_nav();
-        self.recta_pasa_con(
-            desde,
-            hasta,
-            dominios,
-            radio,
-            capa,
-            &anclados.celdas,
-            &anclados.con_radio,
-        )
+        self.recta_pasa_con(desde, hasta, dominios, radio, capa, &anclados)
     }
 
     /// `recta_pasa` con el snapshot de anclados ya resuelto: los
@@ -1147,8 +1262,7 @@ impl Mundo {
         dominios: u64,
         radio: i32,
         capa: u16,
-        anclados_celdas: &FastSet<(i32, i32)>,
-        anclados_con_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
     ) -> bool {
         self.stats_recta_llamadas.set(self.stats_recta_llamadas.get() + 1);
         let Some(mapa) = self.mapa.as_ref() else {
@@ -1174,21 +1288,14 @@ impl Mundo {
         }
         let (ancho_i32, alto_i32) = (mapa.ancho(), mapa.alto());
         let (ancho, alto) = (ancho_i32 as i64, alto_i32 as i64);
-        let hay_anclados =
-            !anclados_celdas.is_empty() || !anclados_con_radio.is_empty();
+        let hay_anclados = !anclados.esta_vacio();
         let anclados_libres = |x: i64, y: i64| -> bool {
             !hay_anclados
                 || x < 0
                 || y < 0
                 || x >= ancho
                 || y >= alto
-                || AncladosNav::celda_libre_en(
-                    anclados_celdas,
-                    anclados_con_radio,
-                    x as i32,
-                    y as i32,
-                    radio,
-                )
+                || anclados.celda_libre_en(x as i32, y as i32, radio)
         };
         // En modo pila la tabla densa por dominios resume el paso de la
         // cima (tiles + casillas): evita resolver el tile en cada una de
@@ -1500,8 +1607,7 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados: &FastSet<(i32, i32)>,
-        anclados_con_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
     ) -> bool {
         let Some(mapa) = self.mapa.as_ref() else {
             return true;
@@ -1520,21 +1626,7 @@ impl Mundo {
             if mask.get(idx).copied() != Some(true) {
                 return false;
             }
-            let celda = (x as i32, y as i32);
-            if anclados.contains(&celda) {
-                return false;
-            }
-            let cx = x * 1024 + 512;
-            let cy = y * 1024 + 512;
-            for (pos_anclado, radio_anclado) in anclados_con_radio {
-                let ddx = cx - pos_anclado.x as i64;
-                let ddy = cy - pos_anclado.y as i64;
-                let rr = *radio_anclado as i64 + radio as i64;
-                if ddx * ddx + ddy * ddy < rr * rr {
-                    return false;
-                }
-            }
-            true
+            anclados.celda_libre_en(x as i32, y as i32, radio)
         };
         let origen = desde.celda();
         let meta = hasta.celda();
@@ -2726,7 +2818,7 @@ impl Mundo {
         dominios: u64,
         cerca_de: (i32, i32),
         radio: i32,
-        anclados: Option<(&FastSet<(i32, i32)>, &[(Pos, i32)])>,
+        anclados: Option<&AncladosNav>,
     ) -> Option<(i32, i32)> {
         let (bx, by) = bo;
         if bx < 0 || by < 0 || bx >= bw || by >= bh {
@@ -2783,7 +2875,7 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados: Option<(&FastSet<(i32, i32)>, &[(Pos, i32)])>,
+        anclados: Option<&AncladosNav>,
     ) -> Option<(i32, i32)> {
         let (_ancho, _alto, bw, bh) = self.dims_bloques();
         if bw == 0 || bh == 0 {
@@ -2997,39 +3089,20 @@ impl Mundo {
         // el cuerpo se queda oscilando en el borde (lab_chase).
         let portal_pos = (portal.0 * 1024 + 512, portal.1 * 1024 + 512);
         let destino_portal = Pos::new(portal_pos.0, portal_pos.1);
-        let recta_libre = match anclados {
-            Some((celdas, con_radio)) => self.recta_pasa_con(
-                desde,
-                destino_portal,
-                dominios,
-                radio,
-                self.capa_superior(),
-                celdas,
-                con_radio,
-            ),
-            None => {
-                let vacio = FastSet::default();
-                self.recta_pasa_con(
-                    desde,
-                    destino_portal,
-                    dominios,
-                    radio,
-                    self.capa_superior(),
-                    &vacio,
-                    &[],
-                )
-            }
-        };
-        if recta_libre {
+        let nav_vacia = AncladosNav::default();
+        let anclados = anclados.unwrap_or(&nav_vacia);
+        if self.recta_pasa_con(
+            desde,
+            destino_portal,
+            dominios,
+            radio,
+            self.capa_superior(),
+            anclados,
+        ) {
             return Some(portal_pos);
         }
-        let vacio = FastSet::default();
-        let (celdas, con_radio): (&FastSet<(i32, i32)>, &[(Pos, i32)]) = match anclados {
-            Some((celdas, con_radio)) => (celdas, con_radio),
-            None => (&vacio, &[]),
-        };
         Some(
-            self.paso_local(desde, destino_portal, dominios, radio, celdas, con_radio)
+            self.paso_local(desde, destino_portal, dominios, radio, anclados)
                 .unwrap_or(portal_pos),
         )
     }
@@ -3044,7 +3117,7 @@ impl Mundo {
         dominios: u64,
         cerca_de: (i32, i32),
         radio: i32,
-        anclados: Option<(&FastSet<(i32, i32)>, &[(Pos, i32)])>,
+        anclados: Option<&AncladosNav>,
     ) -> Option<(i32, i32)> {
         let b = Self::BLOQUE_NAV;
         let (dx, dy) = (b2.0 - b1.0, b2.1 - b1.1);
@@ -3159,19 +3232,9 @@ impl Mundo {
                     return false;
                 }
             }
-            if let Some((anclados_celda, anclados_radio)) = anclados {
-                if anclados_celda.contains(&c) {
+            if let Some(anclados) = anclados {
+                if !anclados.celda_libre_en(c.0, c.1, radio) {
                     return false;
-                }
-                let cx = c.0 as i64 * 1024 + 512;
-                let cy = c.1 as i64 * 1024 + 512;
-                for (pos_anclado, radio_anclado) in anclados_radio {
-                    let ddx = cx - pos_anclado.x as i64;
-                    let ddy = cy - pos_anclado.y as i64;
-                    let rr = *radio_anclado as i64 + radio as i64;
-                    if ddx * ddx + ddy * ddy < rr * rr {
-                        return false;
-                    }
                 }
             }
             true
@@ -3253,8 +3316,7 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        anclados_celdas: &FastSet<(i32, i32)>,
-        anclados_radio: &[(Pos, i32)],
+        anclados: &AncladosNav,
     ) -> Option<(i32, i32)> {
         let (ancho, alto, _, _) = self.dims_bloques();
         if ancho == 0 || alto == 0 {
@@ -3264,19 +3326,9 @@ impl Mundo {
         let dc = hasta.celda();
         let clave = (dominios, dc.0, dc.1, self.campos_epoch, radio);
         let capa = self.capa_superior();
-        let hay_anclados = !anclados_celdas.is_empty() || !anclados_radio.is_empty();
+        let hay_anclados = !anclados.esta_vacio();
         let burbujas_origen: Vec<usize> = if hay_anclados {
-            anclados_radio
-                .iter()
-                .enumerate()
-                .filter(|(_, (pos_anclado, radio_anclado))| {
-                    let dx = desde.x as i64 - pos_anclado.x as i64;
-                    let dy = desde.y as i64 - pos_anclado.y as i64;
-                    let rr = *radio_anclado as i64 + radio as i64;
-                    dx * dx + dy * dy < rr * rr
-                })
-                .map(|(i, _)| i)
-                .collect()
+            anclados.burbujas_en_punto(desde, radio)
         } else {
             Vec::new()
         };
@@ -3321,20 +3373,10 @@ impl Mundo {
             if !hay_anclados {
                 return true;
             }
-            if anclados_celdas.contains(&(x, y)) {
+            if anclados.celdas.contains(&(x, y)) {
                 return false;
             }
-            if anclados_radio.is_empty() {
-                return true;
-            }
-            let cx = x as i64 * 1024 + 512;
-            let cy = y as i64 * 1024 + 512;
-            anclados_radio.iter().enumerate().all(|(i, (p, r))| {
-                let dx = cx - p.x as i64;
-                let dy = cy - p.y as i64;
-                let rr = *r as i64 + radio as i64;
-                dx * dx + dy * dy >= rr * rr || burbujas_origen.contains(&i)
-            })
+            anclados.burbuja_libre_en_celda(x, y, radio, &burbujas_origen)
         };
         let mut dist = vec![u32::MAX; (w * h) as usize];
         if dc.0 >= ox && dc.0 < ox + w && dc.1 >= oy && dc.1 < oy + h && libre(dc.0, dc.1) {
@@ -3423,10 +3465,10 @@ impl Mundo {
         if desde.celda() == destino.celda() {
             return hasta;
         }
-        let anclados_opc = if anclados.celdas.is_empty() && anclados.con_radio.is_empty() {
+        let anclados_opc = if anclados.esta_vacio() {
             None
         } else {
-            Some((&anclados.celdas, anclados.con_radio.as_slice()))
+            Some(anclados)
         };
         let b = Self::BLOQUE_NAV;
         let b_shift = b.trailing_zeros();
@@ -3439,8 +3481,7 @@ impl Mundo {
                 dominios,
                 radio,
                 self.capa_superior(),
-                &anclados.celdas,
-                &anclados.con_radio,
+                anclados,
             ) {
                 return hasta;
             }
@@ -3450,8 +3491,7 @@ impl Mundo {
                     destino,
                     dominios,
                     radio,
-                    &anclados.celdas,
-                    &anclados.con_radio,
+                    anclados,
                 )
                 .unwrap_or(hasta);
         }
@@ -3472,8 +3512,7 @@ impl Mundo {
                 dominios,
                 radio,
                 self.capa_superior(),
-                &anclados.celdas,
-                &anclados.con_radio,
+                anclados,
             ) {
                 return hasta;
             }
@@ -3485,8 +3524,7 @@ impl Mundo {
             dominios,
             radio,
             self.capa_superior(),
-            &anclados.celdas,
-            &anclados.con_radio,
+            anclados,
         ) {
             return hasta;
         }

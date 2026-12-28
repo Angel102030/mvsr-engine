@@ -3100,6 +3100,66 @@ fn mascara_disco_ok_coincide_con_disco_ok_en() {
 }
 
 #[test]
+fn anclados_nav_cubos_coincide_con_barrido_completo() {
+    let mut mundo = Mundo::nuevo(7);
+    // Anclados en varias celdas y radios, incluidos algunos traspasables
+    // (que el snapshot ignora) y otros fuera de los cubos centrales.
+    for i in 0..60 {
+        let x = ((i * 37) % 23 - 3) * 1024 + (i * 173) % 900;
+        let y = ((i * 19) % 17 - 2) * 1024 + (i * 211) % 900;
+        let radio = [128, 512, 1024, 2048][i as usize % 4];
+        mundo.engendrar_def(
+            Pos::new(x, y),
+            (0, 0),
+            "ancla",
+            Cuerpo {
+                anclado: true,
+                traspasable: i % 11 == 0,
+                radio,
+                ..Cuerpo::nuevo()
+            },
+        );
+    }
+    let nav = mundo.snapshot_anclados_nav();
+    let bruto_punto = |pos: Pos, radio: i32| -> bool {
+        nav.con_radio.iter().all(|(pos_anclado, radio_anclado)| {
+            let dx = pos.x as i64 - pos_anclado.x as i64;
+            let dy = pos.y as i64 - pos_anclado.y as i64;
+            let rr = *radio_anclado as i64 + radio as i64;
+            dx * dx + dy * dy >= rr * rr
+        })
+    };
+    for radio in [0, 128, 512, 1024, 2048] {
+        for y in -4..20 {
+            for x in -5..25 {
+                let pos = Pos::new(x * 1024 + 512, y * 1024 + 512);
+                let esperado = !nav.celdas.contains(&(x, y)) && bruto_punto(pos, radio);
+                assert_eq!(
+                    nav.celda_libre_en(x, y, radio),
+                    esperado,
+                    "celda ({x},{y}) radio {radio}"
+                );
+                assert_eq!(
+                    nav.burbuja_libre_en_punto(pos, radio),
+                    bruto_punto(pos, radio),
+                    "punto {pos:?} radio {radio}"
+                );
+            }
+        }
+    }
+    for i in 0..20 {
+        let pos = Pos::new(i * 913 - 1000, i * 647 - 1000);
+        for radio in [0, 256, 1536] {
+            assert_eq!(
+                nav.burbuja_libre_en_punto(pos, radio),
+                bruto_punto(pos, radio),
+                "punto arbitrario {pos:?} radio {radio}"
+            );
+        }
+    }
+}
+
+#[test]
 fn recta_disco_radio_grande_no_atraviesa_ancla() {
     use crate::mapa::Mapa;
     let texto = (0..32)
@@ -3120,9 +3180,7 @@ fn recta_disco_radio_grande_no_atraviesa_ancla() {
             ..Cuerpo::nuevo()
         },
     );
-    let anclados: FastSet<(i32, i32)> =
-        std::iter::once((22, 20)).collect();
-    let con_radio = vec![(ancla_pos, 128)];
+    let anclados = mundo.snapshot_anclados_nav();
     assert!(
         !mundo.recta_disco_pasa(
             Pos::centro_celda(20, 20),
@@ -3130,7 +3188,6 @@ fn recta_disco_radio_grande_no_atraviesa_ancla() {
             0,
             800,
             &anclados,
-            &con_radio,
         ),
         "la recta que cruza el ancla no se aprueba"
     );
@@ -3157,13 +3214,11 @@ fn camino_grueso_radio_grande_rodea_anclado_en_borde_de_bloque() {
             ..Cuerpo::nuevo()
         },
     );
-    let anclados: FastSet<(i32, i32)> =
-        std::iter::once((32, 20)).collect();
-    let con_radio = vec![(ancla_pos, 128)];
+    let anclados = mundo.snapshot_anclados_nav();
     let desde = Pos::centro_celda(20, 20);
     let hasta = Pos::centro_celda(44, 20);
     let camino = mundo
-        .camino_grueso(desde, hasta, 0, 800, &anclados, &con_radio)
+        .camino_grueso(desde, hasta, 0, 800, &anclados)
         .expect("el radio 800 rodea el ancla en el borde de bloque");
     assert_eq!(*camino.last().expect("hay ruta"), hasta);
     assert!(
@@ -3190,11 +3245,11 @@ fn camino_local_radio_grande_no_mete_el_disco_por_hueco_estrecho() {
     }
     let mapa = Mapa::desde_texto(&texto, "#").unwrap();
     let mundo = Mundo::nuevo(7).con_mapa(mapa.clone());
-    let anclados: FastSet<(i32, i32)> = std::iter::empty().collect();
+    let anclados = mundo.snapshot_anclados_nav();
     let desde = Pos::centro_celda(5, 5);
     let hasta = Pos::centro_celda(20, 5);
     let camino = mundo
-        .camino_local_ponderado(desde, hasta, 0, 818, &anclados, &[])
+        .camino_local_ponderado(desde, hasta, 0, 818, &anclados)
         .expect("rodea por el hueco ancho");
     assert_eq!(*camino.last().expect("hay ruta"), hasta);
     assert!(

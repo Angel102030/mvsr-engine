@@ -636,8 +636,9 @@ impl Mundo {
                         let Some(origen) = origen else {
                             return false;
                         };
-                        let Some(entidad) =
-                            self.entidades.iter().find(|entidad| entidad.id == origen)
+                        let Some(entidad) = self
+                            .indice_por_id(origen)
+                            .and_then(|idx| self.entidades.get(idx))
                         else {
                             return false;
                         };
@@ -706,7 +707,9 @@ impl Mundo {
                     let centro = match de {
                         Some(ancla) => self.resolver_ancla(ancla, origen),
                         None => origen.and_then(|id| {
-                            self.entidades.iter().find(|e| e.id == id).map(|e| e.pos)
+                            self.indice_por_id(id)
+                                .and_then(|idx| self.entidades.get(idx))
+                                .map(|e| e.pos)
                         }),
                     };
                     let Some(centro) = centro else {

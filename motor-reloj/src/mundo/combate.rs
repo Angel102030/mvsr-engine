@@ -1547,7 +1547,10 @@ impl Mundo {
         torreta_idx: usize,
         objetivo_id: Id,
     ) -> Result<i32, MotivoDesignacion> {
-        let Some(actor_e) = self.entidades.iter().find(|e| e.id == actor) else {
+        let Some(actor_idx) = self.indice_por_id(actor) else {
+            return Err(MotivoDesignacion::SinArmas);
+        };
+        let Some(actor_e) = self.entidades.get(actor_idx) else {
             return Err(MotivoDesignacion::SinArmas);
         };
         let Some(torreta) = actor_e.torretas.get(torreta_idx) else {
@@ -1556,7 +1559,10 @@ impl Mundo {
         let Some(ataque) = torreta.ataque_efectivo() else {
             return Err(MotivoDesignacion::SinArmas);
         };
-        let Some(obj) = self.entidades.iter().find(|e| e.id == objetivo_id) else {
+        let Some(obj) = self
+            .indice_por_id(objetivo_id)
+            .and_then(|idx| self.entidades.get(idx))
+        else {
             return Err(MotivoDesignacion::SinObjetivo);
         };
         if objetivo_id == actor
