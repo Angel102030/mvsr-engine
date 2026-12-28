@@ -18411,3 +18411,122 @@ fn mismo_equipo_usa_el_mapa_explicito_y_no_sufijos_del_nombre() {
     assert_eq!(sin_mapa.equipo_de_bando("azul-2"), "azul-2");
     assert!(!sin_mapa.mismo_equipo(Some("azul"), Some("azul-2")));
 }
+
+#[test]
+fn equipos_aliados_end_to_end_ataque_embarque_y_percepcion() {
+    let equipos = HashMap::from([
+        ("azul".to_string(), "alianza".to_string()),
+        ("azul-2".to_string(), "alianza".to_string()),
+        ("rojo".to_string(), "rojo".to_string()),
+    ]);
+
+    // Ataque + percepción: el aliado azul-2 está más cerca y comparte
+    // `def` con el enemigo, pero el equipo lo excluye del selector; la
+    // torreta apunta al rojo y no daña al aliado.
+    let mut mundo = Mundo::nuevo(1)
+        .con_proyectiles(vec![proyectil_bando("bala_bando", 30, 1, None)])
+        .con_equipos(equipos.clone());
+    mundo.engendrar_def(
+        Pos::desde_celda(0, 0),
+        (0, 0),
+        "canon",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(10),
+            torretas: vec![torreta_bando(
+                false,
+                Some(Objetivo::Cercano {
+                    cercano: true,
+                    en: vec!["blanco".into()],
+                    radio: None,
+                    memoria: None,
+                }),
+            )],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let aliado = mundo.engendrar_def(
+        Pos::desde_celda(2, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            bando: Some("azul-2".into()),
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let enemigo = mundo.engendrar_def(
+        Pos::desde_celda(4, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[]);
+    assert_eq!(
+        mundo.entidades()[0].torretas[0].lock,
+        Some(enemigo),
+        "la percepción excluye al aliado azul-2 aunque esté más cerca"
+    );
+    for _ in 0..12 {
+        mundo.paso(&[]);
+    }
+    let hp = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.hp)
+            .unwrap_or(0)
+    };
+    assert_eq!(hp(aliado), 5, "el aliado de otro bando y mismo equipo no recibe daño");
+    assert!(hp(enemigo) < 5, "el enemigo rojo sí recibe el ataque");
+
+    // Embarque: vehículo azul y soldado azul-2 son del mismo equipo.
+    let mut mundo = Mundo::nuevo(1).con_equipos(equipos);
+    let camion = mundo.engendrar_def(
+        Pos::desde_celda(10, 10),
+        (0, 0),
+        "camion",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            capacidad_volumen: 5,
+            bando: Some("azul".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let soldado = mundo.engendrar_def(
+        Pos::desde_celda(11, 10),
+        (0, 0),
+        "soldado",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            volumen: 1,
+            bando: Some("azul-2".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: soldado,
+        vehiculo: camion,
+        vigencia: 0,
+    }]);
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    let s = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == soldado)
+        .expect("soldado vivo");
+    assert_eq!(
+        s.ubicacion,
+        Ubicacion::DentroDe(camion),
+        "el transporte acepta un bando aliado bajo el mismo equipo"
+    );
+}

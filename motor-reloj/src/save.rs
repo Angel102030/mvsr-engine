@@ -3359,6 +3359,28 @@ mod pruebas {
     }
 
     #[test]
+    fn equipos_se_rehidratan_desde_el_manifiesto_al_cargar_sobre() {
+        let mundo = mundo_de_prueba();
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        assert!(
+            !texto.contains("\"equipos\""),
+            "los equipos son contenido y no viajan en el save"
+        );
+        let manifiesto = Mundo::nuevo(7).con_equipos(HashMap::from([
+            ("azul".to_string(), "alianza".to_string()),
+            ("azul-2".to_string(), "alianza".to_string()),
+            ("rojo".to_string(), "rojo".to_string()),
+        ]));
+        let cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        assert!(cargado.mismo_equipo(Some("azul"), Some("azul-2")));
+        assert!(!cargado.mismo_equipo(Some("azul"), Some("rojo")));
+        assert_eq!(cargado.equipos_por_bando()["azul-2"], "alianza");
+    }
+
+    #[test]
     fn save_v66_enmascara_bloqueo_ejes_alterado() {
         let mut mundo = mundo_de_prueba();
         mundo.entidades[0].bloqueo_ejes = 2;
