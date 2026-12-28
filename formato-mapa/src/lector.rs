@@ -1,16 +1,44 @@
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{ensure, Context, Result};
 
 use crate::cabecera::{Cabecera, TAM_CABECERA};
 use crate::rle;
 
-/// Lee el archivo por chunks: el índice se carga entero (son unos bytes
-/// por chunk) y el resto del mapa nunca entra en memoria.
+/// Fuente de bytes del artefacto: archivo (streaming por chunks, el
+/// mapa grande nunca entra entero) o memoria (driver WASM sin
+/// filesystem, donde el `.map.bin` viaja embebido). Ambas pasan por
+/// la misma validación de cabecera e índice.
+enum Fuente {
+    Archivo(File),
+    Memoria(Cursor<Arc<[u8]>>),
+}
+
+impl Read for Fuente {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Fuente::Archivo(f) => f.read(buf),
+            Fuente::Memoria(c) => c.read(buf),
+        }
+    }
+}
+
+impl Seek for Fuente {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        match self {
+            Fuente::Archivo(f) => f.seek(pos),
+            Fuente::Memoria(c) => c.seek(pos),
+        }
+    }
+}
+
+/// Lee el artefacto por chunks: el índice se carga entero (son unos
+/// bytes por chunk) y el resto del mapa nunca se materializa acá.
 pub struct Lector {
-    archivo: File,
+    fuente: Fuente,
     cabecera: Cabecera,
     offsets: Vec<u64>,
     largo: u64,
@@ -18,17 +46,32 @@ pub struct Lector {
 
 impl Lector {
     pub fn abrir(ruta: &Path) -> Result<Self> {
-        let mut archivo = File::open(ruta).with_context(|| format!("abriendo {}", ruta.display()))?;
+        let archivo = File::open(ruta).with_context(|| format!("abriendo {}", ruta.display()))?;
         let largo = archivo.metadata().context("leyendo el tamaño del archivo")?.len();
+        Self::desde_fuente(Fuente::Archivo(archivo), largo)
+            .with_context(|| format!("leyendo {}", ruta.display()))
+    }
+
+    /// El mismo artefacto desde memoria (WASM embebido, tests): la
+    /// validación de cabecera/índice es idéntica a la de archivo.
+    /// Acepta `Vec<u8>` o un `Arc<[u8]>` ya compartido para no copiar
+    /// el artefacto entre el llamador y el lector.
+    pub fn desde_bytes(bytes: impl Into<Arc<[u8]>>) -> Result<Self> {
+        let bytes = bytes.into();
+        let largo = bytes.len() as u64;
+        Self::desde_fuente(Fuente::Memoria(Cursor::new(bytes)), largo)
+    }
+
+    fn desde_fuente(mut fuente: Fuente, largo: u64) -> Result<Self> {
         let mut cabecera_bytes = [0u8; TAM_CABECERA];
-        archivo
+        fuente
             .read_exact(&mut cabecera_bytes)
-            .with_context(|| format!("leyendo la cabecera de {}", ruta.display()))?;
+            .context("leyendo la cabecera del mapa")?;
         let cabecera = Cabecera::leer(&cabecera_bytes)?;
 
-        archivo.seek(SeekFrom::Start(TAM_CABECERA as u64))?;
+        fuente.seek(SeekFrom::Start(TAM_CABECERA as u64))?;
         let mut count_bytes = [0u8; 4];
-        archivo
+        fuente
             .read_exact(&mut count_bytes)
             .context("leyendo el tamaño del índice de chunks")?;
         let count = u32::from_le_bytes(count_bytes) as usize;
@@ -46,7 +89,7 @@ impl Lector {
             .ok_or_else(|| anyhow::anyhow!("el tamaño del índice desborda u64"))?;
         ensure!(
             inicio_datos <= largo,
-            "el archivo se corta antes de terminar el índice"
+            "los datos se cortan antes de terminar el índice"
         );
         let mut offsets = Vec::new();
         offsets
@@ -54,7 +97,7 @@ impl Lector {
             .map_err(|_| anyhow::anyhow!("no se puede reservar el índice de chunks"))?;
         for _ in 0..count {
             let mut bytes = [0u8; 8];
-            archivo
+            fuente
                 .read_exact(&mut bytes)
                 .context("leyendo el índice de chunks")?;
             offsets.push(u64::from_le_bytes(bytes));
@@ -74,10 +117,10 @@ impl Lector {
             );
         }
         if let Some(ultimo) = offsets.last() {
-            ensure!(*ultimo <= largo, "el índice apunta más allá del archivo");
+            ensure!(*ultimo <= largo, "el índice apunta más allá de los datos");
         }
         Ok(Self {
-            archivo,
+            fuente,
             cabecera,
             offsets,
             largo,
@@ -106,6 +149,43 @@ impl Lector {
         rle::descomprimir_u8(&datos, self.cabecera.celdas_de_chunk(cx, cy))
     }
 
+    /// Valida todos los bloques en orden, sin expandir ninguno: cada
+    /// RLE tiene que declarar exactamente las celdas de su chunk.
+    /// `ids_presentes` junta los IDs de tile usados en todo el mapa.
+    /// El costo es O(tamaño del artefacto), no O(celdas): tras esto, leer
+    /// un chunk en caliente solo puede fallar si la fuente cambia o
+    /// falla la IO, no por contenido corrupto.
+    pub fn validar_todo(&mut self, ids_presentes: &mut [bool; 65536]) -> Result<()> {
+        let cabecera = self.cabecera;
+        for estrato in 0..cabecera.estratos as usize {
+            for cy in 0..cabecera.chunks_y() {
+                for cx in 0..cabecera.chunks_x() {
+                    let bloque = self.indice_de_tiles(estrato, cx, cy)?;
+                    let datos = self.leer_bloque(bloque)?;
+                    rle::validar_u16(
+                        &datos,
+                        cabecera.celdas_de_chunk(cx, cy),
+                        &mut |id| ids_presentes[id as usize] = true,
+                    )
+                    .with_context(|| {
+                        format!("chunk de tiles ({cx},{cy}) del estrato {estrato} corrupto")
+                    })?;
+                }
+            }
+        }
+        if cabecera.flags > 0 {
+            for cy in 0..cabecera.chunks_y() {
+                for cx in 0..cabecera.chunks_x() {
+                    let bloque = self.indice_de_flags(cx, cy)?;
+                    let datos = self.leer_bloque(bloque)?;
+                    rle::validar_u8(&datos, cabecera.celdas_de_chunk(cx, cy))
+                        .with_context(|| format!("chunk de flags ({cx},{cy}) corrupto"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn leer_bloque(&mut self, indice: usize) -> Result<Vec<u8>> {
         let inicio = self.offsets[indice];
         let fin = if indice + 1 < self.offsets.len() {
@@ -116,13 +196,13 @@ impl Lector {
         ensure!(fin >= inicio, "el bloque {indice} tiene largo negativo");
         let largo = usize::try_from(fin - inicio)
             .map_err(|_| anyhow::anyhow!("el bloque {indice} es demasiado grande"))?;
-        self.archivo.seek(SeekFrom::Start(inicio))?;
+        self.fuente.seek(SeekFrom::Start(inicio))?;
         let mut datos = Vec::new();
         datos
             .try_reserve_exact(largo)
             .map_err(|_| anyhow::anyhow!("no se puede reservar el bloque {indice}"))?;
         datos.resize(largo, 0);
-        self.archivo
+        self.fuente
             .read_exact(&mut datos)
             .with_context(|| format!("leyendo el bloque {indice}"))?;
         Ok(datos)

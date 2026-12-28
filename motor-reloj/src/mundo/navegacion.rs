@@ -2110,12 +2110,22 @@ impl Mundo {
                     let mut acum = 0u64;
                     for x in x0..x1 {
                         let i = fila + x;
-                        let id = cima.and_then(|plano| plano.get(i).copied());
+                        // Sin plano denso (mapa en archivo): el tile y
+                        // el sólido salen por celda vía caché de
+                        // chunks; el barrido es de carga, no de tick.
+                        let id = cima
+                            .and_then(|plano| plano.get(i).copied())
+                            .or_else(|| {
+                                mapa.tile_id(x as i32, y as i32, mapa.estratos() - 1)
+                            });
                         let mascara =
                             id.and_then(|id| self.tile_pasa.get(id as usize).copied().flatten());
                         let v = match mascara {
                             Some(mascara) => mascara & dominios != 0,
-                            None => !solidos[i],
+                            None => !solidos
+                                .get(i)
+                                .copied()
+                                .unwrap_or_else(|| mapa.es_solida(x as i32, y as i32)),
                         };
                         t[i] = v;
                         if v {

@@ -91,3 +91,56 @@ pub fn descomprimir_u8(bytes: &[u8], esperado: usize) -> Result<Vec<u8>> {
     );
     Ok(salida)
 }
+
+/// Valida una tira de IDs sin expandirla: mismas reglas que
+/// `descomprimir_u16`, pero el costo es O(corridas), no O(celdas).
+/// `al_valor` recibe cada valor presente (para juntar el catálogo de
+/// IDs usados sin materializar el chunk).
+pub fn validar_u16(
+    bytes: &[u8],
+    esperado: usize,
+    al_valor: &mut impl FnMut(u16),
+) -> Result<()> {
+    let mut total = 0usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        ensure!(i + 4 <= bytes.len(), "corrida RLE truncada");
+        let cuenta = u16::from_le_bytes([bytes[i], bytes[i + 1]]) as usize;
+        let valor = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+        i += 4;
+        ensure!(cuenta > 0, "corrida RLE de largo cero");
+        total += cuenta;
+        ensure!(
+            total <= esperado,
+            "el RLE declara más celdas de las que caben en el chunk"
+        );
+        al_valor(valor);
+    }
+    ensure!(
+        total == esperado,
+        "el RLE declara {total} celdas y el chunk trae {esperado}"
+    );
+    Ok(())
+}
+
+/// Valida una tira de flags sin expandirla (ver `validar_u16`).
+pub fn validar_u8(bytes: &[u8], esperado: usize) -> Result<()> {
+    let mut total = 0usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        ensure!(i + 3 <= bytes.len(), "corrida RLE truncada");
+        let cuenta = u16::from_le_bytes([bytes[i], bytes[i + 1]]) as usize;
+        i += 3;
+        ensure!(cuenta > 0, "corrida RLE de largo cero");
+        total += cuenta;
+        ensure!(
+            total <= esperado,
+            "el RLE declara más celdas de las que caben en el chunk"
+        );
+    }
+    ensure!(
+        total == esperado,
+        "el RLE declara {total} celdas y el chunk trae {esperado}"
+    );
+    Ok(())
+}
