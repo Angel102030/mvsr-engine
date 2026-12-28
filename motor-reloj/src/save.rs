@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 65; // v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58 (M113): `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga M106 D6: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 66; // v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58 (M113): `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga M106 D6: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -227,6 +227,10 @@ pub struct EntidadGuardada {
     /// No recibe efectos temporales (v65+).
     #[serde(default, skip_serializing_if = "is_false")]
     pub sin_efectos: bool,
+    /// Bits de ejes bloqueados por el terreno en el tick anterior (v66+):
+    /// 1 = x, 2 = y. Ausente en v≤65 = 0.
+    #[serde(default, skip_serializing_if = "es_cero_u8")]
+    pub bloqueo_ejes: u8,
     /// Campo de efecto móvil (v64+); ausente = sin campo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub campo: Option<crate::mundo::CampoDef>,
@@ -556,6 +560,10 @@ fn es_cero_u16(valor: &u16) -> bool {
     *valor == 0
 }
 
+fn es_cero_u8(valor: &u8) -> bool {
+    *valor == 0
+}
+
 fn agilidad_por_defecto() -> i32 {
     1024
 }
@@ -641,6 +649,7 @@ impl SaveMvsr {
                     colision_proyectiles: entidad.colision_proyectiles,
                     sin_blanco: entidad.sin_blanco,
                     sin_efectos: entidad.sin_efectos,
+                    bloqueo_ejes: entidad.bloqueo_ejes & 3,
                     campo: entidad.campo.clone(),
                     seguir_ruta: entidad.seguir_ruta,
                     ruta_indice: entidad.ruta_indice,
@@ -934,6 +943,7 @@ impl SaveMvsr {
                 embarque_limite: entidad.embarque_limite,
                 embarque_ultima_dist2: i64::MAX,
                 embarque_sin_progreso: 0,
+                bloqueo_ejes: entidad.bloqueo_ejes & 3,
                 desviacion_max: 0, // contenido por def: se rehidrata abajo al cargar
                 giro_en_sitio: true, // contenido por def: se rehidrata abajo al cargar
                 vel_giro: None, // contenido por def: se rehidrata abajo al cargar
@@ -3264,5 +3274,104 @@ mod pruebas {
         assert!(ent["colision_proyectiles"].is_object());
         assert!(ent["sin_blanco"].is_object());
         assert!(ent["sin_efectos"].is_object());
+    }
+
+    #[test]
+    fn save_v66_conserva_bloqueo_ejes_y_no_diverge() {
+        use crate::mapa::Mapa;
+        use crate::mundo::Orden;
+
+        fn mapa() -> Mapa {
+            let mut texto = String::new();
+            texto.push_str(&"....................\n".repeat(3));
+            texto.push_str("....###########.....\n");
+            texto.push_str(&"....................\n".repeat(4));
+            Mapa::desde_texto(&texto, "#").unwrap()
+        }
+
+        let mut mundo = Mundo::nuevo(7).con_mapa(mapa());
+        let id = mundo.engendrar_def(
+            Pos::centro_celda(2, 3),
+            (0, 0),
+            "carro_ancho",
+            Cuerpo {
+                vel_max: 260,
+                agilidad: 512,
+                giro: Some(1024),
+                radio: 512,
+                avanza: true,
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[Orden::MoverA {
+            id,
+            destino: Pos::centro_celda(10, 4).into(),
+        }]);
+        let mut activos = 0usize;
+        for _ in 0..400 {
+            mundo.paso(&[]);
+            let bits = mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == id)
+                .expect("vive")
+                .bloqueo_ejes;
+            if bits == 0 {
+                continue;
+            }
+            activos += 1;
+            let save = SaveMvsr::guardar(&mundo);
+            assert_eq!(save.entidades[0].bloqueo_ejes, bits);
+            let texto = save.to_string().unwrap();
+            assert!(
+                texto.contains("\"bloqueo_ejes\""),
+                "bloqueo_ejes debe viajar en el save"
+            );
+            let mut cargado = SaveMvsr::from_str(&texto)
+                .unwrap()
+                .cargar_sobre(Mundo::nuevo(7).con_mapa(mapa()))
+                .unwrap();
+            let mut directo = mundo.clone();
+            for _ in 0..120 {
+                cargado.paso(&[]);
+                directo.paso(&[]);
+                assert_eq!(
+                    cargado.entidades(),
+                    directo.entidades(),
+                    "guardar/cargar con bloqueo_ejes={bits} desvía las entidades"
+                );
+                assert_eq!(
+                    crate::agencia::digest(&cargado),
+                    crate::agencia::digest(&directo),
+                    "guardar/cargar con bloqueo_ejes={bits} desvía el digest"
+                );
+            }
+        }
+        assert!(activos > 0, "el escenario debe bloquear algún eje");
+
+        let ruta = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/schemas/mvsr-save.schema.json");
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(ruta).expect("schema legible"))
+                .expect("schema JSON");
+        let ent = &schema["properties"]["entidades"]["items"]["properties"];
+        assert!(ent["bloqueo_ejes"].is_object(), "schema declara bloqueo_ejes");
+    }
+
+    #[test]
+    fn save_v66_enmascara_bloqueo_ejes_alterado() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[0].bloqueo_ejes = 2;
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["entidades"][0]["bloqueo_ejes"] = serde_json::json!(255);
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert_eq!(
+            cargado.entidades()[0].bloqueo_ejes, 3,
+            "un JSON alterado se enmascara a los bits válidos 0..=3"
+        );
     }
 }
