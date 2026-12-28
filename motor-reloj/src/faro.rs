@@ -7899,6 +7899,52 @@ mod pruebas {
             efecto["properties"]["modificadores"]["items"]["properties"]["op"]["enum"],
             serde_json::json!(["add", "mult"])
         );
+        let mut pendientes = vec![&schema];
+        let mut efectos = 0;
+        while let Some(valor) = pendientes.pop() {
+            match valor {
+                serde_json::Value::Object(mapa) => {
+                    let tiene_duracion = mapa
+                        .get("required")
+                        .and_then(serde_json::Value::as_array)
+                        .is_some_and(|requeridos| {
+                            requeridos.iter().any(|valor| valor.as_str() == Some("duracion_ticks"))
+                        });
+                    let propiedades = mapa.get("properties");
+                    let es_efecto = tiene_duracion
+                        && propiedades.is_some_and(|props| {
+                            props.get("ops").is_some() && props.get("modificadores").is_some()
+                        });
+                    if es_efecto {
+                        efectos += 1;
+                        let props = propiedades.expect("properties comprobadas");
+                        let ops = &props["ops"]["items"];
+                        assert!(
+                            ops["oneOf"].is_array(),
+                            "cada copia de efecto condiciona `ops` por tipo"
+                        );
+                        let mods = &props["modificadores"]["items"]["properties"];
+                        assert_eq!(
+                            mods["stat"]["enum"],
+                            serde_json::json!(["vel_max", "agilidad", "fric", "hp_max", "radio"]),
+                            "cada copia de efecto cierra `stat`"
+                        );
+                        assert_eq!(
+                            mods["op"]["enum"],
+                            serde_json::json!(["add", "mult"]),
+                            "cada copia de efecto cierra `op`"
+                        );
+                    }
+                    pendientes.extend(mapa.values());
+                }
+                serde_json::Value::Array(arreglo) => pendientes.extend(arreglo.iter()),
+                _ => {}
+            }
+        }
+        assert!(
+            efectos >= 7,
+            "se revisaron todas las copias de EfectoDef en el schema ({efectos})"
+        );
         let area = &item["ataque"]["properties"]["area"];
         assert_eq!(
             area["properties"]["danio"]["minimum"], 0,

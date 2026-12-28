@@ -1978,7 +1978,7 @@ pub struct FalloffArea {
 /// Operación de un pulso de efecto temporal: subconjunto seguro para
 /// latir dentro del paso, sin navegación ni spawns.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
+#[serde(tag = "tipo", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EfectoOp {
     Dano {
         cantidad: i32,
