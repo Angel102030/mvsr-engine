@@ -43,9 +43,10 @@ MVS-R.
   mapa a planos densos: `Mapa::desde_binario` valida todos los
   bloques RLE sin materializar celdas (costo O(archivo), no
   O(celdas); de paso junta los IDs presentes) y deja los tiles en
-  disco tras una caché LRU acotada de chunks (256 por defecto con
+  disco tras una caché acotada de chunks (256 por defecto con
   chunk 32, ~512 KB; la capacidad baja con chunks grandes para
-  conservar el presupuesto). Los sólidos por capa derivados guardan
+  conservar el presupuesto), con desalojo de reloj (segunda
+  oportunidad) y fast-path de solo lectura para hits concurrentes. Los sólidos por capa derivados guardan
   `blocks` por ID (64 KB fijos), no un plano por capa, y las
   ediciones runtime (M89) son un overlay disperso sobre el chunk.
   La caché nunca cambia resultados, solo memoria y tiempo. Números:

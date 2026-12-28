@@ -6,20 +6,23 @@
 //! - **Denso**: planos completos en RAM. Mapas armados en memoria
 //!   (tests, labs, ASCII); el acceso es un índice directo.
 //! - **Por chunks**: el artefacto vive en disco o en un `Arc<[u8]>`
-//!   en memoria y los chunks decodificados entran por una caché LRU
-//!   acotada. Abrir valida todos los bloques RLE sin expandirlos
-//!   (costo O(artefacto), no O(celdas)) y junta los IDs presentes;
-//!   después, leer un chunk solo puede fallar si la fuente cambia o
-//!   falla la IO, y eso es un panic con contexto, no un tile
-//!   inventado. La caché nunca cambia resultados, solo memoria y
-//!   tiempo: el mismo mapa responde igual con cualquier capacidad.
-//!   La fuente en memoria conserva el artefacto codificado entero
-//!   (no es streaming total): la caché acota los chunks decodificados.
+//!   en memoria y los chunks decodificados entran por una caché
+//!   acotada con desalojo de reloj (segunda oportunidad). Abrir valida
+//!   todos los bloques RLE sin expandirlos (costo O(artefacto), no
+//!   O(celdas)) y junta los IDs presentes; después, leer un chunk solo
+//!   puede fallar si la fuente cambia o falla la IO, y eso es un panic
+//!   con contexto (fail-fast deliberado: sustituir tiles en silencio
+//!   corrompería la simulación), no un tile inventado. La caché nunca
+//!   cambia resultados, solo memoria y tiempo: el mismo mapa responde
+//!   igual con cualquier capacidad. La fuente en memoria conserva el
+//!   artefacto codificado entero (no es streaming total): la caché
+//!   acota los chunks decodificados.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 use anyhow::ensure;
 use formato_mapa::{Cabecera, FLAG_SOLIDO, Lector};
@@ -95,7 +98,7 @@ struct Chunks {
     origen: Origen,
     cabecera: Cabecera,
     lector: Arc<Mutex<Lector>>,
-    cache: Arc<Mutex<CacheChunks>>,
+    cache: Arc<RwLock<CacheChunks>>,
     capacidad: usize,
     /// IDs de tile usados en todo el mapa, juntados al validar.
     ids_presentes: Arc<[u16]>,
@@ -115,9 +118,18 @@ enum DatosChunk {
 /// Clave de chunk: `(es_flags, estrato, cx, cy)`.
 type ClaveChunk = (bool, usize, u32, u32);
 
+struct EntradaCache {
+    datos: DatosChunk,
+    /// Bit de segunda oportunidad del reloj: el hit lo marca sin lock
+    /// exclusivo; el desalojo lo consume al dar la vuelta.
+    usado: AtomicBool,
+}
+
 struct CacheChunks {
-    entradas: HashMap<ClaveChunk, (DatosChunk, u64)>,
-    reloj: u64,
+    entradas: HashMap<ClaveChunk, EntradaCache>,
+    /// Orden de reloj (FIFO con segunda oportunidad). Evita el
+    /// `min_by_key` lineal sobre toda la caché al desalojar.
+    orden: VecDeque<ClaveChunk>,
     /// Memo del último chunk tocado: el acceso por celda es caliente
     /// y casi siempre repite chunk (LOS, A*, colisión por ejes), así
     /// que el hit común no paga ni el hash.
@@ -128,7 +140,7 @@ impl CacheChunks {
     fn nueva() -> Self {
         Self {
             entradas: HashMap::new(),
-            reloj: 0,
+            orden: VecDeque::new(),
             memo: None,
         }
     }
@@ -349,7 +361,7 @@ impl Mapa {
                 origen,
                 cabecera,
                 lector: Arc::new(Mutex::new(lector)),
-                cache: Arc::new(Mutex::new(CacheChunks::nueva())),
+                cache: Arc::new(RwLock::new(CacheChunks::nueva())),
                 capacidad,
                 ids_presentes: ids_presentes.into(),
                 blocks_derivados: None,
@@ -363,7 +375,9 @@ impl Mapa {
     pub fn chunks_residentes(&self) -> usize {
         match &self.respaldo {
             Respaldo::Denso(_) => 0,
-            Respaldo::Chunks(a) => a.cache.lock().expect("caché de chunks").entradas.len(),
+            Respaldo::Chunks(a) => {
+                a.cache.read().expect("caché de chunks").entradas.len()
+            }
         }
     }
 
@@ -394,27 +408,26 @@ impl Mapa {
     }
 
     fn chunk(&self, a: &Chunks, clave: ClaveChunk) -> DatosChunk {
-        let mut cache = a.cache.lock().expect("caché de chunks");
-        cache.reloj += 1;
-        let reloj = cache.reloj;
-        if let Some((memo_clave, datos)) = &cache.memo {
-            if *memo_clave == clave {
-                let datos = datos.clone();
-                if let Some(entrada) = cache.entradas.get_mut(&clave) {
-                    entrada.1 = reloj;
+        // Fast path: solo lock compartido y un store atómico en el
+        // bit de uso. El acceso caliente de tiles no bloquea a otros
+        // lectores ni actualiza estructuras de orden.
+        {
+            let cache = a.cache.read().expect("caché de chunks");
+            if let Some((memo_clave, datos)) = &cache.memo {
+                if *memo_clave == clave {
+                    if let Some(entrada) = cache.entradas.get(&clave) {
+                        entrada.usado.store(true, Ordering::Relaxed);
+                    }
+                    return datos.clone();
                 }
-                return datos;
+            }
+            if let Some(entrada) = cache.entradas.get(&clave) {
+                entrada.usado.store(true, Ordering::Relaxed);
+                return entrada.datos.clone();
             }
         }
-        if let Some((datos, uso)) = cache.entradas.get_mut(&clave) {
-            *uso = reloj;
-            let datos = datos.clone();
-            cache.memo = Some((clave, datos.clone()));
-            return datos;
-        }
-        // Miss: leer de la fuente con la caché tomada. Bloquea a
-        // otros hilos un chunk, no un mapa; el orden de locks es
-        // siempre caché -> lector.
+        // Miss: leer de la fuente sin retener la caché (evita bloquear
+        // hits mientras se decodifica un chunk).
         let (es_flags, estrato, cx, cy) = clave;
         let datos = {
             let mut lector = a.lector.lock().expect("lector de mapa");
@@ -442,20 +455,40 @@ impl Mapa {
                 DatosChunk::Tiles(crudos.into())
             }
         };
-        if cache.entradas.len() >= a.capacidad {
-            // Desalojo LRU: el menos usado recientemente sale. La
-            // capacidad es chica (cientos), el barrido es barato y el
-            // resultado no depende de a quién se desaloje.
-            if let Some(victima) = cache
-                .entradas
-                .iter()
-                .min_by_key(|(_, (_, uso))| *uso)
-                .map(|(k, _)| *k)
-            {
+        let mut cache = a.cache.write().expect("caché de chunks");
+        // Otro hilo pudo insertar el mismo chunk mientras se leía.
+        let existente = cache.entradas.get_mut(&clave).map(|entrada| {
+            entrada.usado.store(true, Ordering::Relaxed);
+            entrada.datos.clone()
+        });
+        if let Some(existente) = existente {
+            cache.memo = Some((clave, existente.clone()));
+            return existente;
+        }
+        while cache.entradas.len() >= a.capacidad {
+            let Some(victima) = cache.orden.pop_front() else {
+                break;
+            };
+            let Some(entrada) = cache.entradas.get(&victima) else {
+                continue;
+            };
+            if entrada.usado.swap(false, Ordering::Relaxed) {
+                cache.orden.push_back(victima);
+            } else {
                 cache.entradas.remove(&victima);
+                if cache.memo.as_ref().is_some_and(|(clave, _)| *clave == victima) {
+                    cache.memo = None;
+                }
             }
         }
-        cache.entradas.insert(clave, (datos.clone(), reloj));
+        cache.entradas.insert(
+            clave,
+            EntradaCache {
+                datos: datos.clone(),
+                usado: AtomicBool::new(true),
+            },
+        );
+        cache.orden.push_back(clave);
         cache.memo = Some((clave, datos.clone()));
         datos
     }
