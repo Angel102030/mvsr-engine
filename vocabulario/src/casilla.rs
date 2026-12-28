@@ -1,4 +1,4 @@
-//! Casilla y contenedor declarados (D7 purga M106): puro datos del
+//! Casilla y contenedor declarados: puro datos del
 //! contenido MVS-R; el runtime resuelve la transición y los contenedores
 //! sobre esta forma.
 
@@ -38,7 +38,7 @@ pub struct CasillaAlCero {
 /// stacks distintos y cuánta capacidad por dimensión; `equipo` marca
 /// los slots de los que se lee el equipo. El estado (los ítems) vive
 /// en la entidad; esto es contenido por def. Las mecánicas locales de
-/// un motor (p. ej. el emisor de M92.5b en el reloj) se envuelven
+/// un motor (p. ej. el emisor del reloj) se envuelven
 /// fuera de este núcleo, no dentro.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

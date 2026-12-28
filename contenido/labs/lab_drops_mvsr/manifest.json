@@ -2,7 +2,7 @@
   "id": "lab_drops_mvsr",
   "name": "Lab: drops por celda (MVS-R)",
   "version": "0.1.0",
-  "description": "M91: una rata suelta rama y madera en su celda; el jugador las toma desde la celda vecina por oferta y el stack sobrevive al save v29.",
+  "description": "Una rata suelta rama y madera en su celda; el jugador las toma desde la celda vecina por oferta y el stack sobrevive al save v29.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,
@@ -69,5 +69,5 @@
     ]
   },
   "ayuda": "Ataca a la rata (`ofertas` → `atacar`) y recoge sus drops con `tomar:celda:2:1:...` desde (1,1).",
-  "_comentario": "M91: lab del mapa sparse de drops y el pickup por celda. La rata muere con el primer golpe; el drop no es una entidad y el stack viaja en save v29."
+  "_comentario": "Lab del mapa sparse de drops y el pickup por celda. La rata muere con el primer golpe; el drop no es una entidad y el stack viaja en save v29."
 }

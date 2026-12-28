@@ -1,4 +1,4 @@
-//! Registro cerrado de dominios (M88): el manifiesto declara los nombres
+//! Registro cerrado de dominios: el manifiesto declara los nombres
 //! una sola vez y el loader los compila a bits. Los tiles y los cuerpos
 //! solo llevan máscaras; el runtime nunca compara strings.
 //!

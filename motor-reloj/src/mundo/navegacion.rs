@@ -234,7 +234,7 @@ impl Mundo {
         anclados
     }
 
-    /// Borde vertical para un cuerpo (M107 Corte 3): abierto con
+    /// Borde vertical para un cuerpo (Corte 3): abierto con
     /// conector, o sin sellar si el cuerpo cruza capas libremente.
     pub(super) fn borde_para_cuerpo(&self, x: i32, y: i32, z: u16, libre: bool) -> bool {
         self.borde_vertical_abierto(x, y, z) || (libre && self.borde_no_sellado(x, y, z))
@@ -332,7 +332,7 @@ impl Mundo {
         // Obstáculos inflados por el radio del buscador: un anclado
         // grande (fábrica/CC) invade las celdas vecinas y una ruta
         // por centros de celda pegada a él equilibra al cuerpo
-        // contra su círculo de separación para siempre (M106).
+        // contra su círculo de separación para siempre.
         let anclados = self.snapshot_anclados_nav();
         let libre_de_anclados = |centro: Pos| -> bool {
             anclados.burbuja_libre_en_punto(centro, radio)
@@ -408,7 +408,7 @@ impl Mundo {
             {
                 return Some(vec![hasta]);
             }
-            // M105 C1: si un campo para este destino ya está cacheado,
+            // C1: si un campo para este destino ya está cacheado,
             // la ruta sale del gradiente sin pagar otra búsqueda. Un
             // ejército con la misma orden comparte campo tras el
             // primero (el poblamiento vive en destino_navegable y en la
@@ -465,7 +465,7 @@ impl Mundo {
                 // Un cuerpo con radio mayor que media celda no cabe
                 // por el centro de una celda pegada a un muro: el
                 // A* de punto lo metía en corredores imposibles y el
-                // steering se atascaba contra la roca vecina (M106).
+                // steering se atascaba contra la roca vecina.
                 // Con radio grande solo cuentan celdas con vecinas
                 // pasables (misma regla que `recta_pasa`).
                 let (ancho_mapa, alto_mapa) = (mapa.ancho(), mapa.alto());
@@ -473,7 +473,7 @@ impl Mundo {
                 // ninguna celda bloqueada a menos de `radio` del
                 // centro. La regla 3x3 anterior cerraba pasillos que
                 // el círculo atraviesa sin tocar (esquina a 724 con
-                // radio 563) y desconectaba pockets enteros (M106).
+                // radio 563) y desconectaba pockets enteros.
                 let cabe_en = |x: i32, y: i32| -> bool {
                     let (cx, cy) = (x as i64 * 1024 + 512, y as i64 * 1024 + 512);
                     let r = radio as i64;
@@ -556,7 +556,7 @@ impl Mundo {
     }
 
     /// ¿El borde vertical entre `z` y `z+1` en `(x, y)` deja cruzar a
-    /// un cuerpo terrestre (M107, D1)? Sellado si el tile superior es
+    /// un cuerpo terrestre? Sellado si el tile superior es
     /// `superficie` y ningún lado declara `conecta_capa`; abierto solo
     /// con conector. La capacidad de cruzar sin conector llega en el
     /// Corte 3 (`cruza_capas`); aquí manda el conector.
@@ -1129,7 +1129,7 @@ impl Mundo {
         None
     }
 
-    /// Camino 3D entre capas (M107): A* de rejilla `(x, y, z)` con el
+    /// Camino 3D entre capas: A* de rejilla `(x, y, z)` con el
     /// predicado de paso por capa y los bordes verticales de
     /// `borde_vertical_abierto`. Los anclados bloquean solo su planta
     /// y su burbuja inflada solo ahí. Sin mapa, recta a la capa
@@ -1739,7 +1739,7 @@ impl Mundo {
         self.segmentos_camino_bytes.set(0);
     }
 
-    /// Campo de flujo hacia `hasta` (M105 C1): distancias BFS desde
+    /// Campo de flujo hacia `hasta` (C1): distancias BFS desde
     /// el destino, por (dominios, celda). Se construye una vez y lo
     /// comparten todos los agentes que van al mismo sitio; los campos
     /// vivos se acotan a 8 (con 2, una oleada de 7 destinos
@@ -1750,7 +1750,7 @@ impl Mundo {
     /// (2 destinos × 2 radios = 4 llaves en la compuerta de escala)
     /// hacía girar el FIFO reconstruyendo BFS enteros cada tick
     /// (medido: 2866 ms/tick a 200 entidades; el presupuesto de
-    /// 50 ms/tick de M105 quedó violado). Techo: 8 campos — en XL
+    /// 50 ms/tick quedó violado). Techo: 8 campos — en XL
     /// son ~288 MB solo si hay 8 llaves distintas vivas a la vez;
     /// la compuerta usa 4 (~144 MB). Cambiar el tope no cambia
     /// decisiones: el contenido del campo por llave es idéntico,
@@ -1789,7 +1789,7 @@ impl Mundo {
             .expect("campo recién construido")
     }
 
-    /// Época de terreno vigente (M106): sube con cada cambio que
+    /// Época de terreno vigente: sube con cada cambio que
     /// invalida los campos BFS cacheados (terreno, anclados). Un
     /// cliente que cachea campos por destino la mete en su llave
     /// para no servir un campo de un mapa ya cambiado.
@@ -3460,7 +3460,7 @@ impl Mundo {
             .map(|c| ((c.0 + ox) * 1024 + 512, (c.1 + oy) * 1024 + 512))
     }
 
-    /// Destino efectivo del steering de IA (M105 C1 + escala L2):
+    /// Destino efectivo del steering de IA (C1 + escala L2):
     /// 1) en el mismo bloque, recta o campo local fino al destino
     /// exacto; 2) entre bloques con campo grueso ya construido, paso
     /// por bloques cacheado (sin pagar el DDA de la recta por agente
@@ -3719,7 +3719,7 @@ pub(super) fn cruce_bloqueado(
     // una celda de la franja solo bloquea si su caja queda a menos
     // de `r` del segmento. El cuadrado envolvente anterior bloqueaba
     // por celdas que el círculo ni tocaba (esquinas en diagonal) y
-    // congelaba cuerpos en corredores de una celda (M106).
+    // congelaba cuerpos en corredores de una celda.
     let distancia_celda_segmento = |celda: i64, franja: i64| -> i64 {
         // Ambos ejes: `celda` es la casilla del eje de viaje y
         // `franja` la del eje fijo; invertirlos en vertical comparaba
@@ -3778,7 +3778,7 @@ pub(super) fn cruce_bloqueado(
                 // La fila/columna central manda como siempre (muro de
                 // frente); las laterales deciden por distancia exacta al
                 // segmento (el cuadrado envolvente congelaba cuerpos en
-                // esquinas que el círculo ni tocaba, M106).
+                // esquinas que el círculo ni tocaba).
                 if !pasa
                     && (franja == central
                         || distancia_celda_segmento(celda, franja) < r2)
@@ -3863,7 +3863,7 @@ fn celda_solida_bajo_circulo_en(
     mejor.map(|(celda, _)| celda)
 }
 
-/// Atajo legacy de la cima (tests de arena M99): la capa de siempre.
+/// Atajo legacy de la cima (tests de arena): la capa de siempre.
 #[cfg(test)]
 pub(super) fn celda_solida_bajo_circulo(mapa: &Mapa, pos: &Pos, extens: i32) -> Option<(i32, i32)> {
     let cima = mapa.estratos().saturating_sub(1);
@@ -3872,7 +3872,7 @@ pub(super) fn celda_solida_bajo_circulo(mapa: &Mapa, pos: &Pos, extens: i32) -> 
 
 /// La primera celda sólida que toca el círculo del proyectil a lo largo
 /// de su paso (`desde` → `hasta`). Sin esto un proyectil rápido
-/// atravesaba un muro de una celda entre dos ticks (M99: el disparo
+/// atravesaba un muro de una celda entre dos ticks (el disparo
 /// directo debe golpear el muro que está en la trayectoria, no el que
 /// queda cerca del punto final).
 pub(super) fn celda_solida_en_trayecto_en(
@@ -3922,7 +3922,7 @@ pub(super) fn celda_solida_en_trayecto_t_en(
 }
 
 /// Vecina de `celda` con menor distancia en el campo de flujo
-/// (M105 C1): el primer paso cuesta abajo hacia el destino que
+/// (C1): el primer paso cuesta abajo hacia el destino que
 /// sembró el campo. Desempate fijo por orden de ejes; `None` si la
 /// celda no alcanza el destino (distancia infinita o ya en él).
 pub(super) fn paso_por_campo(campo: &[u32], ancho: i32, celda: (i32, i32)) -> Option<(i32, i32)> {
@@ -3954,7 +3954,7 @@ pub(super) fn paso_por_campo(campo: &[u32], ancho: i32, celda: (i32, i32)) -> Op
 }
 
 /// Ruta completa desde `desde` hasta `hasta` siguiendo el campo de
-/// flujo (M105 C1): el mismo contrato que `camino_hacia` (centros de
+/// flujo (C1): el mismo contrato que `camino_hacia` (centros de
 /// celda, último waypoint exacto). `None` si no hay descenso.
 fn camino_por_campo(campo: &[u32], ancho: i32, desde: (i32, i32), hasta: Pos) -> Option<Vec<Pos>> {
     let meta = hasta.celda();
@@ -4029,7 +4029,7 @@ pub(super) fn empujar_solape_sep(
     empuje_i: &mut (i64, i64),
     empuje_j: &mut (i64, i64),
 ) {
-    // Plantas distintas no se tocan (M107): el solape XY entre pisos
+    // Plantas distintas no se tocan: el solape XY entre pisos
     // es coincidencia de coordenadas, no contacto.
     if ci.capa != cj.capa {
         return;
@@ -4105,7 +4105,7 @@ fn destino_huida(pos: (i32, i32), objetivo: (i32, i32)) -> (i32, i32) {
 
 /// Destino que pide la IA sin reacciones ni orden: el fijo por
 /// nombre o el lock del `Cercano`. Lo comparten el pre-paso de
-/// navegación (M105 C1) y el steering, para no resolver dos veces.
+/// navegación (C1) y el steering, para no resolver dos veces.
 pub(super) fn destino_perseguir(
     entidad: &Entidad,
     pos_de: &TablaIds,
@@ -4135,7 +4135,7 @@ pub(super) fn destino_perseguir(
     }
 }
 
-/// Destino que pide la intención vigente (M80.5).
+/// Destino que pide la intención vigente.
 pub(super) fn destino_intencion(entidad: &Entidad, pos_de: &TablaIds) -> Option<(i32, i32)> {
     let pos = (entidad.pos.x, entidad.pos.y);
     match entidad.memoria.intencion {

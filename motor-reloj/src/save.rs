@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 67; // v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58 (M113): `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga M106 D6: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 67; // v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -43,7 +43,7 @@ pub struct SaveMvsr {
     pub siguiente_id: u32,
     pub rng_estado: u64,
     pub entidades: Vec<EntidadGuardada>,
-    /// Proyectiles en vuelo (M62 Corte 6a). Ausente en v1/v2.
+    /// Proyectiles en vuelo (Corte 6a). Ausente en v1/v2.
     #[serde(default)]
     pub proyectiles: Vec<ProyectilGuardado>,
     /// Plantillas de proyectil del manifiesto; viajan en el save para
@@ -73,7 +73,7 @@ pub struct SaveMvsr {
     /// binario sigue siendo terreno estático; esto solo guarda el delta.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub casillas: Vec<CasillaGuardada>,
-    /// Drops por celda (v29, M91): sparse; ya no son entidades.
+    /// Drops por celda (v29): sparse; ya no son entidades.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drops: Vec<DropCeldaGuardada>,
     /// Anillo de noticias (v19): el `log` sobrevive a guardar/cargar.
@@ -85,7 +85,7 @@ pub struct SaveMvsr {
 }
 
 /// Ficha sparse de una casilla tocada (v28). La entrada de la pila
-/// (v31, M89) es el índice de estrato; ausente = cima en saves v≤30.
+/// (v31) es el índice de estrato; ausente = cima en saves v≤30.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CasillaGuardada {
@@ -116,13 +116,13 @@ where
     Ok(tile)
 }
 
-/// Drops de una celda (v29, M91): pilas ordenadas por ítem.
+/// Drops de una celda (v29): pilas ordenadas por ítem.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DropCeldaGuardada {
     pub x: i32,
     pub y: i32,
-    /// Planta del drop (v48+, M107 Corte 2); ausente en v≤47 = cima al
+    /// Planta del drop (v48+, Corte 2); ausente en v≤47 = cima al
     /// cargar sobre el mapa. En 0 no serializa: la ausencia ya es 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capa: Option<u16>,
@@ -148,9 +148,9 @@ pub struct EntidadGuardada {
     pub id: u32,
     pub x: i32,
     pub y: i32,
-    /// Capa discreta del cuerpo (v47+, M107). Ausente en v≤46 = 0 al
+    /// Capa discreta del cuerpo (v47+). Ausente en v≤46 = 0 al
     /// parsear; `cargar_sobre` la sube a la cima si la versión es < 47.
-    /// En cero no serializa (D7): la ausencia ya significa 0 en v47.
+    /// En cero no serializa: la ausencia ya significa 0 en v47.
     #[serde(default, skip_serializing_if = "es_cero_u16")]
     pub capa: u16,
     pub vx: i32,
@@ -178,7 +178,7 @@ pub struct EntidadGuardada {
     pub memoria: Option<MemoriaGuardada>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hp: Option<i32>,
-    /// Tope de HP (v23+, M80.10); ausente en v22 y anteriores.
+    /// Tope de HP (v23+); ausente en v22 y anteriores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hp_max: Option<i32>,
     #[serde(default = "radio_por_defecto")]
@@ -258,7 +258,7 @@ pub struct EntidadGuardada {
     /// Puntos de disparo con su estado (v5+; v4 carga vacío).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub torretas: Vec<TorretaGuardada>,
-    /// Blanco manual del actor (v58+, M113): la designación mandaba el
+    /// Blanco manual del actor (v58+): la designación mandaba el
     /// apuntado y el destino de sus torretas; ausente = sin designación.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designacion: Option<u32>,
@@ -280,7 +280,7 @@ pub struct EntidadGuardada {
     /// Acumulador de la generación pasiva (v41+); ausente = 0.
     #[serde(default, skip_serializing_if = "es_cero_u32")]
     pub gen_acum: u32,
-    /// Escudo vigente (v44+); retirado en v52 (purga M106 P2
+    /// Escudo vigente (v44+); retirado en v52 (purga P2
     /// ruta B): solo lectura para migrar saves viejos, nunca se
     /// escribe (la absorcion viaja como var de la entidad).
     #[serde(default, skip_serializing)]
@@ -288,7 +288,7 @@ pub struct EntidadGuardada {
     #[serde(default, skip_serializing)]
     pub escudo_acum: i32,
     /// Resto fraccionario de la autorregen de HP (v45+); retirado
-    /// en v50 (purga M106 D1): solo lectura para migrar saves
+    /// en v50 (purga): solo lectura para migrar saves
     /// viejos, nunca se escribe.
     #[serde(default, skip_serializing)]
     pub regen_hp_acum: i32,
@@ -298,7 +298,7 @@ fn es_cero_u32(valor: &u32) -> bool {
     *valor == 0
 }
 
-/// Memoria del agente (v21+, M80.4): slots de referencia del mismo
+/// Memoria del agente (v21+): slots de referencia del mismo
 /// lugar. Ausente en v20 y anteriores; al cargar, `perseguir_lock` se
 /// migra a `objetivo` y la casa cae a la posición guardada.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,7 +309,7 @@ pub struct MemoriaGuardada {
     pub amenaza: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub casa: Option<[i32; 2]>,
-    /// Intención vigente (v22+, M80.5); ausente = `Quieto`.
+    /// Intención vigente (v22+); ausente = `Quieto`.
     #[serde(default, skip_serializing_if = "es_intencion_quieta")]
     pub intencion: crate::mundo::Intencion,
 }
@@ -333,7 +333,7 @@ pub struct TorretaGuardada {
     pub canon: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disparar: Option<DisparoAutoGuardada>,
-    /// Ataque declarativo (M82, v24+); el legacy `disparar` se migra
+    /// Ataque declarativo (v24+); el legacy `disparar` se migra
     /// al cargar. Ausente en v23 y anteriores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ataque: Option<crate::mundo::AtaqueDef>,
@@ -345,7 +345,7 @@ pub struct TorretaGuardada {
     pub rumbo: i32,
     #[serde(default, skip_serializing_if = "is_cero_u32")]
     pub cooldown: u32,
-    /// Carga acumulada 0..=1024 (v33+, M97); el ataque dispara y la
+    /// Carga acumulada 0..=1024 (v33+); el ataque dispara y la
     /// vuelve a 0. Ausente en saves <=32 = 0.
     #[serde(default, skip_serializing_if = "is_cero")]
     pub carga: i32,
@@ -357,14 +357,14 @@ pub struct TorretaGuardada {
     /// migrar el manual a `EntidadGuardada.designacion`; nunca se escribe.
     #[serde(default, rename = "lock_origen", skip_serializing)]
     pub lock_origen_legado: Option<OrigenLockLegado>,
-    /// Guarda de fuego (v26+, M83): política de contenido; se rehidrata
+    /// Guarda de fuego (v26+): política de contenido; se rehidrata
     /// por def y también viaja para el replay/standalone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuando: Option<vocabulario::events::Condition>,
-    /// Fuego automático encendido (v27+, M83.2); default true.
+    /// Fuego automático encendido (v27+); default true.
     #[serde(default = "verdadero")]
     pub auto: bool,
-    /// Slot/ítem que materializó la torreta (v30+, M92.5b); ausente =
+    /// Slot/ítem que materializó la torreta (v30+); ausente =
     /// torreta base del cuerpo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origen: Option<crate::mundo::OrigenTorreta>,
@@ -450,7 +450,7 @@ pub struct ProyectilGuardado {
     pub y: i32,
     pub vx: i32,
     pub vy: i32,
-    /// Altura en unidades fijas (v49+, M107 Corte 3): 1024 = una capa.
+    /// Altura en unidades fijas (v49+, Corte 3): 1024 = una capa.
     /// Ausente en v≤48 = centro de la cima al cargar sobre manifiesto.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub z: i32,
@@ -458,7 +458,7 @@ pub struct ProyectilGuardado {
     #[serde(default, skip_serializing_if = "es_cero")]
     pub vz: i32,
     pub danio: i32,
-    /// Tipo del daño (v34+, M90); ausente = sin tipo (neutro).
+    /// Tipo del daño (v34+); ausente = sin tipo (neutro).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canal: Option<String>,
     pub ttl: u32,
@@ -475,10 +475,10 @@ pub struct ProyectilGuardado {
     /// orden). El perseguidor (Corte 6b) la usa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<u32>,
-    /// Máscara de dominios del arma (v39+, M106); ausente = sin filtro.
+    /// Máscara de dominios del arma (v39+); ausente = sin filtro.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dominios_ataque: Option<u64>,
-    /// Punto fijo de llegada (v46+, M106); ausente = sin tiro a punto.
+    /// Punto fijo de llegada (v46+); ausente = sin tiro a punto.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destino: Option<[i32; 2]>,
     /// Punto de nacimiento real [x, y] (v59+, 2026-12-22): boca del
@@ -497,44 +497,44 @@ pub struct DefinicionGuardada {
     pub vel: i32,
     pub ttl: u32,
     pub danio: i32,
-    /// Tipo del daño (v34+, M90); ausente = sin tipo (neutro).
+    /// Tipo del daño (v34+); ausente = sin tipo (neutro).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canal: Option<String>,
     #[serde(default = "radio_proyectil_por_defecto")]
     pub radio: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gfx: Option<String>,
-    /// Cadencia de viraje hacia el target (v8+: guiado — M62 Corte 6b);
+    /// Cadencia de viraje hacia el target (v8+: guiado — Corte 6b);
     /// ausente = balístico.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guiado: Option<i32>,
-    /// Colisión del proyectil (v11+, M62 Corte 14): `todo` (default) ·
+    /// Colisión del proyectil (v11+, Corte 14): `todo` (default) ·
     /// `solo_objetivo` · `ninguna`.
     #[serde(default)]
     pub colision: crate::mundo::Colision,
-    /// Rozamiento del proyectil (v20+, M80.3): el mismo eje de inercia
+    /// Rozamiento del proyectil (v20+): el mismo eje de inercia
     /// del cuerpo; ausente en v19 y anteriores = 0.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub fric: i32,
-    /// Rampa de velocidad (v36+, M106): magnitud al nacer y
+    /// Rampa de velocidad (v36+): magnitud al nacer y
     /// aceleración por tick hasta `vel`; ausentes = sin rampa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vel_inicial: Option<i32>,
-    /// Componente vertical al nacer (v49+, M107 Corte 3).
+    /// Componente vertical al nacer (v49+, Corte 3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vel_z_inicial: Option<i32>,
     #[serde(default, skip_serializing_if = "es_cero")]
     pub acel: i32,
-    /// Daño en área al expirar (v25+, M82.2); ausente = sin área.
+    /// Daño en área al expirar (v25+); ausente = sin área.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub al_expirar: Option<crate::mundo::ImpactoArea>,
-    /// Tiro a punto fijo (v46+, M106); ausente = explosión al TTL.
+    /// Tiro a punto fijo (v46+); ausente = explosión al TTL.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub punto_llegada: bool,
-    /// Dispersión del punto (v46+, M106); ausente = tiro exacto.
+    /// Dispersión del punto (v46+); ausente = tiro exacto.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub dispersion: i32,
-    /// Dispersión de velocidad (v46+, M106); ausente = sin variar.
+    /// Dispersión de velocidad (v46+); ausente = sin variar.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub dispersion_vel: i32,
     /// Medio-cono angular (Corte 1 shooter); ausente en saves viejos
@@ -544,7 +544,7 @@ pub struct DefinicionGuardada {
     /// Var de escala de la dispersión (Corte 2 shooter); ausente = ×1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispersion_escala_var: Option<String>,
-    /// Daño a la celda del muro que detiene el proyectil (v32, M99).
+    /// Daño a la celda del muro que detiene el proyectil (v32).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub al_impactar: Option<crate::mundo::DanioCelda>,
     #[serde(default, skip_serializing)]
@@ -658,7 +658,7 @@ impl SaveMvsr {
                     seguir_ruta: entidad.seguir_ruta,
                     ruta_indice: entidad.ruta_indice,
                     // Largo 2 cuando el waypoint vive en la capa de la
-                    // entidad (así un save 2D no se infla, D7); largo 3
+                    // entidad (así un save 2D no se infla); largo 3
                     // solo al cruzar de planta.
                     camino: entidad
                         .camino
@@ -790,7 +790,7 @@ impl SaveMvsr {
             "versión {} no soportada (solo 1 a {VERSION})",
             self.version
         );
-        // Camino por waypoint (M107): largo 2 ([x, y], v≤46 o capa de
+        // Camino por waypoint: largo 2 ([x, y], v≤46 o capa de
         // la entidad) o 3 ([x, y, capa] ≥ 0). Todo lo demás es save
         // corrupto: error duro aquí, jamás un panic al indexar.
         for entidad in &self.entidades {
@@ -872,7 +872,7 @@ impl SaveMvsr {
                 false
             })
             .map(|entidad| {
-                // Migración v57→v58 (M113): el primer lock manual con
+                // Migración v57→v58: el primer lock manual con
                 // blanco de una torreta se vuelve designación del actor.
                 // Varios manuales viejos colapsan al primero (un solo
                 // blanco por actor a partir de v58).
@@ -1103,7 +1103,7 @@ impl SaveMvsr {
         );
         mundo.restaurar_revision(self.revision);
         mundo.ultimo_fin = self.fin.clone();
-        // C4 (purga M106): en standalone no hay spawn_defs; una
+        // C4 (purga): en standalone no hay spawn_defs; una
         // entidad con estado FSM/genera vivo no puede avanzar sin
         // su def. Error duro nombrándola en vez de inercia silenciosa
         // (las entidades sin ese estado cargan con sus campos
@@ -1122,14 +1122,14 @@ impl SaveMvsr {
         Ok(mundo)
     }
 
-    /// Carga el save **sobre un mundo fresco del manifiesto** (M62
-    /// Corte 11): el manifiesto manda en mapa, camino, defs de spawn y
+    /// Carga el save **sobre un mundo fresco del manifiesto** (Corte 11):
+    /// el manifiesto manda en mapa, camino, defs de spawn y
     /// cron; el save manda en estado (tick, rng, entidades). Un `tick`
     /// de cron igual al del save queda pendiente y dispara en el
     /// siguiente paso; uno pasado no se repite (sus spawns ya viajan en
     /// las entidades guardadas).
     pub fn cargar_sobre(&self, manifiesto: Mundo) -> anyhow::Result<Mundo> {
-        // D6 (purga M106): el save es relativo al manifiesto; si trae
+        // (purga): el save es relativo al manifiesto; si trae
         // huella y no coincide con el destino, error duro.
         if !self.manifiesto_hash.is_empty()
             && self.manifiesto_hash != manifiesto.manifiesto_hash
@@ -1155,7 +1155,7 @@ impl SaveMvsr {
         mundo.entidades = partes.entidades;
         mundo.ordenar_objetivos_guardados();
         mundo.restaurar_drops(partes.drops);
-        // Capas (M107): un save v≤46 no trae capa —el cuerpo estaba en
+        // Capas: un save v≤46 no trae capa —el cuerpo estaba en
         // la cima bajo la semántica anterior— y uno v47+ se recorta a
         // la pila del mapa destino (nunca fuera de ella).
         {
@@ -1181,7 +1181,7 @@ impl SaveMvsr {
         {
             // Drops: pre-v48 no traían planta (vivían en la cima) y en
             // v48+ la capa se recorta a la pila del mapa destino,
-            // fusionando por pila si dos capas convergen (M107 C2).
+            // fusionando por pila si dos capas convergen (C2).
             let cima = mundo.capa_superior();
             let viejos = std::mem::take(&mut mundo.drops);
             let mut recortados: BTreeMap<(i32, i32, u16), Vec<ItemStack>> = BTreeMap::new();
@@ -1214,7 +1214,7 @@ impl SaveMvsr {
             .collect();
         for entidad in &mut mundo.entidades {
             let Some(cuerpo) = entidad.def.as_ref().and_then(|def| spawn_defs.get(def)) else {
-                // C4 (purga M106): sin la def en el manifiesto, el
+                // C4 (purga): sin la def en el manifiesto, el
                 // estado FSM/genera de la entidad no puede avanzar
                 // (quedaria inerte en silencio). Error duro con el
                 // nombre de la def, no no-op. Sin ese estado, la
@@ -1261,9 +1261,9 @@ impl SaveMvsr {
             entidad.vista_presupuesto = cuerpo.vista_presupuesto;
             entidad.resistencias = cuerpo.resistencias.clone();
             // La config de contenedores es contenido; el estado (ítems)
-            // manda desde el save (M92.2).
+            // manda desde el save.
             entidad.contenedores_def = cuerpo.contenedores_def.clone();
-            // M82: el ataque es def del contenido; el save manda en el
+            // El ataque es def del contenido; el save manda en el
             // estado (rumbo/cooldown/lock). Un save v23 sin `ataque`
             // hereda el ataque nuevo del manifiesto (p. ej. el puño
             // instantáneo de un cuerpo)) en vez de perderlo. La migración de
@@ -1309,7 +1309,7 @@ impl SaveMvsr {
             // vida actual (el QA cargó hp 14 con tope 10 y el vendaje le
             // bajó 4). Un save con `hp_max` explícito conserva esa base:
             // la vida puede superarla por un modificador de equipo y el
-            // efectivo (M92.4) lo explica.
+            // efectivo lo explica.
             let base = entidad.hp_max.or(cuerpo.hp_max.or(cuerpo.hp));
             entidad.hp_max = base.map(|max| {
                 if entidad.hp_max.is_some() {
@@ -1323,13 +1323,13 @@ impl SaveMvsr {
         // ordenada para la búsqueda binaria de `EvalCercano`.
         mundo.ordenar_objetivos_guardados();
         // Las torretas de arma son estado derivado del equipo: se
-        // reconstruyen con la config fresca del manifiesto (M92.5b).
+        // reconstruyen con la config fresca del manifiesto.
         let ids: Vec<Id> = mundo.entidades.iter().map(|entidad| entidad.id).collect();
         for id in ids {
             mundo.reconciliar_torretas(id);
         }
         mundo.proyectiles = partes.proyectiles;
-        // Proyectiles (M107 Corte 3): pre-v49 no traían altura —van al
+        // Proyectiles (Corte 3): pre-v49 no traían altura —van al
         // centro de la cima— y toda altura se recorta a la pila destino.
         {
             let cima = mundo.capa_superior();
@@ -1759,7 +1759,7 @@ mod pruebas {
         assert_eq!(cargado.siguiente_id, mundo.siguiente_id);
         assert_eq!(cargado.entidades, mundo.entidades);
         assert_eq!(cargado.proyectiles, mundo.proyectiles);
-        assert_eq!(cargado.plantillas_proy, Vec::new(), "D6: las defs nunca viajan en el save");
+        assert_eq!(cargado.plantillas_proy, Vec::new(), "Las defs nunca viajan en el save");
         assert_eq!(cargado.nombres, mundo.nombres);
         assert_eq!(cargado.vars_globales_def, mundo.vars_globales_def);
         assert_eq!(cargado.vars, mundo.vars);
@@ -2327,22 +2327,22 @@ mod pruebas {
             schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
                 ["properties"]["danio"]["minimum"],
             0,
-            "M99: `al_expirar` acepta danio 0 con celdas"
+            "`al_expirar` acepta danio 0 con celdas"
         );
         assert!(
             schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
                 ["anyOf"]
                 .is_array(),
-            "M99: `al_expirar` exige danio > 0 o celdas"
+            "`al_expirar` exige danio > 0 o celdas"
         );
         assert!(
             schema["properties"]["plantillas_proy"]["items"]["properties"]["al_impactar"]
                 .is_object(),
-            "el schema declara al_impactar (v32, M99)"
+            "el schema declara al_impactar (v32)"
         );
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["carga"].is_object(),
-            "el schema declara carga (v33, M97)"
+            "el schema declara carga (v33)"
         );
         assert_eq!(
             schema["$defs"]["torretaGuardada"]["properties"]["carga"]["maximum"],
@@ -2352,13 +2352,13 @@ mod pruebas {
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["carga"]
                 .is_object(),
-            "el schema declara la curva de carga del ataque (M97)"
+            "el schema declara la curva de carga del ataque"
         );
         assert!(
             schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
                 ["properties"]["celdas"]
                 .is_object(),
-            "el schema declara las celdas del área (v32, M99)"
+            "el schema declara las celdas del área (v32)"
         );
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["cuando"].is_object(),
@@ -2370,7 +2370,7 @@ mod pruebas {
         );
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["origen"].is_object(),
-            "el schema declara el origen del arma (v30, M92.5b)"
+            "el schema declara el origen del arma (v30)"
         );
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["descanso"].is_object(),
@@ -2392,12 +2392,12 @@ mod pruebas {
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["area"]
                 .is_object(),
-            "el schema declara el área instantánea (v30, M92.5)"
+            "el schema declara el área instantánea (v30)"
         );
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["centro"]
                 .is_object(),
-            "el schema declara el centro del área (v30, M92.5)"
+            "el schema declara el centro del área (v30)"
         );
         assert_eq!(
             schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]
@@ -2411,7 +2411,7 @@ mod pruebas {
         );
         assert!(
             schema["properties"]["casillas"]["items"]["properties"]["entrada"].is_object(),
-            "el schema declara la entrada de la pila (v31, M89)"
+            "el schema declara la entrada de la pila (v31)"
         );
         assert!(
             schema["properties"]["drops"]["items"]["properties"]["items"].is_object(),
@@ -2474,7 +2474,7 @@ mod pruebas {
         let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
         assert_eq!(cargado.proyectiles().len(), 1);
         assert_eq!(cargado.proyectiles()[0].def_id, "piedra");
-        assert!(cargado.plantillas_proy().is_empty(), "D6: las defs nunca viajan en el save");
+        assert!(cargado.plantillas_proy().is_empty(), "Las defs nunca viajan en el save");
         assert_eq!(cargado.entidades()[0].hp, Some(3));
         assert_eq!(cargado.entidades()[0].radio, 500);
     }
@@ -2604,7 +2604,7 @@ mod pruebas {
 
     #[test]
     fn el_save_v21_carga_memoria_sin_intencion() {
-        // v21 tiene `memoria` pero no `intencion` (M80.5): el default es
+        // v21 tiene `memoria` pero no `intencion`: el default es
         // `Quieto`; el resto de los slots se conserva.
         let texto = r#"{"tipo":"mvsr-save","version":21,"tick":1,"semilla":7,"siguiente_id":2,"rng_estado":9,"entidades":[{"id":0,"x":0,"y":0,"vx":0,"vy":0,"memoria":{"objetivo":1,"casa":[0,0]}},{"id":1,"x":1024,"y":0,"vx":0,"vy":0}]}"#;
         let mundo = SaveMvsr::from_str(texto).unwrap().cargar().unwrap();
@@ -2617,7 +2617,7 @@ mod pruebas {
 
     #[test]
     fn save_v23_con_plantilla_muerta_hereda_el_ataque_del_def() {
-        // Un juego perdió sus plantillas en M82: un save v23 que migra
+        // Un juego perdió sus plantillas en un save v23 que migra
         // `disparar` a `Proyectil("mordida")` apunta a un id que el
         // manifiesto ya no declara. Debe caer al ataque nuevo del def,
         // no quedarse con un ataque que no resuelve.
@@ -2727,7 +2727,7 @@ mod pruebas {
 
     #[test]
     fn cargar_sobre_con_def_ausente_es_error_duro_c4() {
-        // C4 (purga M106): una entidad cuya def no existe en el
+        // C4 (purga): una entidad cuya def no existe en el
         // manifiesto aborta la carga nombrándola; nada de politicas
         // inertes en silencio.
         let cuerpo_obrero = Cuerpo {
@@ -2763,7 +2763,7 @@ mod pruebas {
 
     #[test]
     fn cargar_standalone_con_estado_fsm_sin_def_es_error_duro_c4() {
-        // C4 (purga M106): en standalone, una entidad con fsm_ticks
+        // C4 (purga): en standalone, una entidad con fsm_ticks
         // vivo y sin spawn_defs no puede avanzar su FSM: error duro
         // nombrando la def, en vez de quedarse inerte.
         let mut mundo = Mundo::nuevo(1);

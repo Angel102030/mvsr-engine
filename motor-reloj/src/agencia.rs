@@ -193,7 +193,7 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
             };
             h.u64(lock_word);
         }
-        // Estado M79 (M79.1): bando y camino.
+        // Estado: bando y camino.
         h.opt_bytes(e.bando.as_deref().map(|b| b.as_bytes()));
         h.u64(e.camino.len() as u64);
         for pos in &e.camino {
@@ -227,7 +227,7 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
         h.bytes(k.as_bytes());
         h.i64(**val);
     }
-    // Stocks por bando (M79): `revision` también los ve.
+    // Stocks por bando: `revision` también los ve.
     let stocks = mundo.stocks_ref();
     let mut bandos: Vec<_> = stocks.iter().collect();
     bandos.sort_unstable_by(|a, b| a.0.cmp(b.0));
@@ -242,7 +242,7 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
             h.i64(*cantidad);
         }
     }
-    // Casillas sparse (M86/M89): el override de tile, su entrada y sus
+    // Casillas sparse: el override de tile, su entrada y sus
     // vars son observables; dos capas de la misma celda son dos fichas.
     for ((x, y, entrada), casilla) in mundo.casillas() {
         h.i32(x);
@@ -296,7 +296,7 @@ pub enum TargetRef {
     Mismo,
     /// Otro cuerpo del mundo.
     Entidad(u32),
-    /// Una posición/celda del mundo (construcción, M84).
+    /// Una posición/celda del mundo (construcción).
     Pos(Pos),
 }
 
@@ -321,7 +321,7 @@ pub enum Accion {
         /// Id del ataque declarado (presentación/oferta estable).
         ataque: String,
     },
-    /// Disparo libre a un punto exacto en unidades 1024 (M100): el
+    /// Disparo libre a un punto exacto en unidades 1024: el
     /// cliente FPS manda el cursor, no el centro de la celda; el
     /// comando de celda es un atajo que arma un punto en el centro. Sin
     /// lock.
@@ -331,8 +331,8 @@ pub enum Accion {
         pos: Pos,
     },
     Usar { item: String },
-    /// Usar un ítem sobre una celda elegida por el cliente (M98): el
-    /// target va en el id, como `Engendrar` (M84); no se publica una
+    /// Usar un ítem sobre una celda elegida por el cliente: el
+    /// target va en el id, como `Engendrar`; no se publica una
     /// oferta por celda.
     UsarEnCelda { item: String, x: i32, y: i32 },
     Tomar {
@@ -340,7 +340,7 @@ pub enum Accion {
         contenedor: String,
         item: String,
     },
-    /// Tomar un stack del mapa de drops de una celda (M91). La celda
+    /// Tomar un stack del mapa de drops de una celda. La celda
     /// está a Chebyshev 1 del actor; el ejecutor revalida.
     TomarCelda {
         x: i32,
@@ -352,21 +352,20 @@ pub enum Accion {
         contenedor: String,
         item: String,
     },
-    /// Mover un ítem a un contenedor con `equipo: true` (M92.3). El
+    /// Mover un ítem a un contenedor con `equipo: true`. El
     /// contenedor viene resuelto por el catálogo; el ejecutor revalida
     /// que siga siendo de equipo y que acepte.
     Equipar { contenedor: String, item: String },
-    /// Sacar un ítem de un contenedor de equipo a la bolsa `principal`
-    /// (M92.3).
+    /// Sacar un ítem de un contenedor de equipo a la bolsa `principal`.
     Desequipar { contenedor: String, item: String },
-    /// Elaborar una receta de una estación (M80.8): consume la bolsa
+    /// Elaborar una receta de una estación: consume la bolsa
     /// `principal` del actor y produce en ella; las `vars` de la receta
     /// se aplican a la pizarra global.
     Elaborar { estacion: Id, receta: String },
     /// Engendrar una obra declarada por el actor a cambio de su var
-    /// global (M84): la posición es el objetivo de la oferta.
+    /// global: la posición es el objetivo de la oferta.
     Engendrar { def: String, pos: Pos },
-    /// Oferta declarada por el tile de una celda (M87.3): `oferta` es el
+    /// Oferta declarada por el tile de una celda: `oferta` es el
     /// id estable dentro de ese tile y las acciones operan sobre (x,y).
     Celda { x: i32, y: i32, oferta: String },
 }
@@ -446,7 +445,7 @@ impl Accion {
     }
 }
 
-/// Por qué una acción válida no se publica como ejecutable (M93). El
+/// Por qué una acción válida no se publica como ejecutable. El
 /// motor manda tokens; el cliente los traduce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motivo {
@@ -498,7 +497,7 @@ impl Motivo {
     }
 }
 
-/// Acción válida que el catálogo no publica como ejecutable (M93). No se
+/// Acción válida que el catálogo no publica como ejecutable. No se
 /// ejecuta: el cliente la pinta con su motivo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfertaBloqueada {
@@ -524,14 +523,14 @@ impl OfertaBloqueada {
 }
 
 /// Catálogo de un actor: lo ejecutable y lo que el cliente necesita
-/// entender (M93). La IA/ejecución usan solo `ejecutables`.
+/// entender. La IA/ejecución usan solo `ejecutables`.
 #[derive(Debug, Clone, Default)]
 pub struct Catalogo {
     pub ejecutables: Vec<Oferta>,
     pub bloqueadas: Vec<OfertaBloqueada>,
 }
 
-/// Una oferta publicada por el mundo (M62 Corte 20): handy binario a
+/// Una oferta publicada por el mundo (Corte 20): handy binario a
 /// pedir, sin vista — las etiquetas son del cliente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Oferta {
@@ -559,11 +558,11 @@ impl Oferta {
 
 // ---------- El catálogo por actor ----------
 
-/// Radio de interacción de contenedores: 3 celdas (M62 Content 3).
+/// Radio de interacción de contenedores: 3 celdas (Content 3).
 const RADIO_INTERACCION: i64 = 3 * 1024;
 
 fn en_alcance(origen: &crate::mundo::Entidad, otro: &crate::mundo::Entidad) -> bool {
-    // Otra planta es otro sitio (M107 Corte 2): sin modo Z todos
+    // Otra planta es otro sitio (Corte 2): sin modo Z todos
     // viven en la cima y esta guarda no muerde.
     if origen.capa != otro.capa {
         return false;
@@ -573,7 +572,7 @@ fn en_alcance(origen: &crate::mundo::Entidad, otro: &crate::mundo::Entidad) -> b
     dx * dx + dy * dy <= RADIO_INTERACCION * RADIO_INTERACCION
 }
 
-/// Alcance de una oferta de celda (M87.3): la celda del avatar o una de
+/// Alcance de una oferta de celda: la celda del avatar o una de
 /// sus 8 vecinas. Es interacción, no un radio de percepción.
 const ALCANCE_CELDA: i32 = 1;
 
@@ -584,7 +583,7 @@ fn celda_en_alcance(origen: &crate::mundo::Entidad, x: i32, y: i32) -> bool {
 
 /// Claves de una bolsa en orden estable: el catálogo no puede heredar el
 /// orden aleatorio de `HashMap` (dos corridas idénticas deben publicar lo
-/// mismo; QA M87.3).
+/// mismo; QA).
 fn claves_ordenadas<V>(bolsa: &HashMap<String, V>) -> Vec<&str> {
     let mut claves: Vec<&str> = bolsa.keys().map(String::as_str).collect();
     claves.sort_unstable();
@@ -595,7 +594,7 @@ fn tiene_item(origen: &crate::mundo::Entidad, item: &str, count: u32) -> bool {
     origen.tiene_item(item, count)
 }
 
-/// Requisito de una oferta (M87.3): `has_item` contra la bolsa del
+/// Requisito de una oferta: `has_item` contra la bolsa del
 /// actor y las composiciones de var global que ya evalúa el mundo.
 fn cumple_requisito(
     mundo: &Mundo,
@@ -626,7 +625,7 @@ fn bolsa_alcanza(
         .all(|(item, cantidad)| tiene_item(origen, item, *cantidad))
 }
 
-/// Consume un coste del inventario del actor (M92.2): suma todas las
+/// Consume un coste del inventario del actor: suma todas las
 /// bolsas en orden determinista (`principal` primero). Los llamadores
 /// validan antes; el núcleo compartido es `Mundo::consumir_en_bolsas`.
 fn consumir_bolsa(
@@ -663,7 +662,7 @@ pub fn validar_oferta_celda(
     if !celda_en_alcance(origen, x, y) {
         return Err("fuera_de_alcance");
     }
-    // La oferta vive en el tile de la planta del actor (M107 Corte 2);
+    // La oferta vive en el tile de la planta del actor (Corte 2);
     // sin modo Z eso es la cima de siempre.
     let tile_id = if mundo.capas_z() {
         mundo.tile_en_capa(x, y, origen.capa)
@@ -692,7 +691,7 @@ pub fn validar_oferta_celda(
                 return Err("no_registrado");
             }
             // Sin `entrada` la var es de la cima (la que declara la
-            // oferta); con `entrada`, de la capa destino (M89).
+            // oferta); con `entrada`, de la capa destino.
             let objetivo = match entrada {
                 Some(entrada) => {
                     let id = mundo.tile_en(x, y, *entrada).ok_or("no_registrado")?;
@@ -765,7 +764,7 @@ pub fn oferta_celda(
 }
 
 /// Primer cuerpo que el proyectil de un ataque `todo` tocaría en el
-/// segmento actor→blanco (M80.10): si no es el blanco, la oferta es una
+/// segmento actor→blanco: si no es el blanco, la oferta es una
 /// mentira (el tiro pega al de adelante). Los radios son los del
 /// proyectil y del cuerpo, como en la colisión real.
 fn primer_cuerpo_en_linea(
@@ -803,7 +802,7 @@ fn primer_cuerpo_en_linea(
         if !crate::mundo::admite_dominio_ataque(ataque.dominios_ataque, entidad.dominios) {
             continue;
         }
-        // Otra planta no se interpone en el tiro (M107 Corte 2).
+        // Otra planta no se interpone en el tiro (Corte 2).
         if entidad.capa != objetivo.capa {
             continue;
         }
@@ -820,7 +819,7 @@ fn primer_cuerpo_en_linea(
     mejor.map(|(_, id)| id)
 }
 
-/// Catálogo del actor ahora (M62 Corte 20): la fuente única de acciones
+/// Catálogo del actor ahora (Corte 20): la fuente única de acciones
 /// discretas — el estado lo publica tal cual y el ejecutor lo consulta
 /// al validar. Mover/apuntar no entran: son intenciones del driver.
 pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
@@ -835,19 +834,19 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
     let mut ofertas = Vec::new();
     let mut bloqueadas = Vec::new();
 
-    // Atacar se publica por torreta/ataque declarado (M82). El
-    // `disparar` legacy murió en M82.1c; los saves v23 migran al cargar.
+    // Atacar se publica por torreta/ataque declarado. El
+    // `disparar` legacy se retiró; los saves v23 migran al cargar.
     for (torreta_idx, torreta) in origen.torretas.iter().enumerate() {
         let Some(ataque) = torreta.ataque_efectivo() else {
             continue;
         };
         // El cooldown/guarda/carga/costo no publican ejecutable, pero
-        // sí explican por qué no (M93): la oferta bloqueada lleva el
+        // sí explican por qué no: la oferta bloqueada lleva el
         // blanco válido. Mismo predicado que la proyección de
         // capacidades y que el cobro del disparo manual.
         let motivo_ataque = motivo_disparo(mundo, origen, torreta_idx);
         // La oferta promete daño: contacto (si la colisión lo deja
-        // pegar) o área al expirar (M82.2). Un `ninguna` con área sí
+        // pegar) o área al expirar. Un `ninguna` con área sí
         // es oferta; un `ninguna` sin área no.
         let (_, colision) = ataque.datos(mundo);
         if !ataque.dana_algo(mundo) {
@@ -888,7 +887,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             }
             // El arma no daña otros dominios: prometer ese blanco
             // sería una oferta que miente (mismo predicado que el
-            // targeting de torretas, M106).
+            // targeting de torretas).
             if !crate::mundo::admite_dominio_ataque(ataque.dominios_ataque, otro.dominios) {
                 continue;
             }
@@ -909,7 +908,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             let distancia2 = dx * dx + dy * dy;
             if distancia2 > alcance * alcance {
                 // Se guarda el visible más cercano para explicarlo solo
-                // si no hay ningún blanco en rango (M95); la FOV manda.
+                // si no hay ningún blanco en rango; la FOV manda.
                 if mundo.linea_visible_en_presupuesto(
                     origen.vista,
                     origen.vista_presupuesto,
@@ -924,7 +923,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
                 continue;
             }
             // Entre plantas no hay transparencia que valga para un
-            // golpe instantáneo (M107 Corte 2): el rayo no cruza la
+            // golpe instantáneo (Corte 2): el rayo no cruza la
             // losa; `solo_objetivo` sigue transparente dentro del plano.
             if mundo.capas_z()
                 && otro.capa != origen.capa
@@ -940,7 +939,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
                 continue;
             }
             // `todo` exige línea de tiro (vista + paso físico) y primer
-            // cuerpo; el resto de colisiones es transparente (D6).
+            // cuerpo; el resto de colisiones es transparente.
             if colision == crate::mundo::Colision::Todo {
                 if !mundo.linea_de_tiro_en_presupuesto(
                     origen.vista,
@@ -989,7 +988,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
     // Containers (Content 2): usar lo propio y tomar/depositar de otras
     // bolsas. Solo se publica lo que el runtime sabe ejecutar.
     // Usar desde cualquier contenedor: el ítem se ofrece una vez y el
-    // ejecutor lo consume del primer contenedor determinista (M92.2).
+    // ejecutor lo consume del primer contenedor determinista.
     let mut usables: BTreeSet<&str> = BTreeSet::new();
     for bolsa in origen.contenedores.values() {
         usables.extend(bolsa.keys().map(String::as_str));
@@ -1025,7 +1024,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             let bolsa = &otro.contenedores[contenedor];
             for item in claves_ordenadas(bolsa) {
                 // Solo se publica lo ejecutable: la principal del actor
-                // debe aceptar el ítem (M92.2).
+                // debe aceptar el ítem.
                 if let Err(codigo) = mundo.puede_transferir(
                     otro.id,
                     contenedor,
@@ -1057,7 +1056,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             }
         }
     }
-    // Drops del suelo (M91): la celda del actor y sus 8 vecinas. El
+    // Drops del suelo: la celda del actor y sus 8 vecinas. El
     // mismo ítem ya viene agregado por el mapa; el id lleva la celda.
     let (ox, oy) = origen.pos.celda();
     for dx in -1..=1 {
@@ -1127,7 +1126,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             }
         }
     }
-    // Mover entre bolsas propias (M92.2/M92.7): `Depositar` sobre el
+    // Mover entre bolsas propias: `Depositar` sobre el
     // propio actor. El equipo sigue siendo `Equipar`/`Desequipar`.
     for item in &depositables {
         let Some(desde) = origen.contenedor_comun_con_item(item) else {
@@ -1155,7 +1154,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             ofertas.push(Oferta::nueva(accion, audiencia, revision));
         }
     }
-    // Equipo (M92.3): las bolsas con `equipo: true` son slots. Se
+    // Equipo: las bolsas con `equipo: true` son slots. Se
     // ofrece equipar cada ítem que quepa en un slot y desequipar lo que
     // ya está puesto; el destino lo resuelve el catálogo (determinista)
     // y el ejecutor revalida.
@@ -1211,7 +1210,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
                 .find(|nombre| origen.es_equipo(nombre))
             {
                 // Ningún slot acepta el ítem por tags: se explica con el
-                // primer slot de equipo (M93, NoAcepta).
+                // primer slot de equipo (NoAcepta).
                 bloqueadas.push(OfertaBloqueada::nueva(
                     Accion::Equipar {
                         contenedor,
@@ -1253,7 +1252,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             ofertas.push(Oferta::nueva(accion, audiencia, revision));
         }
     }
-    // Recetas de estación (M80.8): solo se publica la que el actor puede
+    // Recetas de estación: solo se publica la que el actor puede
     // pagar con su inventario; el ejecutor re-valida y aplica.
     for otro in mundo.entidades().iter().filter(|e| e.id != actor) {
         if otro.recetas.is_empty() || !en_alcance(origen, otro) {
@@ -1286,7 +1285,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             }
         }
     }
-    // Ofertas de celda al alcance (M93): la celda del actor y sus 8
+    // Ofertas de celda al alcance: la celda del actor y sus 8
     // vecinas, como el catálogo por celda, pero visibles en `ofertas`.
     for dx in -1..=1 {
         for dy in -1..=1 {
@@ -1424,7 +1423,7 @@ pub struct CostoCapacidad {
     pub n: i64,
 }
 
-/// Carga acumulable de una torreta (M97): el cliente pinta progreso
+/// Carga acumulable de una torreta: el cliente pinta progreso
 /// con `actual/1024`; el ritmo de llenado es del motor, no del pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CargaCapacidad {
@@ -1467,7 +1466,7 @@ pub struct CapacidadVista {
     /// Radio del área del ataque en unidades 1024 (preview); el
     /// radio ya no vive en el pack.
     pub area_radio: Option<i32>,
-    /// Alcance autoritativo del ataque en unidades 1024 (M113); solo
+    /// Alcance autoritativo del ataque en unidades 1024; solo
     /// capacidades `disparar`. El FE capa el retículo con esto.
     pub alcance: Option<i32>,
     /// Punto central de caída sin dispersión de un proyectil de mecha
@@ -1498,7 +1497,7 @@ pub struct VarLimiteVista {
     pub max: Option<i64>,
 }
 
-/// Designación manual del actor (M113): blanco elegido, si alguna
+/// Designación manual del actor: blanco elegido, si alguna
 /// torreta puede usarlo este tick, motivo estable cuando ninguna y
 /// torretas válidas. El FE pinta anillo/chip y no recalcula reglas.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1843,15 +1842,15 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
     })
 }
 
-// ---------- Utility (M80.5) ----------
+// ---------- Utility ----------
 
 /// Puntúa el catálogo del actor con sus `utilidad.pesos` y devuelve la
 /// mejor oferta ejecutable; el consumidor (driver/IA) la ejecuta con
 /// `ejecutar_oferta`, el mismo camino que el humano. Los rasgos salen
-/// del ataque/torreta de la propia oferta (M82): daño efectivo y
+/// del ataque/torreta de la propia oferta: daño efectivo y
 /// alcance declarado. Sin oferta con score > 0, no hay acción (el no-op
 /// es implícito). Empate: orden del catálogo (determinista).
-/// Oferta de construcción para una celda concreta (M84): exige que el
+/// Oferta de construcción para una celda concreta: exige que el
 /// actor declare la obra, que su var global alcance y que la def pueda
 /// nacer fuera del camino. El catálogo no la publica porque la posición
 /// la elige el cliente; el id lleva la celda.
@@ -1880,7 +1879,7 @@ pub fn validar_engendrar(
     Ok(())
 }
 
-/// Oferta de uso dirigido para una celda concreta (M98). El catálogo no
+/// Oferta de uso dirigido para una celda concreta. El catálogo no
 /// la publica porque la celda la elige el cliente; el id la lleva.
 pub fn oferta_usar_en_celda(
     mundo: &Mundo,
@@ -1905,7 +1904,7 @@ pub fn oferta_usar_en_celda(
     ))
 }
 
-/// Oferta de construcción para una celda concreta (M84). El catálogo no
+/// Oferta de construcción para una celda concreta. El catálogo no
 /// la publica porque la posición la elige el cliente; el id la lleva.
 pub fn oferta_engendrar(mundo: &Mundo, actor: Id, def: &str, pos: Pos) -> Option<Oferta> {
     validar_engendrar(mundo, actor, def, pos).ok()?;
@@ -1923,8 +1922,8 @@ pub fn oferta_engendrar(mundo: &Mundo, actor: Id, def: &str, pos: Pos) -> Option
     ))
 }
 
-/// Disparo libre contra una celda (M99): el cliente elige el punto, como
-/// `UsarEnCelda` (M98); el catálogo no publica una oferta por celda. La
+/// Disparo libre contra una celda: el cliente elige el punto, como
+/// `UsarEnCelda`; el catálogo no publica una oferta por celda. La
 /// torreta y el ataque tienen que ser los frescos; el ejecutor revalida.
 pub fn oferta_disparo_en_celda(
     mundo: &Mundo,
@@ -1944,7 +1943,7 @@ pub fn oferta_disparo_en_celda(
     )
 }
 
-/// Disparo libre contra un punto exacto en unidades 1024 (M100): el
+/// Disparo libre contra un punto exacto en unidades 1024: el
 /// driver FPS manda el cursor; el catálogo no publica una oferta por
 /// punto. Es la única acción de disparo libre; la celda es el atajo.
 pub fn oferta_disparo_en_punto(
@@ -1971,7 +1970,7 @@ pub fn oferta_disparo_en_punto(
 }
 
 /// Motivo del último rechazo de un punto, para que el cliente/QA no
-/// reciba un “no hay arma” genérico (M99-DISPARAR-DETALLE).
+/// reciba un “no hay arma” genérico (DISPARAR-DETALLE).
 pub fn motivo_disparo_en_punto(
     mundo: &Mundo,
     actor: Id,
@@ -2022,7 +2021,7 @@ fn validar_disparo_torreta(
     Ok((entidad.pos, ataque.alcance))
 }
 
-/// Punto exacto dentro del mapa y del alcance/rumbo (M100).
+/// Punto exacto dentro del mapa y del alcance/rumbo.
 fn validar_disparo_en_punto(
     mundo: &Mundo,
     actor: Id,
@@ -2189,7 +2188,7 @@ fn accion_engendrar_desde_id(id: &str) -> Option<(String, Pos)> {
 }
 
 /// `usar:<item>:pos:<x>:<y>` → (item, x, y). El target lo elige el
-/// cliente (M98); el motor lo revalida contra el ítem y el terreno.
+/// cliente; el motor lo revalida contra el ítem y el terreno.
 fn accion_usar_desde_id(id: &str) -> Option<(String, i32, i32)> {
     let resto = id.strip_prefix("usar:")?;
     let (item, coords) = resto.rsplit_once(":pos:")?;
@@ -2224,7 +2223,7 @@ fn accion_celda_desde_id(id: &str) -> Option<(i32, i32, String)> {
 }
 
 /// Prepara el disparo libre de una torreta hacia un destino ya
-/// validado (M100): fija `lock = None`, cobra la cadencia, apunta y
+/// validado: fija `lock = None`, cobra la cadencia, apunta y
 /// devuelve la orden. **No avanza el tick**: el driver la encola en su
 /// acumulador fijo; `ejecutar_accion` da el paso después.
 pub fn preparar_disparo_en_punto(
@@ -2265,7 +2264,7 @@ pub fn preparar_disparo_en_punto(
     if let Some(entidad) = mundo.entidades.iter_mut().find(|e| e.id == actor) {
         // La cadencia la cobra el motor al ejecutar la orden (2026-12-12);
         // pre-cobrarla aqui la haria rebotar en la aceptacion manual.
-        // Tiro libre a punto (M100): suelta la designación manual (M113)
+        // Tiro libre a punto: suelta la designación manual
         // para que el disparo no se re-dirija al blanco designado.
         entidad.designacion = None;
         if let Some(torreta) = entidad.torretas.get_mut(torreta) {
@@ -2281,9 +2280,9 @@ pub fn preparar_disparo_en_punto(
     })
 }
 
-/// Dispara una torreta hacia un destino ya validado (M100) y da el
+/// Dispara una torreta hacia un destino ya validado y da el
 /// paso: el camino de la oferta directa, que no encola.
-/// Prepara un ataque manual contra `objetivo` (M82/M101): busca la
+/// Prepara un ataque manual contra `objetivo`: busca la
 /// oferta fresca, cobra lock/cooldown, apunta la torreta y aplica el
 /// golpe instantáneo o devuelve la orden de proyectil. **No avanza el
 /// tick**: el driver la encola en su acumulador fijo y `ejecutar_oferta`
@@ -2373,7 +2372,7 @@ fn preparar_ataque_accion(
     let cadencia = ataque_actual.cadencia;
     if let Some(entidad) = mundo.entidades.iter_mut().find(|e| e.id == actor) {
         // Atacar es un objetivo explícito: manda sobre la designación
-        // manual persistente y la suelta (M113).
+        // manual persistente y la suelta.
         entidad.designacion = None;
         if let Some(torreta) = entidad.torretas.get_mut(torreta) {
             torreta.lock = Some(objetivo);
@@ -2457,8 +2456,8 @@ pub enum Preparada {
 /// aplicar efectos inmediatos** (lock/cooldown/daño instantáneo,
 /// consumo/producción de `Elaborar`/`Celda`). `Preparada::Inmediata`
 /// marca esas ofertas: el llamador debe tratar prepare como **commit**
-/// y hacer un `Mundo::paso` al final (o decidir un prepare puro en
-/// M104.1). La revisión no cambia entre prepares; `revision_obsoleta`
+/// y hacer un `Mundo::paso` al final (o decidir un prepare puro).
+/// La revisión no cambia entre prepares; `revision_obsoleta`
 /// se chequea contra el mundo vigente.
 pub fn preparar_accion(
     mundo: &mut Mundo,
@@ -3140,7 +3139,7 @@ mod tests {
         assert_eq!(propio.designacion, None);
     }
 
-    /// M80.10 (QA B1): una oferta de ataque no puede prometer un blanco
+    /// (QA B1): una oferta de ataque no puede prometer un blanco
     /// dentro de un muro o detrás de uno; el proyectil muere antes.
     #[test]
     fn atacar_no_ofrece_blancos_detras_de_muro_o_en_celda_solida() {
@@ -3233,7 +3232,7 @@ mod tests {
         );
     }
 
-    /// M80.10 (QA): atacar a quemarropa no puede devolver ok sin dañar.
+    /// (QA): atacar a quemarropa no puede devolver ok sin dañar.
     /// El fixture usa un proyectil corto (un ataque instantáneo ya pega en el tick);
     /// el blanco en la misma celda debe recibir el impacto por el
     /// barrido de colisión.

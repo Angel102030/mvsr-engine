@@ -2,7 +2,7 @@
   "id": "lab_dominios_mvsr",
   "name": "Lab: dominios de paso (MVS-R)",
   "version": "0.1.0",
-  "description": "M88: un río separa el mapa. El caminante (tierra) no puede cruzarlo; el ave (vuelo) sí. El prado usa el fallback `blocks` y el muro sigue bloqueando a todos. La máscara del cuerpo se rehidrata por def al cargar.",
+  "description": "Un río separa el mapa. El caminante (tierra) no puede cruzarlo; el ave (vuelo) sí. El prado usa el fallback `blocks` y el muro sigue bloqueando a todos. La máscara del cuerpo se rehidrata por def al cargar.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,
@@ -48,5 +48,5 @@
     ]
   },
   "ayuda": "`mover 1 2 3` cruza el río (el ave vuela); `mover 0 1 3` responde que el caminante no tiene camino.",
-  "_comentario": "M88: cliente de dominios de paso. El río se declara una vez en `dominios` y cada cuerpo elige su conjunto; el prado conserva `blocks:false` como fallback legacy."
+  "_comentario": "Cliente de dominios de paso. El río se declara una vez en `dominios` y cada cuerpo elige su conjunto; el prado conserva `blocks:false` como fallback legacy."
 }

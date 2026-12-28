@@ -2,7 +2,7 @@
   "id": "lab_recetas_mvsr",
   "name": "Lab: recetas de estación (MVS-R)",
   "version": "0.1.0",
-  "description": "M80.8: una estación con `recetas` publica ofertas de elaboración al catálogo del actor. La mesa consume rama×2 + fibra y produce una antorcha; `calentarse` consume madera y aplica `frio = 0`. El ejecutor re-valida, cobra y produce en la bolsa del actor.",
+  "description": "Una estación con `recetas` publica ofertas de elaboración al catálogo del actor. La mesa consume rama×2 + fibra y produce una antorcha; `calentarse` consume madera y aplica `frio = 0`. El ejecutor re-valida, cobra y produce en la bolsa del actor.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 17,

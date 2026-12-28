@@ -2,7 +2,7 @@
   "id": "lab_eventos_mvsr",
   "name": "Lab: hechos del mundo (MVS-R)",
   "version": "0.1.0",
-  "description": "M80.4: el bus de hechos. Un tirador mata a su blanco (hecho `dano` + `muerte`) y una oleada engendra un cuerpo (hecho `aparicion`); tres reglas globales `add_var` cuentan cada hecho. El motor publica los hechos y drena las reglas al final del paso, sin que el contenido conozca la política.",
+  "description": "El bus de hechos. Un tirador mata a su blanco (hecho `dano` + `muerte`) y una oleada engendra un cuerpo (hecho `aparicion`); tres reglas globales `add_var` cuentan cada hecho. El motor publica los hechos y drena las reglas al final del paso, sin que el contenido conozca la política.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 5,

@@ -20,7 +20,7 @@ impl Pos {
         Self::new(x.saturating_mul(DENSIDAD), y.saturating_mul(DENSIDAD))
     }
 
-    /// Centro de la celda (M84): la construcción y los objetivos de
+    /// Centro de la celda: la construcción y los objetivos de
     /// celda caen en el centro, no en la esquina del spawn.
     pub const fn centro_celda(x: i32, y: i32) -> Self {
         Self::new(

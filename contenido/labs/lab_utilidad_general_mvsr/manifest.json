@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab: utility general (MVS-R)",
-  "description": "M102: el utility puntúa ofertas discretas con rasgos reales. El agente empieza herido y con una venda: con `vida` en los pesos elige `Usar`; al curarse, elige `Atacar` contra el blanco. `verbo` filtra de verdad y las ofertas sin rasgo no se eligen.",
+  "description": "El utility puntúa ofertas discretas con rasgos reales. El agente empieza herido y con una venda: con `vida` en los pesos elige `Usar`; al curarse, elige `Atacar` contra el blanco. `verbo` filtra de verdad y las ofertas sin rasgo no se eligen.",
   "tick_hz": 20,
   "seed": 13,
   "mapa": "maps/utilidad.map",

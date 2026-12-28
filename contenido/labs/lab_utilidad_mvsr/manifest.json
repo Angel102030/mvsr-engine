@@ -2,7 +2,7 @@
   "id": "lab_utilidad_mvsr",
   "name": "Lab: utility sobre ofertas (MVS-R)",
   "version": "0.1.0",
-  "description": "M80.5: el utility puntúa el catálogo de agencia (el mismo del humano) y el consumidor ejecuta la mejor oferta. Un tirador con tres blancos a distinta distancia y pesos `dano`+`cercania` elige el más cercano y dispara por `ejecutar_oferta`.",
+  "description": "El utility puntúa el catálogo de agencia (el mismo del humano) y el consumidor ejecuta la mejor oferta. Un tirador con tres blancos a distinta distancia y pesos `dano`+`cercania` elige el más cercano y dispara por `ejecutar_oferta`.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 11,

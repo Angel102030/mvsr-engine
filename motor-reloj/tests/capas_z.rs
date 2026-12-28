@@ -1,4 +1,4 @@
-//! M107 Corte 1: el lab de edificio de dos plantas carga en modo Z,
+//! Corte 1: el lab de edificio de dos plantas carga en modo Z,
 //! el jugador sube solo por la columna de la escalera y el save v45
 //! conserva la capa (y el camino con capa). Fuera de modo Z, el spawn
 //! sin `capa` sigue naciendo en la cima legacy.
@@ -96,7 +96,7 @@ fn el_jugador_sube_por_la_escalera_y_el_save_conserva_la_planta() {
 
 #[test]
 fn sin_modo_z_el_spawn_sigue_naciendo_en_la_cima() {
-    // lab_pilas es el juego de pila M89: dos estratos, sin `capas_z`.
+    // lab_pilas es el juego de pila: dos estratos, sin `capas_z`.
     let manifiesto = faro::cargar(&raiz(), "lab_pilas_mvsr").expect("el faro carga pilas");
     assert!(!manifiesto.mundo.capas_z());
     let cima = manifiesto.mundo.entrada_cima().expect("hay pila");
@@ -634,7 +634,7 @@ fn el_vigilante_solo_ve_al_jugador_por_la_franja_de_la_ventana() {
     // x=9..9. En x=10 el paso de Bresenham salta de capa 5 a 3 justo en
     // la celda del muro y el borde 4|5 ahí está sellado por la losa
     // sobre el dintel: geométricamente el rayo continuo pasaría por la
-    // ventana, pero la LOS muestreada de D6 lo corta. Es la especificación
+    // ventana, pero la LOS muestreada lo corta. Es la especificación
     // vigente (muestreo por planta), no un corte a través de la losa.
     let esperado = [(8, false), (9, true), (10, false), (11, false)];
     for (x, ve) in esperado {

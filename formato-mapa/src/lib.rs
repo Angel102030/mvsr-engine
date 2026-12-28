@@ -1,4 +1,4 @@
-//! El formato del mapa binario de runtime (M76).
+//! El formato del mapa binario de runtime.
 //!
 //! Lo usan dos bandas que no se deben conocer: el **compilador** escribe
 //! el archivo desde la fuente de autoría y el **motor** lo lee por

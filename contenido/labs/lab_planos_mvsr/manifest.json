@@ -2,7 +2,7 @@
   "id": "lab_planos_mvsr",
   "name": "Lab: planos de construcción",
   "version": "0.1.0",
-  "description": "Un plano de muro con `uso` dirigido: `usar plano_muro 4 2` levanta el muro a dos celdas, cobra 2 maderas y conserva el plano. Fuera de rango o con la celda ocupada no cobra. Prueba la primitiva de M98.",
+  "description": "Un plano de muro con `uso` dirigido: `usar plano_muro 4 2` levanta el muro a dos celdas, cobra 2 maderas y conserva el plano. Fuera de rango o con la celda ocupada no cobra. Prueba la primitiva.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,

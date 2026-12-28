@@ -1,6 +1,6 @@
 //! El modelo de datos del contenido (eventos.json / triggers): los
-//! enums que el autor escribe y que los motores evalúan (`Ruta A`).
-//! La evaluación vive en cada motor; aquí no hay un solo tipo de simulación.
+//! enums que el autor escribe y que el motor evalúa.
+//! La evaluación vive en el motor; aquí no hay un solo tipo de simulación.
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -382,7 +382,7 @@ pub enum GameAction {
     /// Castigo/descarte: el actor pierde TODO lo del contenedor
     /// principal salvo las claves de `excepto` — lo de adentro se
     /// pierde, no baja al suelo (los drops son otra deuda). Existe
-    /// para el pipeline de muerte (M65), no como oferta.
+    /// para el pipeline de muerte, no como oferta.
     #[serde(rename = "lose_all")]
     LoseAll {
         #[serde(default)]
@@ -460,7 +460,7 @@ pub enum GameAction {
         nodo: String,
         opcion: String,
     },
-    /// Elegir una opción del tile declarado `offers` (M67). Es agencia de
+    /// Elegir una opción del tile declarado `offers`. Es agencia de
     /// sesión igual que `ElegirDialogo`: la ruta de ofertas vive en el
     /// `Game`, no en el `Mundo`, y el ejecutor la intercepta antes de
     /// tocar la simulación.

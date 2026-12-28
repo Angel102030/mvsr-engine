@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab: enfocar (modo de puntería)",
-  "description": "El jugador declara `enfocar: { vel_max: 512 }`: mientras el cliente mantiene `enfocar on`, su velocidad máxima efectiva baja a 512/1024 de la base. El mismo `vel 2048 0` recorre menos distancia enfocando que sin enfocar; el modo es transitorio y no viaja en el save. M96.",
+  "description": "El jugador declara `enfocar: { vel_max: 512 }`: mientras el cliente mantiene `enfocar on`, su velocidad máxima efectiva baja a 512/1024 de la base. El mismo `vel 2048 0` recorre menos distancia enfocando que sin enfocar; el modo es transitorio y no viaja en el save.",
   "tick_hz": 20,
   "seed": 7,
   "jugador": "jugador",

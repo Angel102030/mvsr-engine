@@ -1,6 +1,6 @@
 //! Efectos que el motor entrega a los drivers. Viven en runtime, como
 //! `Noticia`; no entran al digest del replay. `Fin` lo guarda el save de
-//! fin; `Impacto`/`Explosion` son presentación de un tick (M82) y no se
+//! fin; `Impacto`/`Explosion` son presentación de un tick y no se
 //! persisten.
 
 use std::collections::HashMap;
@@ -55,9 +55,9 @@ pub struct FinEstado {
 pub enum Effect {
     /// El contenido declaró un fin y su condición se cumplió.
     Fin(FinEstado),
-    /// Un ataque instantáneo pegó (M82). Los drivers pintan el rayo.
+    /// Un ataque instantáneo pegó. Los drivers pintan el rayo.
     Impacto { desde: Pos, hasta: Pos, radio: i32 },
-    /// Un proyectil con área agotó su TTL (M82.2): el driver pinta el
+    /// Un proyectil con área agotó su TTL: el driver pinta el
     /// estallido en `centro` con `radio`.
     Explosion { centro: Pos, radio: i32 },
 }

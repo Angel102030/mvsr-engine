@@ -2,7 +2,7 @@
   "id": "lab_cron_mvsr",
   "name": "Lab: cron con condición (MVS-R)",
   "version": "0.1.0",
-  "description": "M80.6: reglas periódicas con condición y acciones. `n` sube de 0 a 2 y se detiene (`cuando` se apaga); el reloj incrementa `hora` y al llegar a 23 el wrap la pone en 0 y suma un día. La forma corta `{var, delta}` sigue valiendo.",
+  "description": "Reglas periódicas con condición y acciones. `n` sube de 0 a 2 y se detiene (`cuando` se apaga); el reloj incrementa `hora` y al llegar a 23 el wrap la pone en 0 y suma un día. La forma corta `{var, delta}` sigue valiendo.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 13,
