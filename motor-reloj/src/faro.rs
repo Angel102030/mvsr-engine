@@ -1036,6 +1036,22 @@ fn cargar_manifiesto_texto(
                 "{id_juego}: item '{id}' `efecto` sin `ops` ni `modificadores` (no hace nada)"
             );
         }
+        ensure!(
+            def.usar_cerca_radio >= 1,
+            "{id_juego}: item '{id}' `usar_cerca_radio` 0 (nunca estaría cerca)"
+        );
+        if let Some(defs) = &def.usar_cerca_defs {
+            ensure!(
+                !defs.is_empty(),
+                "{id_juego}: item '{id}' `usar_cerca_defs` no puede ser una lista vacía"
+            );
+            for cerca_def in defs {
+                ensure!(
+                    !cerca_def.trim().is_empty(),
+                    "{id_juego}: item '{id}' `usar_cerca_defs` contiene una def vacía"
+                );
+            }
+        }
         for dimension in def.dimensiones.keys() {
             ensure!(
                 capacidades.contiene(dimension),
@@ -1057,14 +1073,20 @@ fn cargar_manifiesto_texto(
                     "{id_juego}: item '{id}' `uso.coste['{coste}']` debe ser >= 1"
                 );
             }
-            for sobre in &uso.sobre {
+            if let Some(sobre) = &uso.sobre {
                 ensure!(
-                    !sobre.trim().is_empty(),
-                    "{id_juego}: item '{id}' `uso.sobre` con tile vacío"
+                    !sobre.is_empty(),
+                    "{id_juego}: item '{id}' `uso.sobre` no puede ser una lista vacía"
                 );
+                for tile in sobre {
+                    ensure!(
+                        !tile.trim().is_empty(),
+                        "{id_juego}: item '{id}' `uso.sobre` con tile vacío"
+                    );
+                }
             }
             ensure!(
-                uso.sobre.is_empty()
+                uso.sobre.is_none()
                     || matches!(
                         uso.efectos.first(),
                         Some(crate::item::EfectoUso::SetTile { .. })
@@ -1132,11 +1154,13 @@ fn cargar_manifiesto_texto(
     // un tile inexistente es error de autor, no un no-op al ejecutar.
     for (id, def) in &items {
         if let Some(uso) = &def.uso {
-            for sobre in &uso.sobre {
-                ensure!(
-                    mundo.tile_id(sobre).is_some(),
-                    "{id_juego}: item '{id}' `uso.sobre` apunta al tile inexistente '{sobre}'"
-                );
+            if let Some(sobre) = &uso.sobre {
+                for tile in sobre {
+                    ensure!(
+                        mundo.tile_id(tile).is_some(),
+                        "{id_juego}: item '{id}' `uso.sobre` apunta al tile inexistente '{tile}'"
+                    );
+                }
             }
             for efecto in &uso.efectos {
                 match efecto {
@@ -1405,19 +1429,13 @@ fn cargar_manifiesto_texto(
                 }
             }
         }
-        for cerca_def in def
-            .usar_cerca_def
-            .iter()
-            .chain(def.usar_cerca_defs.iter())
-        {
-            ensure!(
-                spawn_names.contains(cerca_def),
-                "{id_juego}: item '{id}' `usar_cerca_def(s)` '{cerca_def}' no está en spawn/plantillas"
-            );
-            ensure!(
-                def.usar_cerca_radio >= 1,
-                "{id_juego}: item '{id}' `usar_cerca_radio` 0 (nunca estaría cerca)"
-            );
+        if let Some(defs) = &def.usar_cerca_defs {
+            for cerca_def in defs {
+                ensure!(
+                    spawn_names.contains(cerca_def),
+                    "{id_juego}: item '{id}' `usar_cerca_defs` '{cerca_def}' no está en spawn/plantillas"
+                );
+            }
         }
     }
     // Stocks y recetas antes de consumir las entradas: el coste de una
@@ -7849,6 +7867,38 @@ mod pruebas {
                 "el schema de ítem declara `{campo}`"
             );
         }
+        assert!(
+            item.get("usar_cerca_def").is_none(),
+            "el schema solo declara la lista `usar_cerca_defs`"
+        );
+        assert_eq!(
+            item["usar_cerca_defs"]["minItems"], 1,
+            "`usar_cerca_defs` no admite lista vacía"
+        );
+        assert_eq!(
+            item["uso"]["properties"]["sobre"]["minItems"], 1,
+            "`sobre` no admite lista vacía"
+        );
+        let efecto = &item["efecto"];
+        assert!(
+            efecto["anyOf"].is_array(),
+            "`efecto` exige al menos una op o modificador"
+        );
+        assert_eq!(
+            efecto["properties"]["ops"]["items"]["oneOf"]
+                .as_array()
+                .map(Vec::len),
+            Some(3),
+            "cada tipo de op tiene campos cerrados"
+        );
+        assert_eq!(
+            efecto["properties"]["modificadores"]["items"]["properties"]["stat"]["enum"],
+            serde_json::json!(["vel_max", "agilidad", "fric", "hp_max", "radio"])
+        );
+        assert_eq!(
+            efecto["properties"]["modificadores"]["items"]["properties"]["op"]["enum"],
+            serde_json::json!(["add", "mult"])
+        );
         let area = &item["ataque"]["properties"]["area"];
         assert_eq!(
             area["properties"]["danio"]["minimum"], 0,
@@ -8219,8 +8269,7 @@ mod pruebas {
                 },
                 "bidon": {
                     "name": "Bidón",
-                    "usar_cerca_def": "carro",
-                    "usar_cerca_defs": ["moto"],
+                    "usar_cerca_defs": ["carro", "moto"],
                     "usar_cerca_radio": 2
                 },
                 "portal": {
@@ -8276,27 +8325,44 @@ mod pruebas {
         assert!(format!("{error:#}").contains("tile vacío"), "{error:#}");
 
         let mut malo = manifiesto.clone();
+        malo["items"]["barricada"]["uso"]["sobre"] = serde_json::json!([]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("sobre lista vacía es error");
+        assert!(
+            format!("{error:#}").contains("sobre") && format!("{error:#}").contains("vacía"),
+            "{error:#}"
+        );
+
+        let mut malo = manifiesto.clone();
         malo["items"]["barricada"]["uso"]["sobre"] = serde_json::json!(["fantasma"]);
         escribir(&malo);
         let error = cargar(&ruta, "x").err().expect("sobre inexistente es error");
         assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
 
         let mut malo = manifiesto.clone();
-        malo["items"]["bidon"]["usar_cerca_def"] = serde_json::json!("fantasma");
-        escribir(&malo);
-        let error = cargar(&ruta, "x").err().expect("cerca def inexistente es error");
-        assert!(format!("{error:#}").contains("usar_cerca_def"), "{error:#}");
-
-        let mut malo = manifiesto.clone();
-        malo["items"]["bidon"]["usar_cerca_defs"] = serde_json::json!(["moto", "fantasma"]);
+        malo["items"]["bidon"]["usar_cerca_defs"] = serde_json::json!(["fantasma"]);
         escribir(&malo);
         let error = cargar(&ruta, "x").err().expect("cerca defs inexistente es error");
-        assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
+        assert!(format!("{error:#}").contains("usar_cerca_defs"), "{error:#}");
 
         let mut malo = manifiesto.clone();
+        malo["items"]["bidon"]["usar_cerca_defs"] = serde_json::json!([]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("cerca defs lista vacía es error");
+        assert!(
+            format!("{error:#}").contains("usar_cerca_defs")
+                && format!("{error:#}").contains("vacía"),
+            "{error:#}"
+        );
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bidon"]
+            .as_object_mut()
+            .unwrap()
+            .remove("usar_cerca_defs");
         malo["items"]["bidon"]["usar_cerca_radio"] = serde_json::json!(0);
         escribir(&malo);
-        let error = cargar(&ruta, "x").err().expect("radio cero es error");
+        let error = cargar(&ruta, "x").err().expect("radio cero sin defs es error");
         assert!(format!("{error:#}").contains("usar_cerca_radio"), "{error:#}");
         let _ = std::fs::remove_dir_all(&ruta);
     }

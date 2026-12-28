@@ -29,11 +29,12 @@ pub struct UsoDef {
     /// queda, como una herramienta).
     #[serde(default)]
     pub consume_item: bool,
-    /// Lista blanca de tiles destino del efecto `set_tile`: con lista,
-    /// la celda debe ser de uno de esos tiles; vacío = cualquier celda
-    /// que `validar_set_tile` acepte.
+    /// Lista blanca de tiles de la celda actual sobre los que puede
+    /// aplicarse el efecto `set_tile`: con lista, la celda debe ser de
+    /// uno de esos tiles; ausente = cualquier celda que
+    /// `validar_set_tile` acepte. No puede ser una lista vacía.
     #[serde(default)]
-    pub sobre: Vec<String>,
+    pub sobre: Option<Vec<String>>,
     /// Efectos atómicos sobre la celda; exactamente uno.
     pub efectos: Vec<EfectoUso>,
 }
@@ -100,15 +101,12 @@ pub struct ItemDef {
     /// Ausente = sin efecto temporal.
     #[serde(default)]
     pub efecto: Option<EfectoDef>,
-    /// Solo se puede usar junto a una entidad de esta def (o embarcado
-    /// en ella); ausente = usable en cualquier sitio.
+    /// Defs de spawn/plantilla junto a las que se puede usar el ítem
+    /// (o en las que se puede ir embarcado); ausente = usable en
+    /// cualquier sitio. No puede ser una lista vacía.
     #[serde(default)]
-    pub usar_cerca_def: Option<String>,
-    /// Defs alternativas junto a las que se puede usar; se suma a
-    /// `usar_cerca_def` si ambas se declaran.
-    #[serde(default)]
-    pub usar_cerca_defs: Vec<String>,
-    /// Radio en celdas para `usar_cerca_def(s)`.
+    pub usar_cerca_defs: Option<Vec<String>>,
+    /// Radio en celdas para `usar_cerca_defs`.
     #[serde(default = "radio_cerca_por_defecto")]
     pub usar_cerca_radio: u32,
     /// Comentario de autoría; no viaja al mundo.

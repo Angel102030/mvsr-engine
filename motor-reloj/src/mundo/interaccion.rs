@@ -863,12 +863,12 @@ impl Mundo {
                     if tile_ahi == Some(id) {
                         return Err("sin_progreso");
                     }
-                    if !uso.sobre.is_empty() {
+                    if let Some(sobre) = uso.sobre.as_deref().filter(|s| !s.is_empty()) {
                         let nombre_ahi = tile_ahi
                             .and_then(|t| self.tile_def(t))
                             .map(|d| d.id.as_str());
                         if !nombre_ahi
-                            .is_some_and(|n| uso.sobre.iter().any(|s| s == n))
+                            .is_some_and(|n| sobre.iter().any(|s| s == n))
                         {
                             return Err("sin_progreso");
                         }
@@ -946,21 +946,33 @@ impl Mundo {
     }
 
     /// ¿El actor cumple la restricción de cercanía declarada por un
-    /// ítem? Vale estar a `radio` celdas de una entidad de alguna de
-    /// las defs, o embarcado en ella.
+    /// ítem? Vale estar embarcado en una entidad de alguna de las defs,
+    /// o estar libre junto a otra entidad libre de esas defs dentro del
+    /// radio euclídeo (unidades de 1024). El propio actor no cuenta
+    /// aunque su def esté en la lista; las posiciones residuales de
+    /// cuerpos embarcados no acercan a nadie.
     fn item_cerca_cumple(&self, entidad: &Entidad, cerca: &CercaniaItem) -> bool {
-        let radio = cerca.radio as i64 * 1024;
+        let radio = cerca.radio as i128 * 1024;
         self.entidades.iter().any(|otra| {
-            otra.id != entidad.id
-                && otra
+            if otra.id == entidad.id
+                || !otra
                     .def
                     .as_deref()
                     .is_some_and(|def| cerca.admite_def(def))
-                && (entidad.ubicacion == Ubicacion::DentroDe(otra.id) || {
-                    let dx = otra.pos.x as i64 - entidad.pos.x as i64;
-                    let dy = otra.pos.y as i64 - entidad.pos.y as i64;
-                    dx * dx + dy * dy <= radio * radio
-                })
+            {
+                return false;
+            }
+            if entidad.ubicacion == Ubicacion::DentroDe(otra.id) {
+                return true;
+            }
+            if !matches!(entidad.ubicacion, Ubicacion::Libre)
+                || !matches!(otra.ubicacion, Ubicacion::Libre)
+            {
+                return false;
+            }
+            let dx = otra.pos.x as i128 - entidad.pos.x as i128;
+            let dy = otra.pos.y as i128 - entidad.pos.y as i128;
+            dx * dx + dy * dy <= radio * radio
         })
     }
 
