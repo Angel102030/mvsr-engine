@@ -36,7 +36,9 @@ a un DSL de ficción.
     ni motores ajenos. La única referencia histórica admitida es MVS-T/MVST,
     nuestro propio error de origen: MVS-R no lo conoce ni depende de él, no
     importa su modelo ni cita sus piezas como autoridad. MVS-R solo habla de
-    sí mismo y de su corpus.
+    sí mismo y de su corpus. El candado reproducible de esta regla vive en el
+    tooling del workspace, fuera de este repo, para no guardar aquí los
+    nombres prohibidos; el repo conserva solo la doctrina y la prohibición.
 
 ## La pila (no se mezcla)
 
