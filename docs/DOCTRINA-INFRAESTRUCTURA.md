@@ -31,6 +31,12 @@ a un DSL de ficción.
 9. **La ambición va en contenido y prioridad**, no en campos del motor.
 10. **Verificación en frío.** Estilo y hechos se comprueban con un candado
     reproducible; la confianza propia no verifica.
+11. **Cero referencias externas.** Ningún texto del repo (docs, README,
+    comentarios, tests, schemas, contenido ni mensajes de error) nombra juegos
+    ni motores ajenos. La única referencia histórica admitida es MVS-T/MVST,
+    nuestro propio error de origen: MVS-R no lo conoce ni depende de él, no
+    importa su modelo ni cita sus piezas como autoridad. MVS-R solo habla de
+    sí mismo y de su corpus.
 
 ## La pila (no se mezcla)
 
@@ -60,3 +66,8 @@ fricción del cuerpo); la agilidad del proyectil es su `guiado`.
 introduce claves del vocabulario de cliente de otra capa/estilo (lista
 `PROHIBIDAS` en el test). Es la marca viva de la regla 2: una clave prohibida
 es un error de doctrina, no un warning.
+
+El mismo test recorre todos los textos del repo y falla si aparece el nombre de
+un juego o motor externo; la lista de nombres prohibidos viaja codificada en
+bytes dentro del propio test para no reintroducir la mención que prohíbe. Es
+la marca viva de la regla 11.
