@@ -1025,6 +1025,17 @@ fn cargar_manifiesto_texto(
     };
     for (id, def) in &items {
         validar_capas(id_juego, &format!("item '{id}'"), &def.capas)?;
+        if let Some(efecto) = &def.efecto {
+            validar_efectos(
+                id_juego,
+                &format!("item '{id}'"),
+                std::slice::from_ref(efecto),
+            )?;
+            ensure!(
+                !efecto.ops.is_empty() || !efecto.modificadores.is_empty(),
+                "{id_juego}: item '{id}' `efecto` sin `ops` ni `modificadores` (no hace nada)"
+            );
+        }
         for dimension in def.dimensiones.keys() {
             ensure!(
                 capacidades.contiene(dimension),
@@ -1046,6 +1057,20 @@ fn cargar_manifiesto_texto(
                     "{id_juego}: item '{id}' `uso.coste['{coste}']` debe ser >= 1"
                 );
             }
+            for sobre in &uso.sobre {
+                ensure!(
+                    !sobre.trim().is_empty(),
+                    "{id_juego}: item '{id}' `uso.sobre` con tile vacío"
+                );
+            }
+            ensure!(
+                uso.sobre.is_empty()
+                    || matches!(
+                        uso.efectos.first(),
+                        Some(crate::item::EfectoUso::SetTile { .. })
+                    ),
+                "{id_juego}: item '{id}' `uso.sobre` solo vale con efecto `set_tile`"
+            );
             for efecto in &uso.efectos {
                 match efecto {
                     crate::item::EfectoUso::SetTile { tile } => ensure!(
@@ -1107,6 +1132,12 @@ fn cargar_manifiesto_texto(
     // un tile inexistente es error de autor, no un no-op al ejecutar.
     for (id, def) in &items {
         if let Some(uso) = &def.uso {
+            for sobre in &uso.sobre {
+                ensure!(
+                    mundo.tile_id(sobre).is_some(),
+                    "{id_juego}: item '{id}' `uso.sobre` apunta al tile inexistente '{sobre}'"
+                );
+            }
             for efecto in &uso.efectos {
                 match efecto {
                     crate::item::EfectoUso::SetTile { tile } => ensure!(
@@ -1373,6 +1404,20 @@ fn cargar_manifiesto_texto(
                     );
                 }
             }
+        }
+        for cerca_def in def
+            .usar_cerca_def
+            .iter()
+            .chain(def.usar_cerca_defs.iter())
+        {
+            ensure!(
+                spawn_names.contains(cerca_def),
+                "{id_juego}: item '{id}' `usar_cerca_def(s)` '{cerca_def}' no está en spawn/plantillas"
+            );
+            ensure!(
+                def.usar_cerca_radio >= 1,
+                "{id_juego}: item '{id}' `usar_cerca_radio` 0 (nunca estaría cerca)"
+            );
         }
     }
     // Stocks y recetas antes de consumir las entradas: el coste de una
@@ -8134,6 +8179,125 @@ mod pruebas {
         // La presentación que el driver lee del JSON crudo sigue aceptada.
         escribir("", r#","gfx":"gfx/a.png","gfx_torreta":"gfx/t.png","gfx_animacion":{"frames":4,"fps":6.0},"name":"A""#);
         cargar(&ruta, "x").unwrap_or_else(|error| panic!("presentación del spawn carga: {error:#}"));
+        let _ = std::fs::remove_dir_all(&ruta);
+    }
+
+    #[test]
+    fn el_faro_valida_efecto_de_item_sobre_y_cercania() {
+        let ruta = std::env::temp_dir().join(format!(
+            "mvsr-item-efecto-cercania-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(casa.join("maps")).unwrap();
+        std::fs::write(casa.join("maps/x.map"), "..\n..\n").unwrap();
+        let manifiesto = serde_json::json!({
+            "id": "x", "engine": "mvsr", "version": "0", "name": "x", "description": "x",
+            "mapa": "maps/x.map",
+            "tiles": {
+                "piso": {},
+                "muro": { "blocks": true }
+            },
+            "tile_ids": { ".": "piso", "#": "muro" },
+            "items": {
+                "bebida": {
+                    "name": "Bebida",
+                    "efecto": {
+                        "id": "prisa",
+                        "duracion_ticks": 20,
+                        "modificadores": [{ "stat": "vel_max", "op": "mult", "valor": 1200 }]
+                    }
+                },
+                "barricada": {
+                    "name": "Barricada",
+                    "uso": {
+                        "rango": 2,
+                        "sobre": ["piso"],
+                        "efectos": [{ "action": "set_tile", "tile": "muro" }]
+                    }
+                },
+                "bidon": {
+                    "name": "Bidón",
+                    "usar_cerca_def": "carro",
+                    "usar_cerca_defs": ["moto"],
+                    "usar_cerca_radio": 2
+                },
+                "portal": {
+                    "name": "Portal",
+                    "uso": {
+                        "rango": 1,
+                        "efectos": [{ "action": "engendrar", "def": "carro" }]
+                    }
+                }
+            },
+            "plantillas": [
+                { "id": "carro", "pos": [512, 512] },
+                { "id": "moto", "pos": [512, 512] }
+            ],
+            "spawn": { "entities": [] }
+        });
+        let escribir = |m: &serde_json::Value| {
+            std::fs::write(casa.join("manifest.json"), m.to_string()).unwrap();
+        };
+        escribir(&manifiesto);
+        mapa_mvsr::compilar_directorio(&ruta).expect("compila el mapa base");
+        let cargado = cargar(&ruta, "x").expect("ítems con efecto, sobre y cercanía cargan");
+        assert!(cargado.mundo.efectos_item.contains_key("bebida"));
+        assert!(cargado.mundo.cercania_item.contains_key("bidon"));
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bebida"]["efecto"] = serde_json::json!({
+            "id": "vacio", "duracion_ticks": 20
+        });
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("efecto vacío es error");
+        assert!(
+            format!("{error:#}").contains("sin `ops` ni `modificadores`"),
+            "{error:#}"
+        );
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bebida"]["efecto"]["duracion_ticks"] = serde_json::json!(0);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("duración cero es error");
+        assert!(format!("{error:#}").contains("duracion_ticks"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["portal"]["uso"]["sobre"] = serde_json::json!(["piso"]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("sobre con engendrar es error");
+        assert!(format!("{error:#}").contains("solo vale"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["barricada"]["uso"]["sobre"] = serde_json::json!([" "]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("sobre vacío es error");
+        assert!(format!("{error:#}").contains("tile vacío"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["barricada"]["uso"]["sobre"] = serde_json::json!(["fantasma"]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("sobre inexistente es error");
+        assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bidon"]["usar_cerca_def"] = serde_json::json!("fantasma");
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("cerca def inexistente es error");
+        assert!(format!("{error:#}").contains("usar_cerca_def"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bidon"]["usar_cerca_defs"] = serde_json::json!(["moto", "fantasma"]);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("cerca defs inexistente es error");
+        assert!(format!("{error:#}").contains("fantasma"), "{error:#}");
+
+        let mut malo = manifiesto.clone();
+        malo["items"]["bidon"]["usar_cerca_radio"] = serde_json::json!(0);
+        escribir(&malo);
+        let error = cargar(&ruta, "x").err().expect("radio cero es error");
+        assert!(format!("{error:#}").contains("usar_cerca_radio"), "{error:#}");
         let _ = std::fs::remove_dir_all(&ruta);
     }
 

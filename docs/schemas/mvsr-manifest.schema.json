@@ -417,6 +417,12 @@
                 "default": false,
                 "description": "Si el propio ítem se consume; default false (el plano queda)."
               },
+              "sobre": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "minItems": 1,
+                "description": "Lista blanca de tiles destino para el efecto `set_tile`: la celda actual debe ser uno de esos tiles; ausente = cualquier celda válida. Solo vale con `set_tile`; cada tile debe existir."
+              },
               "efectos": {
                 "type": "array",
                 "minItems": 1,
@@ -446,6 +452,63 @@
               }
             }
           },
+          "efecto": {
+            "type": "object",
+            "description": "Efecto temporal que `UsarItem` aplica al actor al consumir el ítem (mismo `EfectoDef` de ataques/áreas: grupo/tope y expiración).",
+            "required": ["id", "duracion_ticks"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "grupo": { "type": "string" },
+              "grupo_tope": { "type": "integer", "minimum": 1 },
+              "duracion_ticks": { "type": "integer", "minimum": 1 },
+              "cada_ticks": { "type": "integer", "minimum": 1, "default": 20 },
+              "ops": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["tipo"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "tipo": { "enum": ["dano", "cura", "add_var"] },
+                    "cantidad": { "type": "integer", "minimum": 0 },
+                    "canal": { "type": "string" },
+                    "var": { "type": "string" },
+                    "value": { "type": "integer" }
+                  }
+                }
+              },
+              "modificadores": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["stat", "op", "valor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "stat": { "type": "string" },
+                    "op": { "type": "string" },
+                    "valor": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "usar_cerca_def": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Solo se puede usar junto a una entidad de esta def (spawn/plantilla) o embarcado en ella; ausente = usable en cualquier sitio."
+          },
+          "usar_cerca_defs": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Defs alternativas junto a las que se puede usar; se suma a `usar_cerca_def` si ambas se declaran."
+          },
+          "usar_cerca_radio": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 3,
+            "description": "Radio en celdas para `usar_cerca_def(s)`."
+          },
           "dimensiones": {
             "type": "object",
             "description": "Dimensiones de capacidad del ítem; las claves deben estar declaradas en `capacidades`.",
@@ -454,7 +517,7 @@
           "_comentario": {}
         }
       },
-      "description": "Ítems de MVS-R: modelo propio y cerrado (name, symbol, color, description, heal, give_vars, tags, modificadores, capas, ataque, uso, dimensiones, _comentario). Los campos de otros modelos (slot, bonos, capacidad_extra, effect, zone, produce) no se aceptan; el faro los rechaza."
+      "description": "Ítems de MVS-R: modelo propio y cerrado (name, symbol, color, description, heal, give_vars, tags, modificadores, capas, ataque, uso, efecto, usar_cerca_def(s)/radio, dimensiones, _comentario). Los campos de otros modelos (slot, bonos, capacidad_extra, effect, zone, produce) no se aceptan; el faro los rechaza."
     },
     "proyectiles": {
       "type": "array",

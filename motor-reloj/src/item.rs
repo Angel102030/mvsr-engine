@@ -10,7 +10,7 @@ use anyhow::{ensure, Context};
 use serde::{Deserialize, Serialize};
 use vocabulario::color::ColorName;
 
-use crate::mundo::{AtaqueDef, CapaDef};
+use crate::mundo::{AtaqueDef, CapaDef, EfectoDef};
 
 /// Uso de un ítem sobre una celda elegida por el cliente. El
 /// ítem sigue siendo contenido: el motor no conoce "planos"; conoce
@@ -29,6 +29,11 @@ pub struct UsoDef {
     /// queda, como una herramienta).
     #[serde(default)]
     pub consume_item: bool,
+    /// Lista blanca de tiles destino del efecto `set_tile`: con lista,
+    /// la celda debe ser de uno de esos tiles; vacío = cualquier celda
+    /// que `validar_set_tile` acepte.
+    #[serde(default)]
+    pub sobre: Vec<String>,
     /// Efectos atómicos sobre la celda; exactamente uno.
     pub efectos: Vec<EfectoUso>,
 }
@@ -90,6 +95,22 @@ pub struct ItemDef {
     /// Uso dirigido a una celda; ausente = solo uso sobre sí.
     #[serde(default)]
     pub uso: Option<UsoDef>,
+    /// Efecto temporal que `UsarItem` aplica al consumirse (mismo
+    /// `EfectoDef` de ataques/áreas, con su grupo/tope y expiración).
+    /// Ausente = sin efecto temporal.
+    #[serde(default)]
+    pub efecto: Option<EfectoDef>,
+    /// Solo se puede usar junto a una entidad de esta def (o embarcado
+    /// en ella); ausente = usable en cualquier sitio.
+    #[serde(default)]
+    pub usar_cerca_def: Option<String>,
+    /// Defs alternativas junto a las que se puede usar; se suma a
+    /// `usar_cerca_def` si ambas se declaran.
+    #[serde(default)]
+    pub usar_cerca_defs: Vec<String>,
+    /// Radio en celdas para `usar_cerca_def(s)`.
+    #[serde(default = "radio_cerca_por_defecto")]
+    pub usar_cerca_radio: u32,
     /// Comentario de autoría; no viaja al mundo.
     #[serde(default, rename = "_comentario")]
     pub comentario: Option<serde_json::Value>,
@@ -97,6 +118,10 @@ pub struct ItemDef {
 
 fn simbolo_por_defecto() -> char {
     '%'
+}
+
+fn radio_cerca_por_defecto() -> u32 {
+    3
 }
 
 /// Stat afectable por un modificador. Conjunto cerrado: un stat

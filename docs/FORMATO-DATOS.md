@@ -868,12 +868,27 @@ capacidad/equipo. Un campo desconocido es error de carga.
   llevar `al_expirar` = AoE) y `dimensiones`
   (`{capacidad: cantidad}`). El comportamiento de esos campos
   entra en sus cortes; solo se cargan y validan. Suma
-  `uso`: `{rango, coste, consume_item?, efectos: [{action:"set_tile",
+  `uso`: `{rango, coste, consume_item?, sobre?, efectos: [{action:"set_tile",
   tile} | {action:"engendrar", def}]}` (un efecto por uso); el
   cliente arma
   `usar:<item>:pos:<x>:<y>` con la celda que
   apuntó (no se publica una oferta por celda) y el plano/herramienta
-  queda salvo `consume_item: true`.
+  queda salvo `consume_item: true`. `sobre` es la lista blanca de
+  tiles destino del efecto `set_tile` (la celda actual debe ser de
+  uno de ellos; ausente = cualquier celda que `validar_set_tile`
+  acepte; solo vale con `set_tile` y cada tile debe existir).
+- `efecto` aplica un `EfectoDef` temporal al actor al consumir con
+  `UsarItem` (misma gramática de `ops`/`modificadores`, `grupo` y
+  `grupo_tope` que ataques/áreas): el ítem se ofrece si el efecto es
+  aplicable aunque `heal`/`give_vars` estén al tope, salvo cuerpos con
+  `sin_efectos`. Exige al menos una op o modificador; el estado vive
+  en la entidad, no en el save.
+- `usar_cerca_def` (una def) y `usar_cerca_defs` (lista de defs
+  alternativas) restringen el uso a estar a `usar_cerca_radio` celdas
+  (default 3) de una entidad de alguna de esas defs, o embarcado en
+  ella; lejos, la oferta no se publica ni el uso se gasta. Cada def
+  debe existir en spawn/plantillas y el radio ser `>= 1`; ausentes =
+  usable en cualquier sitio.
 - El manifiesto declara el registro cerrado `capacidades` (array de
   nombres, p. ej. `["masa","volumen"]`) cuando usa `dimensiones`; un
   nombre usado y no declarado es error de carga.
@@ -944,9 +959,9 @@ capacidad/equipo. Un campo desconocido es error de carga.
   escribe la **propia de la entidad** (con su `al_cero_entidad`); si no,
   cae a la **global** homónima. El faro exige que cada var de
   `give_vars` esté declarada en `vars` o en las `vars` de alguna
-  entidad. `usar` solo se publica si `heal` curaría o `give_vars`
-  cambiaría alguna var; consume 1 del primer contenedor determinista.
-  `effect`, `zone` y crafting no.
+  entidad. `usar` solo se publica si `heal` curaría, `give_vars`
+  cambiaría alguna var o el `efecto` temporal es aplicable; consume 1
+  del primer contenedor determinista. `effect`, `zone` y crafting no.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
