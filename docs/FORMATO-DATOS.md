@@ -1120,7 +1120,7 @@ de nacimiento ya avanza su primer paso de `acel` en el rumbo del disparo
 sin duplicarlo en la rampa, y los siguientes suman K por tick hasta
 `vel`. Ausentes: salida plena a `vel`, sin rampa, como siempre.
 
-**`hereda_velocidad` (opt-in, — velocidad relativa del lanzador)**:
+**`hereda_velocidad` (opt-in — velocidad relativa del lanzador)**:
 `"hereda_velocidad": K` (0..=1024, default 0) suma al nacer la fracción
 K/1024 de la componente de la velocidad del lanzador **sobre el rumbo
 del disparo**: `ini_ef = ini + K·(v_lanzador·u)/1024`. La dirección no
@@ -1511,8 +1511,8 @@ aditivo. **v15** (C3): `produccion` por entidad (cola de
 producción); esquema aditivo. **v16** (C4): `recoleccion` por
 entidad (fase nodo/depósito); esquema aditivo. **v17** (C6.1):
 `revision` de agencia en el sobre; al cargar se re-ancla la foto para
-que la recarga no cuente como mutación; esquema aditivo. **v18** (
-C7.2): `fin` (el primer fin observado) viaja en el sobre — una partida
+que la recarga no cuente como mutación; esquema aditivo.
+**v18** (C7.2): `fin` (el primer fin observado) viaja en el sobre — una partida
 ganada no se reescribe al recargar; esquema aditivo. **v19**:
 `noticias`/`seq_noticias` (el `log`); esquema aditivo. **v20**:
 `fric` en las plantillas de proyectil (inercia compartida con el
