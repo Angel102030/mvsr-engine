@@ -27,21 +27,52 @@ pub struct TileEfecto {
     pub agilidad: i32,
     #[serde(default = "neutro")]
     pub fric: i32,
+    /// Multiplicador de `vel_max` solo para cuerpos `avanza`
+    /// (ruedas/casco), en la misma escala 1/1024. Si está declarado
+    /// sustituye a `vel_max` para esos cuerpos; los que caminan
+    /// siguen con `vel_max`, y el coste de A* también cobra
+    /// `vel_max` (la navegación es de los que caminan). Ausente =
+    /// los `avanza` usan `vel_max`, como siempre. Con `solo_avanza`
+    /// es redundante (el faro lo rechaza y pide declarar el
+    /// multiplicador en `vel_max`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vel_max_avanza: Option<i32>,
+    /// Solo lo sienten los cuerpos `avanza` (ruedas/casco), no los
+    /// que caminan con `Orden::Velocidad`. Ausente = lo siente todo
+    /// cuerpo, como siempre.
+    #[serde(default, skip_serializing_if = "es_falso")]
+    pub solo_avanza: bool,
 }
 
 impl TileEfecto {
     /// Todo en 1024 no hace nada: el cargador lo rechaza para que un
     /// `efecto: {}` o un valor mal puesto no pase en silencio.
     pub fn es_neutro(&self) -> bool {
-        self.vel_max == 1024 && self.agilidad == 1024 && self.fric == 1024
+        self.vel_max == 1024
+            && self.agilidad == 1024
+            && self.fric == 1024
+            && self.vel_max_avanza.is_none_or(|valor| valor == 1024)
     }
 
     /// Compila los tres ejes al vocabulario general de modificadores
-    /// (M92.4). Neutro no se compila; el orden es estable.
+    /// (M92.4) para los cuerpos que caminan. Neutro no se compila; el
+    /// orden es estable. Es también el juego del que sale el coste de
+    /// A* (`vel_max` base).
     pub fn modificadores(&self) -> Vec<Modificador> {
+        self.compilar(self.vel_max)
+    }
+
+    /// Como `modificadores`, pero para cuerpos `avanza`: el eje
+    /// `vel_max` usa `vel_max_avanza` si está declarado y si no, el
+    /// `vel_max` base. `agilidad`/`fric` son comunes.
+    pub fn modificadores_avanza(&self) -> Vec<Modificador> {
+        self.compilar(self.vel_max_avanza.unwrap_or(self.vel_max))
+    }
+
+    fn compilar(&self, vel_max: i32) -> Vec<Modificador> {
         let mut mods = Vec::new();
         for (stat, valor) in [
-            (Stat::VelMax, self.vel_max),
+            (Stat::VelMax, vel_max),
             (Stat::Agilidad, self.agilidad),
             (Stat::Fric, self.fric),
         ] {
@@ -165,8 +196,15 @@ pub struct TileDef {
     pub efecto: Option<TileEfecto>,
     /// El `efecto` compilado a `Modificador` (M92.4): el mismo camino que
     /// los ítems equipados. `serde(skip)`; lo llena el faro al cargar.
+    /// Es el juego de los cuerpos que caminan (y del coste de A*).
     #[serde(skip)]
     pub(crate) efecto_mods: Vec<Modificador>,
+    /// El mismo `efecto` compilado para cuerpos `avanza`
+    /// (`TileEfecto::modificadores_avanza`): difiere de `efecto_mods`
+    /// solo en el eje `vel_max` cuando el tile declara
+    /// `vel_max_avanza`. `serde(skip)`; lo llena el faro.
+    #[serde(skip)]
+    pub(crate) efecto_mods_avanza: Vec<Modificador>,
     /// Ofertas que el tile publica cuando el avatar apunta su celda al
     /// alcance (M87.3). Vacío = la celda no ofrece nada.
     #[serde(default)]

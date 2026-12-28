@@ -284,6 +284,10 @@ impl Mundo {
             Option<Pos>,
         )> = Vec::new();
         let mut cargas_disparadas: Vec<(Id, usize)> = Vec::new();
+        // Cadencia del instantáneo manual: sin esto el golpe manual no
+        // cobraba cooldown y la cadencia declarada no frenaba nada
+        // entre órdenes.
+        let mut recargas_manuales: Vec<(Id, usize, u32)> = Vec::new();
         // Golpes instantáneos pendientes (M82/M92.5): se aplican tras la IA,
         // con su área opcional.
         let mut disparos_tick: Vec<Id> = Vec::new();
@@ -752,6 +756,7 @@ impl Mundo {
                                 }
                                 disparos_tick.push(*id);
                                 cargas_disparadas.push((*id, *torreta));
+                                recargas_manuales.push((*id, *torreta, ataque.cadencia));
                                 continue;
                             }
                             let danio = origen.torretas[*torreta]
@@ -3321,7 +3326,7 @@ impl Mundo {
             }
             self.emitir_hecho(Hecho::Disparo { tirador: dueño });
         }
-        for (id, torreta, cadencia) in recargas {
+        for (id, torreta, cadencia) in recargas.into_iter().chain(recargas_manuales) {
             if let Some(idx) = self.indice_por_id(id)
                 && let Some(punto) = self.entidades[idx].torretas.get_mut(torreta)
             {
@@ -3538,14 +3543,12 @@ impl Mundo {
             proyectil.ttl -= 1;
         }
 
-        // Cuerpos antes que muros, en el mismo barrido: la bala que
-        // cruza hasta su muro este tick pasa primero por todo el
-        // segmento (el círculo del objetivo está en el tramo libre y
-        // se lleva su daño). El antiguo orden (muros primero)
-        // borraba la bala antes de evaluar el barrido — y corría el
-        // índice `poses_previas` de todas las balas restantes de la
-        // fase, desincronizándolas.
-        let mut impactos: Vec<(usize, usize)> = Vec::new();
+        // Barrido ordenado por trayectoria: con pasos de varias
+        // celdas (bala rápida), cuerpo y muro del mismo tick se
+        // ordenan por la fracción del segmento donde aparecen. El
+        // primer cuerpo en la línea se lleva el impacto; un muro
+        // delante de él lo tapa.
+        let mut impactos: Vec<(usize, usize, i64)> = Vec::new();
         // El radio efectivo puede cambiar por el empuje/confinamiento
         // (modificadores de tile) o por golpes de área de este tick: el
         // máximo para la bbox se recalcula al construir la rejilla.
@@ -3588,6 +3591,7 @@ impl Mundo {
                 })
             });
             let mut mejor: Option<usize> = None;
+            let mut entrada_mejor = i64::MAX;
             let mut dist_mejor = i64::MAX;
             macro_rules! probar_candidato {
                 ($e_idx:expr) => {{
@@ -3660,14 +3664,24 @@ impl Mundo {
                     let (px, py) = poses_previas[p_idx];
                     let radio_total =
                         proyectil.radio as i64 + self.radio_efectiva(entidad) as i64;
-                    let dist = distancia_segmento_punto(
+                    if let Some(entrada) = entrada_segmento_circulo(
                         (px as i64, py as i64),
                         (proyectil.pos.x as i64, proyectil.pos.y as i64),
                         (entidad.pos.x as i64, entidad.pos.y as i64),
-                    );
-                    if dist <= radio_total && dist < dist_mejor {
-                        dist_mejor = dist;
-                        mejor = Some(e_idx);
+                        radio_total,
+                    ) {
+                        if entrada <= entrada_mejor {
+                            let dist = distancia_segmento_punto(
+                                (px as i64, py as i64),
+                                (proyectil.pos.x as i64, proyectil.pos.y as i64),
+                                (entidad.pos.x as i64, entidad.pos.y as i64),
+                            );
+                            if entrada < entrada_mejor || dist < dist_mejor {
+                                entrada_mejor = entrada;
+                                dist_mejor = dist;
+                                mejor = Some(e_idx);
+                            }
+                        }
                     }
                 }};
             }
@@ -3688,14 +3702,123 @@ impl Mundo {
                 }
             }
             if let Some(e_idx) = mejor {
-                impactos.push((p_idx, e_idx));
+                impactos.push((p_idx, e_idx, entrada_mejor));
             }
         }
+
+        // Muros del mismo barrido, con su fracción de trayectoria:
+        // se calculan antes de aplicar daño para que un muro delante
+        // del cuerpo tape el tiro (sin quitar balas del vector
+        // todavía: los índices siguen alineados).
+        let mut choques: Vec<(usize, (i32, i32), u16, i64)> = Vec::new();
+        if let Some(mapa) = self.mapa.as_ref() {
+            for (i, p) in self.proyectiles.iter().enumerate() {
+                let colision = plantillas_idx
+                    .get(p.def_id.as_str())
+                    .map(|&i| self.plantillas_proy[i].colision)
+                    .unwrap_or_default();
+                // Los muros solo detienen a `todo`: `solo_objetivo`
+                // y `ninguna` son transparentes (visión D6).
+                if colision != Colision::Todo {
+                    continue;
+                }
+                let (px, py) = poses_previas[i];
+                let z0 = zs_previas[i];
+                // Borde del mundo en altura (M107 C3, D8): salir de la
+                // pila es salir del mundo, como salir por un lateral,
+                // en la fracción real del salto donde se cruza el borde.
+                if self.capas_z && (p.z < 0 || p.z >= mapa.estratos() as i32 * 1024) {
+                    let borde = if p.z < 0 {
+                        0i64
+                    } else {
+                        mapa.estratos() as i64 * 1024
+                    };
+                    let denom = p.z as i64 - z0 as i64;
+                    let t = if denom == 0 {
+                        0
+                    } else {
+                        ((borde - z0 as i64) * 1024 / denom).clamp(0, 1024)
+                    };
+                    choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z), t));
+                    continue;
+                }
+                // Losa al cruzar de capa (M107 Corte 3): cada borde
+                // entre franjas se chequea en la (x,y) del cruce; si
+                // está sellado, la bala impacta la losa superior.
+                let mut choque_losa: Option<((i32, i32), u16, i64)> = None;
+                if self.capas_z && p.vz != 0 {
+                    let (c0, c1) = (z0.div_euclid(1024), p.z.div_euclid(1024));
+                    let (lo, hi) = if c0 <= c1 { (c0, c1) } else { (c1, c0) };
+                    let denom = (p.z - z0) as i64;
+                    for z_edge in lo..hi {
+                        if z_edge < 0 || z_edge + 1 >= mapa.estratos() as i32 {
+                            continue;
+                        }
+                        let borde_z = (z_edge + 1) * 1024;
+                        let t_num = borde_z as i64 - z0 as i64;
+                        // Celda del cruce con división de piso exacta
+                        // sobre el racional completo: truncar el
+                        // incremento hacia cero desplaza la celda en
+                        // los cruces descendentes y puede saltarse
+                        // una losa sellada.
+                        let celda = |desde_v: i32, hasta_v: i32| -> i32 {
+                            let (mut num, mut den) = (
+                                desde_v as i128 * denom as i128
+                                    + (hasta_v as i128 - desde_v as i128) * t_num as i128,
+                                denom as i128,
+                            );
+                            if den < 0 {
+                                num = -num;
+                                den = -den;
+                            }
+                            num.div_euclid(den * 1024) as i32
+                        };
+                        let celda = (celda(px, p.pos.x), celda(py, p.pos.y));
+                        if !self.borde_no_sellado(celda.0, celda.1, z_edge as u16) {
+                            let (mut num, mut den) = (t_num * 1024, denom);
+                            if den < 0 {
+                                num = -num;
+                                den = -den;
+                            }
+                            let t = (num / den).clamp(0, 1024);
+                            // Si el salto cruza varias losas en el mismo
+                            // tick, la primera en la trayectoria manda.
+                            if choque_losa.is_none_or(|(_, _, mejor)| t < mejor) {
+                                choque_losa = Some((celda, (z_edge + 1) as u16, t));
+                            }
+                        }
+                    }
+                }
+                if let Some((celda, capa_sup, t)) = choque_losa {
+                    choques.push((i, celda, capa_sup, t));
+                    continue;
+                }
+                let desde = Pos::new(px, py);
+                if let Some((celda, capa_hit, t)) =
+                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio, z0, p.z)
+                {
+                    choques.push((i, celda, capa_hit, t));
+                }
+            }
+        }
+        // El desenlace es lo primero en la trayectoria: muro delante
+        // cancela el impacto de cuerpo; cuerpo delante cancela el
+        // choque (y su `al_impactar`).
+        impactos.retain(|(p_idx, _, entrada)| {
+            !choques
+                .iter()
+                .any(|(i, _, _, t)| i == p_idx && t < entrada)
+        });
+        choques.retain(|(i, _, _, t)| {
+            !impactos
+                .iter()
+                .any(|(p_idx, _, entrada)| p_idx == i && entrada <= t)
+        });
 
         let mut danio: HashMap<usize, i32> = HashMap::new();
         let mut agresor: HashMap<usize, Option<Id>> = HashMap::new();
         let mut proyectiles_destruidos: HashSet<usize> = HashSet::new();
-        for (p_idx, e_idx) in impactos {
+        for (p_idx, e_idx, _) in impactos {
             // El hecho se emite una vez por impacto; el agresor del
             // desenlace (si muere) es el primero del tick, no el último
             // azaroso de un mapa.
@@ -3836,84 +3959,11 @@ impl Mundo {
         );
         proyectiles_destruidos.extend(indices_explosion);
 
-        // Muros al final: antes, quitar la bala por muro del vector
-        // movía el índice poses_previas de todas las balas restantes
-        // de esta fase (barrido contra pos vieja de otra bala).
-        let mut choques: Vec<(usize, (i32, i32), u16)> = Vec::new();
-        if let Some(mapa) = self.mapa.as_ref() {
-            for (i, p) in self.proyectiles.iter().enumerate() {
-                let colision = plantillas_idx
-                    .get(p.def_id.as_str())
-                    .map(|&i| self.plantillas_proy[i].colision)
-                    .unwrap_or_default();
-                // Los muros solo detienen a `todo`: `solo_objetivo`
-                // y `ninguna` son transparentes (visión D6).
-                if colision != Colision::Todo {
-                    continue;
-                }
-                let (px, py) = poses_previas[i];
-                let z0 = zs_previas[i];
-                // Borde del mundo en altura (M107 C3, D8): salir de la
-                // pila es salir del mundo, como salir por un lateral.
-                if self.capas_z && (p.z < 0 || p.z >= mapa.estratos() as i32 * 1024) {
-                    choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z)));
-                    continue;
-                }
-                // Losa al cruzar de capa (M107 Corte 3): cada borde
-                // entre franjas se chequea en la (x,y) del cruce; si
-                // está sellado, la bala impacta la losa superior.
-                let mut choque_losa: Option<((i32, i32), u16)> = None;
-                if self.capas_z && p.vz != 0 {
-                    let (c0, c1) = (z0.div_euclid(1024), p.z.div_euclid(1024));
-                    let (lo, hi) = if c0 <= c1 { (c0, c1) } else { (c1, c0) };
-                    let denom = (p.z - z0) as i64;
-                    for z_edge in lo..hi {
-                        if z_edge < 0 || z_edge + 1 >= mapa.estratos() as i32 {
-                            continue;
-                        }
-                        let borde_z = (z_edge + 1) * 1024;
-                        let t_num = borde_z as i64 - z0 as i64;
-                        // Celda del cruce con división de piso exacta
-                        // sobre el racional completo: truncar el
-                        // incremento hacia cero desplaza la celda en
-                        // los cruces descendentes y puede saltarse
-                        // una losa sellada.
-                        let celda = |desde_v: i32, hasta_v: i32| -> i32 {
-                            let (mut num, mut den) = (
-                                desde_v as i128 * denom as i128
-                                    + (hasta_v as i128 - desde_v as i128) * t_num as i128,
-                                denom as i128,
-                            );
-                            if den < 0 {
-                                num = -num;
-                                den = -den;
-                            }
-                            num.div_euclid(den * 1024) as i32
-                        };
-                        let celda = (celda(px, p.pos.x), celda(py, p.pos.y));
-                        if !self.borde_no_sellado(celda.0, celda.1, z_edge as u16) {
-                            choque_losa = Some((celda, (z_edge + 1) as u16));
-                            break;
-                        }
-                    }
-                }
-                if let Some((celda, capa_sup)) = choque_losa {
-                    choques.push((i, celda, capa_sup));
-                    continue;
-                }
-                let desde = Pos::new(px, py);
-                if let Some((celda, capa_hit)) =
-                    celda_solida_en_trayecto_en(mapa, &desde, &p.pos, p.radio, z0, p.z)
-                {
-                    choques.push((i, celda, capa_hit));
-                }
-            }
-        }
         // `al_impactar` (M99) daña la celda que detuvo la bala, en la
         // capa donde paró (la losa superior si fue losa). El impacto
         // de cuerpo y el fuse del mismo tick ganan: la bala ya tiene
         // su desenlace y no se duplica sobre la celda.
-        for (i, (cx, cy), capa_hit) in &choques {
+        for (i, (cx, cy), capa_hit, _) in &choques {
             if proyectiles_destruidos.contains(i) || self.proyectiles[*i].ttl == 0 {
                 continue;
             }
@@ -3924,7 +3974,7 @@ impl Mundo {
                 self.danar_celda_en(*cx, *cy, *capa_hit, &danio_celda);
             }
         }
-        proyectiles_destruidos.extend(choques.into_iter().map(|(i, _, _)| i));
+        proyectiles_destruidos.extend(choques.into_iter().map(|(i, _, _, _)| i));
 
         entidades_destruidas.sort_unstable_by(|a, b| b.cmp(a));
         for idx in entidades_destruidas {
