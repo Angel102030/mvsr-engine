@@ -13,6 +13,8 @@ MVS-R.
 
 - `engine` — **obligatorio**: `"mvsr"`. Un manifiesto sin `engine` o
   con otro valor es error duro al cargar (es el discriminante).
+- `_comentario` — comentario de autoría opcional en la raíz del manifiesto;
+  el faro lo retira antes de validar y no es contrato de ejecución.
 - `tick_hz` — Hz maestro por juego (default **20**; se mide, no se
   decreta). El motor tickea con esto: el driver o el harnés decide
   cuántos ticks avanzar; el motor jamás lee el reloj de pared.
