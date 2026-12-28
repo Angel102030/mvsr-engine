@@ -3883,6 +3883,22 @@ pub(super) fn celda_solida_en_trayecto_en(
     z_desde: i32,
     z_hasta: i32,
 ) -> Option<((i32, i32), u16)> {
+    celda_solida_en_trayecto_t_en(mapa, desde, hasta, extens, z_desde, z_hasta)
+        .map(|(celda, capa, _)| (celda, capa))
+}
+
+/// Igual, con la fracción del paso [0, 1024] donde el círculo toca
+/// la celda: ordena muro contra cuerpo en el mismo tick (un muro
+/// delante del cuerpo tapa el tiro aunque ambos caigan en el mismo
+/// paso de varias celdas).
+pub(super) fn celda_solida_en_trayecto_t_en(
+    mapa: &Mapa,
+    desde: &Pos,
+    hasta: &Pos,
+    extens: i32,
+    z_desde: i32,
+    z_hasta: i32,
+) -> Option<((i32, i32), u16, i64)> {
     let dx = hasta.x as i64 - desde.x as i64;
     let dy = hasta.y as i64 - desde.y as i64;
     let distancia = isqrt(dx * dx + dy * dy);
@@ -3899,7 +3915,7 @@ pub(super) fn celda_solida_en_trayecto_en(
         let capa = (z_muestra.div_euclid(1024) as i32)
             .clamp(0, mapa.estratos().saturating_sub(1) as i32) as u16;
         if let Some(celda) = celda_solida_bajo_circulo_en(mapa, &muestra, capa as usize, extens) {
-            return Some((celda, capa));
+            return Some((celda, capa, i * 1024 / pasos));
         }
     }
     None

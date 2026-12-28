@@ -158,6 +158,7 @@ fn mundo_de_tres_celdas() -> Mundo {
 /// probar el efecto del tile que ocupa al inicio del tick.
 fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
     let efecto_mods = efecto.modificadores();
+    let efecto_mods_avanza = efecto.modificadores_avanza();
     let tiles = TileCatalog::from([
         (
             1,
@@ -180,6 +181,7 @@ fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
                 casilla: None,
                 efecto: Some(efecto),
                 efecto_mods,
+                efecto_mods_avanza,
                 ofertas: Vec::new(),
                 ..crate::TileDef::default()
             },
@@ -629,6 +631,98 @@ fn el_proyectil_rapido_no_atraviesa_un_muro_de_una_celda() {
         Some(1),
         "el impacto es la celda del trayecto, no la del punto final"
     );
+}
+
+#[test]
+fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
+    // Paso de 5 celdas/tick (vel 5120): en un solo tick caen el
+    // muro/cuerpo interpuesto y el blanco. Manda el orden en la
+    // trayectoria, no la cercanía perpendicular a la línea.
+    let bala = || ProyectilDef {
+        hereda_velocidad: 0,
+        id: "bala".into(),
+        vel: 5120,
+        vel_inicial: None,
+        vel_z_inicial: None,
+        acel: 0,
+        ttl: 36,
+        danio: 10,
+        canal: None,
+        radio: 96,
+        gfx: None,
+        guiado: None,
+        fric: 0,
+        colision: Colision::Todo,
+        al_expirar: None,
+        al_impactar: None,
+        punto_llegada: false,
+        dispersion: 0,
+        dispersion_vel: 0,
+        dispersion_angulo: 0,
+        dispersion_escala_var: None,
+    };
+    let cuerpo = |radio| Cuerpo {
+        hp: Some(50),
+        radio,
+        ..Cuerpo::nuevo()
+    };
+    let hp_de = |mundo: &Mundo, id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.hp)
+    };
+    // Muro en la celda 2, blanco chico (radio 300) en la 4: tapa.
+    let bytes = mapa_mvsr::compilar_mapa("............\n", "#").unwrap();
+    let ruta = ruta_mapa_temporal("mvsr-bala-rapida-muro");
+    std::fs::write(&ruta, bytes).unwrap();
+    let mut mapa = Mapa::desde_binario(&ruta).unwrap();
+    assert!(mapa.reemplazar_tile_en(2, 0, 0, 2, true));
+    std::fs::remove_file(ruta).ok();
+    let mut mundo = Mundo::nuevo(7)
+        .con_mapa(mapa)
+        .con_tiles(tiles_de_casilla())
+        .con_proyectiles(vec![bala()]);
+    let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(4, 0),
+        (0, 0),
+        "blanco",
+        cuerpo(300),
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "bala".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(hp_de(&mundo, blanco), Some(50), "el muro tapa el tiro");
+    assert!(mundo.proyectiles().is_empty(), "la bala muere en el muro");
+    // Sin muro: interpuesto descentrado en la celda 2 y blanco
+    // centrado en la 4, ambos en el mismo paso. Pega el primero.
+    let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![bala()]);
+    let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
+    let interpuesto = mundo.engendrar_def(
+        Pos::new(2 * 1024 + 512, 300),
+        (0, 0),
+        "interpuesto",
+        cuerpo(300),
+    );
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(4, 0),
+        (0, 0),
+        "blanco",
+        cuerpo(300),
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "bala".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(hp_de(&mundo, interpuesto), Some(40), "pega el primero");
+    assert_eq!(hp_de(&mundo, blanco), Some(50), "el de detrás no");
 }
 
 #[test]
@@ -1299,6 +1393,8 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         vel_max: 512,
         agilidad: 512,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = mundo.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1324,6 +1420,8 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         vel_max: 512,
         agilidad: 512,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = avanza.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1349,6 +1447,8 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         vel_max: 0,
         agilidad: 1024,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = fango.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1372,6 +1472,8 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         vel_max: 2048,
         agilidad: 1024,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = boost.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1395,6 +1497,8 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         vel_max: 512,
         agilidad: 512,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = camino.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1419,11 +1523,75 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
 }
 
 #[test]
+fn el_terreno_solo_avanza_frena_ruedas_no_pies() {
+    let vel_efectiva = |avanza: bool| -> i32 {
+        let mut mundo = mundo_con_terreno(crate::TileEfecto {
+            vel_max: 512,
+            agilidad: 1024,
+            fric: 1024,
+            vel_max_avanza: None,
+            solo_avanza: true,
+        });
+        let id = mundo.engendrar_def(
+            Pos::centro_celda(1, 0),
+            (0, 0),
+            "viajero",
+            Cuerpo {
+                vel_max: 1024,
+                avanza,
+                ..Cuerpo::nuevo()
+            },
+        );
+        let idx = mundo
+            .entidades()
+            .iter()
+            .position(|e| e.id == id)
+            .expect("el cuerpo");
+        mundo.estadisticas_efectivas(&mundo.entidades()[idx]).vel_max
+    };
+    assert_eq!(vel_efectiva(false), 1024, "a pie ignora solo_avanza");
+    assert_eq!(vel_efectiva(true), 512, "ruedas sienten el efecto");
+}
+
+#[test]
+fn el_terreno_vel_max_avanza_frena_mas_las_ruedas_que_los_pies() {
+    let vel_efectiva = |avanza: bool| -> i32 {
+        let mut mundo = mundo_con_terreno(crate::TileEfecto {
+            vel_max: 640,
+            agilidad: 1024,
+            fric: 1024,
+            vel_max_avanza: Some(260),
+            solo_avanza: false,
+        });
+        let id = mundo.engendrar_def(
+            Pos::centro_celda(1, 0),
+            (0, 0),
+            "viajero",
+            Cuerpo {
+                vel_max: 1024,
+                avanza,
+                ..Cuerpo::nuevo()
+            },
+        );
+        let idx = mundo
+            .entidades()
+            .iter()
+            .position(|e| e.id == id)
+            .expect("el cuerpo");
+        mundo.estadisticas_efectivas(&mundo.entidades()[idx]).vel_max
+    };
+    assert_eq!(vel_efectiva(false), 640, "a pie cobra el base");
+    assert_eq!(vel_efectiva(true), 260, "ruedas cobran vel_max_avanza");
+}
+
+#[test]
 fn el_terreno_puede_frenar_por_friccion() {
     let mut mundo = mundo_con_terreno(crate::TileEfecto {
         vel_max: 1024,
         agilidad: 1024,
         fric: 2048,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = mundo.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1447,6 +1615,8 @@ fn el_terreno_puede_frenar_por_friccion() {
         vel_max: 1024,
         agilidad: 1024,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     });
     let id = neutral.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1477,6 +1647,8 @@ fn movera_iguala_el_crucero_de_velocidad_directa_con_friccion() {
         vel_max: 1280,
         agilidad: 1024,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     };
     let crucero = |efecto: Option<crate::TileEfecto>, directo: bool| -> i32 {
         let mut mundo = mundo_con_calzada(40, 1, efecto);
@@ -3300,13 +3472,25 @@ fn el_costo_grueso_prefiere_prado_a_lodo() {
                     vel_max: 512,
                     agilidad: 1024,
                     fric: 1024,
+                    vel_max_avanza: None,
+                    solo_avanza: false,
                 }),
                 efecto_mods: crate::TileEfecto {
                     vel_max: 512,
                     agilidad: 1024,
                     fric: 1024,
+                    vel_max_avanza: None,
+                    solo_avanza: false,
                 }
                 .modificadores(),
+                efecto_mods_avanza: crate::TileEfecto {
+                    vel_max: 512,
+                    agilidad: 1024,
+                    fric: 1024,
+                    vel_max_avanza: None,
+                    solo_avanza: false,
+                }
+                .modificadores_avanza(),
                 ofertas: Vec::new(),
                 ..crate::TileDef::default()
             },
@@ -3656,8 +3840,8 @@ fn monto_tipado_resuelve_porcentaje_y_neutro() {
     );
     assert_eq!(
         monto_tipado(10, None, &con_default),
-        10,
-        "sin canal no hay default"
+        0,
+        "sin canal también cae a default"
     );
     assert_eq!(
         monto_tipado(10, None, &resistencias),
@@ -3668,6 +3852,24 @@ fn monto_tipado_resuelve_porcentaje_y_neutro() {
         monto_tipado(-3, Some("corte"), &resistencias),
         0,
         "nunca negativo"
+    );
+}
+
+
+#[test]
+fn el_golpe_sin_canal_respeta_default_al_mitad() {
+    let mut mundo = Mundo::nuevo(7);
+    let def = Cuerpo {
+        hp: Some(100),
+        resistencias: HashMap::from([("default".to_string(), 50)]),
+        ..Cuerpo::nuevo()
+    };
+    let id = mundo.engendrar_def(Pos::centro_celda(0, 0), (0, 0), "res", def);
+    mundo.daniar(id, 10);
+    assert_eq!(
+        mundo.entidades()[0].hp,
+        Some(95),
+        "golpe sin canal contra default 50 = mitad"
     );
 }
 
@@ -3756,8 +3958,8 @@ fn la_tala_tipada_respeta_resistencias_de_la_casilla() {
     assert_eq!(monto_tipado(2, Some("hacha"), &resistencias), 2);
     assert_eq!(
         monto_tipado(2, None, &resistencias),
-        2,
-        "sin canal no hay default"
+        0,
+        "sin canal también cae a default"
     );
 
     let mut tiles = tiles_de_casilla();
@@ -3813,11 +4015,22 @@ fn la_tala_tipada_respeta_resistencias_de_la_casilla() {
     &[],
     false,
     );
-    assert_eq!(
-        mundo.tile_actual(1, 1),
-        Some(3),
-        "sin canal es neutro: cae y deja tocón"
+    assert_eq!(vida(&mundo), Some(1), "sin canal también cae a default");
+    assert_eq!(mundo.tile_actual(1, 1), Some(2), "sigue en pie");
+    mundo.aplicar_area(
+        Pos::centro_celda(1, 1),
+        0,
+        1024,
+        0,
+        None,
+        Some(&golpe(Some("hacha"))),
+        None,
+        None,
+        None,
+    &[],
+    false,
     );
+    assert_eq!(mundo.tile_actual(1, 1), Some(3), "al cero deja tocón");
     assert_eq!(mundo.drops_en(1, 1)[0].item, "rama");
 }
 
@@ -4586,6 +4799,8 @@ fn el_camino_ponderado_prefiere_prado_al_lodo() {
         vel_max: 512,
         agilidad: 1024,
         fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
     };
     let efecto_mods = efecto.modificadores();
     let tiles = TileCatalog::from([
@@ -5691,6 +5906,9 @@ fn la_generacion_abona_stock_por_periodo() {
             },
         )]),
     )]));
+    assert_eq!(mundo.stock_bando("azul", "creditos"), 10);
+    assert_eq!(mundo.stock_bando("rojo", "creditos"), 0);
+    assert_eq!(mundo.stock_bando("azul", "madera"), 0);
     let genera = || Cuerpo {
         bando: Some("azul".into()),
         genera: Some(GeneraDef {
@@ -15189,7 +15407,7 @@ fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
                 id: "rayo".into(),
                 tipo: TipoAtaque::Instantaneo,
                 alcance: 8192,
-                cadencia: 1,
+                cadencia: 5,
                 danio: 2,
                 canal: None,
                 colision: Colision::SoloObjetivo,
@@ -15248,6 +15466,44 @@ fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
         .and_then(|e| e.vars.get("precision").copied())
         .expect("la var del tirador");
     assert_eq!(precision, 1280, "y sumó calor por la regla de evento");
+    // Cadencia manual: el golpe cobra cooldown; repetir la orden al
+    // tick siguiente no pega, y tras la cadencia vuelve a pegar.
+    let cooldown = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == tirador)
+        .map(|e| e.torretas[0].cooldown)
+        .unwrap_or(0);
+    assert!(cooldown > 0, "cooldown cobrado: {cooldown}");
+    mundo.paso(&[Orden::DisparoDirigido {
+        id: tirador,
+        def: "rayo".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == presa)
+        .and_then(|e| e.hp)
+        .unwrap_or(0);
+    assert_eq!(hp, 3, "en cadencia no pega");
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    mundo.paso(&[Orden::DisparoDirigido {
+        id: tirador,
+        def: "rayo".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == presa)
+        .and_then(|e| e.hp)
+        .unwrap_or(0);
+    assert_eq!(hp, 1, "tras la cadencia pega otra vez");
 }
 
 #[test]

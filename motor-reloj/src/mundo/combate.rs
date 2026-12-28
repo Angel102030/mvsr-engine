@@ -170,18 +170,41 @@ impl Mundo {
         true
     }
 
-    /// Efecto del tile que ocupa el centro del cuerpo. En modo pila
+    /// Modificadores del tile que el cuerpo ocupa al inicio del tick
+    /// (M92.4); ya vienen compilados como `Modificador`. En modo pila
     /// solo la cima cuenta (un tile por celda en M86); en modo Z
     /// cuenta la planta del cuerpo (M107); sin efecto = neutro.
-    /// Modificadores del tile que el cuerpo ocupa al inicio del tick
-    /// (M92.4); ya vienen compilados como `Modificador`.
-    fn modificadores_de_celda(&self, pos: Pos, capa: u16) -> &[Modificador] {
+    fn modificadores_de_celda(&self, entidad: &Entidad) -> &[Modificador] {
         if !self.hay_efecto_tiles {
             return &[];
         }
-        let (x, y) = (pos.x.div_euclid(1024), pos.y.div_euclid(1024));
-        self.tile_en_capa(x, y, capa)
-            .and_then(|id| self.tile_efecto_mods.get(id as usize))
+        let (x, y) = (
+            entidad.pos.x.div_euclid(1024),
+            entidad.pos.y.div_euclid(1024),
+        );
+        let Some(id) = self.tile_en_capa(x, y, entidad.capa) else {
+            return &[];
+        };
+        // `solo_avanza`: la superficie frena ruedas, no pies.
+        if !entidad.avanza
+            && self
+                .tile_efecto_solo_avanza
+                .get(id as usize)
+                .copied()
+                .unwrap_or(false)
+        {
+            return &[];
+        }
+        // Cada tipo de cuerpo lee su juego compilado: el de ruedas
+        // lleva `vel_max_avanza` si el tile lo declara; el de pies,
+        // el `vel_max` base. Sin declaración son el mismo juego.
+        let tabla = if entidad.avanza {
+            &self.tile_efecto_mods_avanza
+        } else {
+            &self.tile_efecto_mods
+        };
+        tabla
+            .get(id as usize)
             .map(|mods| &mods[..])
             .unwrap_or(&[])
     }
@@ -233,7 +256,7 @@ impl Mundo {
                 }
             }
         }
-        for m in self.modificadores_de_celda(entidad.pos, entidad.capa) {
+        for m in self.modificadores_de_celda(entidad) {
             f(*m);
         }
         for efecto in &entidad.efectos {
@@ -262,11 +285,10 @@ impl Mundo {
             if !self.hay_efecto_radio {
                 return entidad.radio.max(0);
             }
-            let (x, y) = (entidad.pos.x.div_euclid(1024), entidad.pos.y.div_euclid(1024));
             let tile_radio = self
-                .tile_en_capa(x, y, entidad.capa)
-                .and_then(|id| self.tile_efecto_mods.get(id as usize))
-                .is_some_and(|mods| mods.iter().any(|m| m.stat == Stat::Radio));
+                .modificadores_de_celda(entidad)
+                .iter()
+                .any(|m| m.stat == Stat::Radio);
             if !tile_radio {
                 return entidad.radio.max(0);
             }
@@ -310,7 +332,7 @@ impl Mundo {
         if entidad.contenedores.is_empty()
             && entidad.efectos.is_empty()
             && !entidad.enfocando
-            && self.modificadores_de_celda(entidad.pos, entidad.capa).is_empty()
+            && self.modificadores_de_celda(entidad).is_empty()
         {
             let mut vel_max = entidad.vel_max.max(0);
             if entidad.vel_max > 0 {
@@ -1670,10 +1692,8 @@ pub(super) fn aplicar_a_stat(stats: &mut Estadisticas, modificador: Modificador)
 pub(super) fn monto_tipado(base: i32, tipo: Option<&str>, resistencias: &HashMap<String, i32>) -> i32 {
     let cantidad = base.max(0) as i64;
     let pct = tipo
-        .and_then(|t| {
-            mapa_get_corto(resistencias, t)
-                .or_else(|| mapa_get_corto(resistencias, "default"))
-        })
+        .and_then(|t| mapa_get_corto(resistencias, t))
+        .or_else(|| mapa_get_corto(resistencias, "default"))
         .copied()
         .unwrap_or(100)
         .max(0) as i64;

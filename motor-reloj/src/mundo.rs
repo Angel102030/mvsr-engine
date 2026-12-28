@@ -3238,8 +3238,16 @@ pub struct Mundo {
     /// el llenado caliente de `TablaPaso` sin Option ni bounds check.
     tile_costos_denso: Vec<u32>,
     /// Modificadores de efecto por id de tile: evitan resolver el
-    /// `TileDef` del BTreeMap en las stats efectivas por cuerpo.
+    /// `TileDef` del BTreeMap en las stats efectivas por cuerpo. Es el
+    /// juego de los cuerpos que caminan; el coste de A* sale de aquí.
     tile_efecto_mods: Vec<Box<[Modificador]>>,
+    /// Igual, pero el juego de los cuerpos `avanza`
+    /// (`TileEfecto::vel_max_avanza`); sin ese campo en el tile,
+    /// idéntico a `tile_efecto_mods`.
+    tile_efecto_mods_avanza: Vec<Box<[Modificador]>>,
+    /// Por id de tile: su efecto es `solo_avanza` (solo cuerpos con
+    /// ruedas/casco lo sienten; ver `TileEfecto::solo_avanza`).
+    tile_efecto_solo_avanza: Vec<bool>,
     /// ¿Algún tile declara modificadores de efecto?
     hay_efecto_tiles: bool,
     /// ¿Algún tile modifica `Stat::Radio`? Si no, el radio efectivo
@@ -3463,6 +3471,55 @@ pub(crate) fn isqrt(n: i64) -> i64 {
         }
         x = y;
     }
+}
+
+/// Entrada del segmento al círculo, como fracción fija [0, 1024].
+/// Ordena impactos de un mismo tick por quién aparece primero en la
+/// trayectoria, no por cercanía perpendicular a la línea: con pasos
+/// de varias celdas, el cuerpo más pegado a la línea puede estar
+/// detrás de otro (o de un muro) y no debe llevarse el impacto.
+pub(crate) fn entrada_segmento_circulo(
+    a: (i64, i64),
+    b: (i64, i64),
+    p: (i64, i64),
+    radio: i64,
+) -> Option<i64> {
+    let (abx, aby) = (b.0 - a.0, b.1 - a.1);
+    let len2 = abx as i128 * abx as i128 + aby as i128 * aby as i128;
+    let (dx, dy) = (p.0 - a.0, p.1 - a.1);
+    if len2 == 0 {
+        return (dx * dx + dy * dy <= radio * radio).then_some(0);
+    }
+    let proy = dx as i128 * abx as i128 + dy as i128 * aby as i128;
+    let perp2_num = (dx as i128 * dx as i128 + dy as i128 * dy as i128) * len2
+        - proy * proy;
+    let radio2 = radio as i128 * radio as i128;
+    if perp2_num > radio2 * len2 {
+        return None;
+    }
+    let cuerda2_num = radio2 * len2 - perp2_num;
+    let cuerda = if cuerda2_num <= 0 {
+        0
+    } else {
+        let bits = 128 - cuerda2_num.leading_zeros();
+        let mut x = 1i128 << ((bits + 1) / 2);
+        loop {
+            let y = (x + cuerda2_num / x) / 2;
+            if y >= x {
+                break x;
+            }
+            x = y;
+        }
+    };
+    let salida = (proy + cuerda) * 1024 / len2;
+    if salida < 0 {
+        return None;
+    }
+    let entrada = (proy - cuerda) * 1024 / len2;
+    if entrada > 1024 {
+        return None;
+    }
+    Some(entrada.clamp(0, 1024) as i64)
 }
 
 /// Distancia entera punto↔segmento (1024 fija); el proyectil viaja
@@ -4063,6 +4120,8 @@ impl Mundo {
             tile_costos: Vec::new(),
             tile_costos_denso: Vec::new(),
             tile_efecto_mods: Vec::new(),
+            tile_efecto_mods_avanza: Vec::new(),
+            tile_efecto_solo_avanza: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
             casillas: BTreeMap::new(),
@@ -4148,6 +4207,8 @@ impl Mundo {
         let mut tile_costos: Vec<Option<u32>> = vec![None; max_id];
         let mut tile_costos_denso = vec![1024u32; TILES_DENSOS];
         let mut tile_efecto_mods: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
+        let mut tile_efecto_mods_avanza: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
+        let mut tile_efecto_solo_avanza: Vec<bool> = vec![false; max_id];
         for (&id, def) in &tiles {
             let idx = id as usize;
             if def.pasa.is_some() {
@@ -4159,10 +4220,22 @@ impl Mundo {
             if !def.efecto_mods.is_empty() {
                 tile_efecto_mods[idx] = def.efecto_mods.clone().into_boxed_slice();
             }
+            if !def.efecto_mods_avanza.is_empty() {
+                tile_efecto_mods_avanza[idx] =
+                    def.efecto_mods_avanza.clone().into_boxed_slice();
+            }
+            let solo_avanza = def.efecto.as_ref().is_some_and(|e| e.solo_avanza);
+            tile_efecto_solo_avanza[idx] = solo_avanza;
+            // Un efecto `solo_avanza` no cobra coste de A*: la
+            // navegación es de los que caminan y ellos no lo sienten.
+            // Por lo mismo el coste sale de `efecto_mods` (`vel_max`
+            // base), nunca de `vel_max_avanza`.
             let mut factor: i64 = 1024;
-            for m in &def.efecto_mods {
-                if m.stat == Stat::VelMax && m.op == Op::Mult {
-                    factor = factor * m.valor as i64 / 1024;
+            if !solo_avanza {
+                for m in &def.efecto_mods {
+                    if m.stat == Stat::VelMax && m.op == Op::Mult {
+                        factor = factor * m.valor as i64 / 1024;
+                    }
                 }
             }
             let costo = if factor <= 0 {
@@ -4175,10 +4248,15 @@ impl Mundo {
             }
             tile_costos[idx] = costo;
         }
-        self.hay_efecto_tiles = tiles.values().any(|d| !d.efecto_mods.is_empty());
+        // Un efecto solo-`vel_max_avanza` (base neutra) deja
+        // `efecto_mods` vacío pero sí frena ruedas; cuenta igual.
+        self.hay_efecto_tiles = tiles
+            .values()
+            .any(|d| !d.efecto_mods.is_empty() || !d.efecto_mods_avanza.is_empty());
         self.hay_efecto_radio = tiles.values().any(|d| {
             d.efecto_mods
                 .iter()
+                .chain(d.efecto_mods_avanza.iter())
                 .any(|m| m.stat == Stat::Radio)
         });
         self.tiles = tiles;
@@ -4187,6 +4265,8 @@ impl Mundo {
         self.tile_costos = tile_costos;
         self.tile_costos_denso = tile_costos_denso;
         self.tile_efecto_mods = tile_efecto_mods;
+        self.tile_efecto_mods_avanza = tile_efecto_mods_avanza;
+        self.tile_efecto_solo_avanza = tile_efecto_solo_avanza;
         self.invalidar_campos();
         self
     }
@@ -4932,6 +5012,8 @@ impl Mundo {
             tile_costos: Vec::new(),
             tile_costos_denso: Vec::new(),
             tile_efecto_mods: Vec::new(),
+            tile_efecto_mods_avanza: Vec::new(),
+            tile_efecto_solo_avanza: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
             casillas: BTreeMap::new(),

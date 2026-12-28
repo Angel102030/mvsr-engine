@@ -3541,6 +3541,11 @@ fn cargar_tiles(
             .as_ref()
             .map(crate::tile::TileEfecto::modificadores)
             .unwrap_or_default();
+        def.efecto_mods_avanza = def
+            .efecto
+            .as_ref()
+            .map(crate::tile::TileEfecto::modificadores_avanza)
+            .unwrap_or_default();
         // Capas Z (M107): superficie/conector solo en modo Z, y una
         // superficie no puede bloquear a la vez (apoyar y bloquear se
         // contradicen; el paro lo dan los dominios o el sólido vecino).
@@ -3630,6 +3635,16 @@ fn cargar_tiles(
                 ensure!(
                     (0..=2048).contains(&valor),
                     "{id_juego}: tile '{id}' `efecto.{campo}` fuera de 0..=2048 (1/1024; 1024 = neutro)"
+                );
+            }
+            if let Some(valor) = efecto.vel_max_avanza {
+                ensure!(
+                    (0..=2048).contains(&valor),
+                    "{id_juego}: tile '{id}' `efecto.vel_max_avanza` fuera de 0..=2048 (1/1024; 1024 = neutro)"
+                );
+                ensure!(
+                    !efecto.solo_avanza,
+                    "{id_juego}: tile '{id}' `efecto.vel_max_avanza` con `solo_avanza: true` es redundante: declara el multiplicador de ruedas en `vel_max`"
                 );
             }
             ensure!(
@@ -6839,6 +6854,37 @@ mod pruebas {
             cargar_tiles(&contradictoria, "x", &items, &vars, &registro, true).is_err(),
             "`superficie` con `blocks` se contradice"
         );
+    }
+
+    #[test]
+    fn terreno_valida_vel_max_avanza_y_solo_avanza() {
+        use crate::{Modificador, Op, Stat};
+        let items = HashSet::new();
+        let vars = HashSet::new();
+        let registro = crate::dominios::RegistroDominios::default();
+        let base = serde_json::json!({
+            "tiles": {
+                "pradera": { "efecto": { "vel_max": 640, "vel_max_avanza": 260 } },
+                "barro": { "efecto": { "vel_max": 512, "solo_avanza": true } },
+                "solo_ruedas": { "efecto": { "vel_max_avanza": 260 } }
+            }
+        });
+        let catalogo = cargar_tiles(&base, "x", &items, &vars, &registro, false).unwrap();
+        let tile = |id: &str| catalogo.values().find(|t| t.id == id).unwrap();
+        assert_eq!(tile("pradera").efecto_mods, vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 640 }]);
+        assert_eq!(tile("pradera").efecto_mods_avanza, vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 260 }]);
+        assert_eq!(
+            tile("barro").efecto_mods,
+            vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 512 }]
+        );
+        assert_eq!(tile("solo_ruedas").efecto_mods_avanza, vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 260 }]);
+        let mut malo = base.clone();
+        malo["tiles"]["barro"]["efecto"]["vel_max_avanza"] = serde_json::json!(260);
+        let error = cargar_tiles(&malo, "x", &items, &vars, &registro, false).unwrap_err();
+        assert!(error.to_string().contains("vel_max_avanza"), "{error}");
+        let mut malo = base;
+        malo["tiles"]["pradera"]["efecto"]["vel_max_avanza"] = serde_json::json!(3000);
+        assert!(cargar_tiles(&malo, "x", &items, &vars, &registro, false).is_err());
     }
 
     #[test]

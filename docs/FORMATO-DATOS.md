@@ -207,14 +207,20 @@ MVS-R.
   ya cambiado); los eventos las aplican cuando ocurre el hecho.
 
   **Efecto de terreno (M87.2).** Un tile puede declarar
-  `efecto: {vel_max?, agilidad?, fric?}` con multiplicadores en 1/1024
-  (1024 = neutro; rango 0..=2048). El cuerpo usa
-  `efectivo = base × mult / 1024` mientras su centro ocupa la celda al
-  inicio del tick; `agilidad` y `fric` se recortan a 0..=1024 y la base
-  declarada no se muta (el save la conserva). Sin efecto = neutro; un
-  `efecto` todo en 1024 y `efecto: null` son error de carga. No hay
-  coste por paso ni pesos de A*: el terreno modifica al cuerpo, no el
-  camino. Solo cuenta la cima de la celda (un tile por celda en M86).
+  `efecto: {vel_max?, agilidad?, fric?, vel_max_avanza?, solo_avanza?}`
+  con multiplicadores en 1/1024 (1024 = neutro; rango 0..=2048). El
+  cuerpo usa `efectivo = base × mult / 1024` mientras su centro ocupa
+  la celda al inicio del tick; `agilidad` y `fric` se recortan a
+  0..=1024 y la base declarada no se muta (el save la conserva). Sin
+  efecto = neutro; un `efecto` todo en 1024 y `efecto: null` son error
+  de carga. `vel_max_avanza` sustituye a `vel_max` solo para cuerpos
+  `avanza` (ruedas/casco); los que caminan y el coste de A* siguen con
+  `vel_max` (no hay coste por paso ni pesos de A* para el resto).
+  `solo_avanza: true` hace que solo los cuerpos `avanza` sientan el
+  efecto (los que caminan lo ignoran y A* no lo cobra); el faro rechaza
+  combinar `solo_avanza` con `vel_max_avanza` (declara el multiplicador
+  de ruedas en `vel_max`). Solo cuenta la cima de la celda (un tile por
+  celda en M86) y cada tipo de cuerpo lee su juego compilado.
   `vars` por tick no entra en M87.2: queda con trigger de un cliente
   que lo pida (evita un segundo reloj escondido).
 
@@ -389,16 +395,16 @@ en M82.1c y solo los saves v≤23 lo migran al cargar:
 - **Daño tipado (M90, contra cuerpos):** un ataque o plantilla puede
   declarar `canal: "<tipo>"` (nombre libre; ausente = neutro) y un
   spawn declara `resistencias: {"<tipo>": pct}` en porcentaje entero
-  (100 = neutro, 0 = inmune, >100 = débil; tipo no declarado cae a
-  la llave `default` si existe, y si no, a neutro). El porcentaje se
+  (100 = neutro, 0 = inmune, >100 = débil; tipo no declarado o
+  ausente cae a la llave `default` si existe, y si no, a neutro). El porcentaje se
   aplica una sola vez al montar el golpe,
   para instantáneo, proyectil y área; el hecho `Dano` lleva el canal
   ya resuelto. El save v34 guarda el `canal` del proyectil en vuelo.
   El mismo `canal` existe en el daño a celdas (`area.celdas`,
   `al_expirar.celdas`, `al_impactar`): un tile declara
   `resistencias: {"hacha": 100, "default": 0}` y solo el hacha lo
-  talla; un canal no declarado cae a `default` si existe (el default
-  legado de tala) y si no, a neutro. Sin `canal`, toda celda es neutra. El
+  talla; un canal no declarado —o ausente— cae a `default` si existe
+  (el default legado de tala) y si no, a neutro. El
   `damage` directo de cron/eventos y el `damage` de `affect_area`
   aceptan el mismo `canal` opcional contra cuerpos. En un ataque
   `proyectil` manda el `canal` de la plantilla, no el del ataque

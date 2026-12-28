@@ -201,13 +201,17 @@
             "properties": {
               "vel_max": { "type": "integer", "minimum": 0, "maximum": 2048, "default": 1024 },
               "agilidad": { "type": "integer", "minimum": 0, "maximum": 2048, "default": 1024 },
-              "fric": { "type": "integer", "minimum": 0, "maximum": 2048, "default": 1024 }
+              "fric": { "type": "integer", "minimum": 0, "maximum": 2048, "default": 1024 },
+              "vel_max_avanza": { "type": "integer", "minimum": 0, "maximum": 2048, "description": "Multiplicador de vel_max solo para cuerpos avanza (1/1024). Con solo_avanza es redundante y el faro lo rechaza." },
+              "solo_avanza": { "type": "boolean", "default": false, "description": "Solo lo sienten los cuerpos avanza; los que caminan y A* lo ignoran." }
             },
             "not": {
               "properties": {
                 "vel_max": { "const": 1024 },
                 "agilidad": { "const": 1024 },
-                "fric": { "const": 1024 }
+                "fric": { "const": 1024 },
+                "vel_max_avanza": { "const": 1024 },
+                "solo_avanza": { "const": false }
               }
             }
           },

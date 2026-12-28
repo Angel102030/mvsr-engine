@@ -375,6 +375,17 @@ impl Mundo {
         self.stocks.get(bando)
     }
 
+    /// Valor de un stock concreto de un bando (lectura para HUDs de
+    /// facción): 0 si el bando o el stock no están declarados. No
+    /// muta el mundo ni el mapa de stocks.
+    pub fn stock_bando(&self, bando: &str, stock: &str) -> i64 {
+        self.stocks
+            .get(bando)
+            .and_then(|stocks| stocks.get(stock))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// Vars de una entidad por id; `None` si la entidad no existe.
     pub fn vars_de(&self, id: Id) -> Option<&HashMap<String, i64>> {
         self.entidades.iter().find(|e| e.id == id).map(|e| &e.vars)
