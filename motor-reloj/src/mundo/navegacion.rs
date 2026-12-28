@@ -20,15 +20,23 @@ pub(super) struct AncladosNav {
     pub(super) con_radio: Vec<(Pos, i32)>,
     cubos: FastMap<(i32, i32), Vec<usize>>,
     max_radio: i32,
+    /// Anclados con radio enorme que no deben inflar el radio de
+    /// búsqueda de todos los cubos; se consultan aparte (exactos).
+    grandes: Vec<usize>,
 }
 
 const CUBO_ANCLADOS: i64 = 4;
+const RADIO_ANCLADO_GRANDE: i32 = 4 * 1024;
 
 impl AncladosNav {
     fn insertar(&mut self, pos: Pos, radio: i32) {
         let indice = self.con_radio.len();
         self.celdas.insert(pos.celda());
         self.con_radio.push((pos, radio));
+        if radio > RADIO_ANCLADO_GRANDE {
+            self.grandes.push(indice);
+            return;
+        }
         let (cx, cy) = pos.celda();
         let cubo = (
             (cx as i64).div_euclid(CUBO_ANCLADOS) as i32,
@@ -44,8 +52,8 @@ impl AncladosNav {
 
     /// Rango de cubos (inclusivo) que puede contener un anclado cuya
     /// burbuja alcanza el rectángulo de píxeles `[min_x,max_x]×[min_y,max_y]`.
-    /// El radio máximo de los anclados es cota conservadora; la consulta
-    /// final filtra con la distancia exacta de cada anclado.
+    /// El radio máximo de los anclados indexados es cota conservadora;
+    /// la consulta final filtra con la distancia exacta de cada anclado.
     #[inline]
     fn rango_cubos(
         min_x: i64,
@@ -69,70 +77,86 @@ impl AncladosNav {
         )
     }
 
-    fn candidatos_bbox(
+    #[inline]
+    fn centro_choca(&self, indice: usize, cx: i64, cy: i64, radio: i32) -> bool {
+        let (pos_anclado, radio_anclado) = self.con_radio[indice];
+        let dx = cx - pos_anclado.x as i64;
+        let dy = cy - pos_anclado.y as i64;
+        let rr = radio_anclado as i64 + radio as i64;
+        dx * dx + dy * dy < rr * rr
+    }
+
+    /// Recorre solo los anclados candidatos (cubos de pequeños + lista
+    /// de gigantes), sin construir un `Vec` intermedio.
+    fn para_cada_candidato_bbox(
         &self,
         min_x: i64,
         max_x: i64,
         min_y: i64,
         max_y: i64,
         radio: i32,
-    ) -> Vec<usize> {
+        mut f: impl FnMut(usize),
+    ) {
         if self.con_radio.is_empty() {
-            return Vec::new();
+            return;
         }
         let alcance = radio as i64 + self.max_radio as i64;
-        let ((bx0, by0), (bx1, by1)) =
-            Self::rango_cubos(min_x - alcance, max_x + alcance, min_y - alcance, max_y + alcance);
-        let mut indices = Vec::new();
+        let ((bx0, by0), (bx1, by1)) = Self::rango_cubos(
+            min_x - alcance,
+            max_x + alcance,
+            min_y - alcance,
+            max_y + alcance,
+        );
         for by in by0..=by1 {
             for bx in bx0..=bx1 {
                 if let Some(cubo) = self.cubos.get(&(bx, by)) {
-                    indices.extend_from_slice(cubo);
+                    for &indice in cubo {
+                        f(indice);
+                    }
                 }
             }
         }
-        indices
+        for &indice in &self.grandes {
+            f(indice);
+        }
     }
 
-    /// Índices de anclados que podrían tocar alguna celda del rectángulo
+    /// Recorre los anclados que podrían tocar alguna celda del rectángulo
     /// inclusivo `[min_x,max_x]×[min_y,max_y]` para un buscador de `radio`.
-    pub(super) fn candidatos_en_celdas(
+    pub(super) fn para_cada_candidato_en_celdas(
         &self,
         min_x: i32,
         max_x: i32,
         min_y: i32,
         max_y: i32,
         radio: i32,
-    ) -> Vec<usize> {
+        f: impl FnMut(usize),
+    ) {
         if min_x > max_x || min_y > max_y {
-            return Vec::new();
+            return;
         }
-        self.candidatos_bbox(
+        self.para_cada_candidato_bbox(
             min_x as i64 * 1024,
             (max_x as i64 + 1) * 1024 - 1,
             min_y as i64 * 1024,
             (max_y as i64 + 1) * 1024 - 1,
             radio,
-        )
+            f,
+        );
     }
 
-    pub(super) fn candidatos_cerca_de(&self, pos: Pos, radio: i32) -> Vec<usize> {
-        self.candidatos_bbox(pos.x as i64, pos.x as i64, pos.y as i64, pos.y as i64, radio)
-    }
-
+    /// Núcleo de la consulta exacta de burbujas sobre un punto en píxeles.
     #[inline]
-    fn burbuja_libre_en_celda(
+    fn burbuja_libre_en_centro(
         &self,
-        x: i32,
-        y: i32,
+        cx: i64,
+        cy: i64,
         radio: i32,
         saltar: &[usize],
     ) -> bool {
         if self.con_radio.is_empty() {
             return true;
         }
-        let cx = x as i64 * 1024 + 512;
-        let cy = y as i64 * 1024 + 512;
         let alcance = radio as i64 + self.max_radio as i64;
         let ((bx0, by0), (bx1, by1)) =
             Self::rango_cubos(cx - alcance, cx + alcance, cy - alcance, cy + alcance);
@@ -143,18 +167,33 @@ impl AncladosNav {
                         if !saltar.is_empty() && saltar.contains(&indice) {
                             continue;
                         }
-                        let (pos_anclado, radio_anclado) = self.con_radio[indice];
-                        let dx = cx - pos_anclado.x as i64;
-                        let dy = cy - pos_anclado.y as i64;
-                        let rr = radio_anclado as i64 + radio as i64;
-                        if dx * dx + dy * dy < rr * rr {
+                        if self.centro_choca(indice, cx, cy, radio) {
                             return false;
                         }
                     }
                 }
             }
         }
+        for &indice in &self.grandes {
+            if !saltar.is_empty() && saltar.contains(&indice) {
+                continue;
+            }
+            if self.centro_choca(indice, cx, cy, radio) {
+                return false;
+            }
+        }
         true
+    }
+
+    #[inline]
+    pub(super) fn burbuja_libre_en_celda(
+        &self,
+        x: i32,
+        y: i32,
+        radio: i32,
+        saltar: &[usize],
+    ) -> bool {
+        self.burbuja_libre_en_centro(x as i64 * 1024 + 512, y as i64 * 1024 + 512, radio, saltar)
     }
 
     #[inline]
@@ -166,44 +205,20 @@ impl AncladosNav {
     }
 
     pub(super) fn burbuja_libre_en_punto(&self, pos: Pos, radio: i32) -> bool {
-        if self.con_radio.is_empty() {
-            return true;
-        }
-        let cx = pos.x as i64;
-        let cy = pos.y as i64;
-        let alcance = radio as i64 + self.max_radio as i64;
-        let ((bx0, by0), (bx1, by1)) =
-            Self::rango_cubos(cx - alcance, cx + alcance, cy - alcance, cy + alcance);
-        for by in by0..=by1 {
-            for bx in bx0..=bx1 {
-                if let Some(cubo) = self.cubos.get(&(bx, by)) {
-                    for &indice in cubo {
-                        let (pos_anclado, radio_anclado) = self.con_radio[indice];
-                        let dx = cx - pos_anclado.x as i64;
-                        let dy = cy - pos_anclado.y as i64;
-                        let rr = radio_anclado as i64 + radio as i64;
-                        if dx * dx + dy * dy < rr * rr {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
-        true
+        self.burbuja_libre_en_centro(pos.x as i64, pos.y as i64, radio, &[])
     }
 
     /// Anclados cuya burbuja contiene exactamente `pos` para `radio`.
     pub(super) fn burbujas_en_punto(&self, pos: Pos, radio: i32) -> Vec<usize> {
-        self.candidatos_cerca_de(pos, radio)
-            .into_iter()
-            .filter(|&indice| {
-                let (pos_anclado, radio_anclado) = self.con_radio[indice];
-                let dx = pos.x as i64 - pos_anclado.x as i64;
-                let dy = pos.y as i64 - pos_anclado.y as i64;
-                let rr = radio_anclado as i64 + radio as i64;
-                dx * dx + dy * dy < rr * rr
-            })
-            .collect()
+        let mut indices = Vec::new();
+        let cx = pos.x as i64;
+        let cy = pos.y as i64;
+        self.para_cada_candidato_bbox(cx, cx, cy, cy, radio, |indice| {
+            if self.centro_choca(indice, cx, cy, radio) {
+                indices.push(indice);
+            }
+        });
+        indices
     }
 }
 
@@ -753,46 +768,52 @@ impl Mundo {
         bloqueado.resize(total, false);
         let bloqueados_pad = &mut scratch.bloqueados_pad;
         bloqueados_pad.clear();
-        let candidatos = anclados.candidatos_en_celdas(ox, ox + w - 1, oy, oy + h - 1, radio);
-        for indice in candidatos {
-            let (p, r_anclado) = anclados.con_radio[indice];
-            let celda = p.celda();
-            if celda.0 >= ox && celda.0 < ox + w && celda.1 >= oy && celda.1 < oy + h {
-                let i = idx(celda.0, celda.1);
-                if !bloqueado[i] {
-                    bloqueado[i] = true;
-                    bloqueados_pad.push(idx_p(celda.0, celda.1));
+        anclados.para_cada_candidato_en_celdas(
+            ox,
+            ox + w - 1,
+            oy,
+            oy + h - 1,
+            radio,
+            |indice| {
+                let (p, r_anclado) = anclados.con_radio[indice];
+                let celda = p.celda();
+                if celda.0 >= ox && celda.0 < ox + w && celda.1 >= oy && celda.1 < oy + h {
+                    let i = idx(celda.0, celda.1);
+                    if !bloqueado[i] {
+                        bloqueado[i] = true;
+                        bloqueados_pad.push(idx_p(celda.0, celda.1));
+                    }
                 }
-            }
-            let rr = r_anclado as i64 + radio as i64;
-            let r2 = rr * rr;
-            if r2 == 0 {
-                continue;
-            }
-            let lim = rr.abs();
-            let min_cx = ((p.x as i64 - lim).div_euclid(1024)).max(ox as i64);
-            let max_cx = ((p.x as i64 + lim).div_euclid(1024)).min((ox + w - 1) as i64);
-            let min_cy = ((p.y as i64 - lim).div_euclid(1024)).max(oy as i64);
-            let max_cy = ((p.y as i64 + lim).div_euclid(1024)).min((oy + h - 1) as i64);
-            if min_cx > max_cx || min_cy > max_cy {
-                continue;
-            }
-            for cy in min_cy..=max_cy {
-                for cx in min_cx..=max_cx {
-                    let centro_x = cx * 1024 + 512;
-                    let centro_y = cy * 1024 + 512;
-                    let dx = centro_x - p.x as i64;
-                    let dy = centro_y - p.y as i64;
-                    if dx * dx + dy * dy < r2 {
-                        let i = idx(cx as i32, cy as i32);
-                        if !bloqueado[i] {
-                            bloqueado[i] = true;
-                            bloqueados_pad.push(idx_p(cx as i32, cy as i32));
+                let rr = r_anclado as i64 + radio as i64;
+                let r2 = rr * rr;
+                if r2 == 0 {
+                    return;
+                }
+                let lim = rr.abs();
+                let min_cx = ((p.x as i64 - lim).div_euclid(1024)).max(ox as i64);
+                let max_cx = ((p.x as i64 + lim).div_euclid(1024)).min((ox + w - 1) as i64);
+                let min_cy = ((p.y as i64 - lim).div_euclid(1024)).max(oy as i64);
+                let max_cy = ((p.y as i64 + lim).div_euclid(1024)).min((oy + h - 1) as i64);
+                if min_cx > max_cx || min_cy > max_cy {
+                    return;
+                }
+                for cy in min_cy..=max_cy {
+                    for cx in min_cx..=max_cx {
+                        let centro_x = cx * 1024 + 512;
+                        let centro_y = cy * 1024 + 512;
+                        let dx = centro_x - p.x as i64;
+                        let dy = centro_y - p.y as i64;
+                        if dx * dx + dy * dy < r2 {
+                            let i = idx(cx as i32, cy as i32);
+                            if !bloqueado[i] {
+                                bloqueado[i] = true;
+                                bloqueados_pad.push(idx_p(cx as i32, cy as i32));
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+        );
         // Costo de la ventana calculado una vez por celda: el A*
         // solo lee el arreglo; las libertades y costo_celda se
         // pagaban por cada expansion que miraba la celda (en mapas

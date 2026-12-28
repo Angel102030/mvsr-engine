@@ -3107,7 +3107,7 @@ fn anclados_nav_cubos_coincide_con_barrido_completo() {
     for i in 0..60 {
         let x = ((i * 37) % 23 - 3) * 1024 + (i * 173) % 900;
         let y = ((i * 19) % 17 - 2) * 1024 + (i * 211) % 900;
-        let radio = [128, 512, 1024, 2048][i as usize % 4];
+        let radio = [128, 512, 1024, 2048, 8192][i as usize % 5];
         mundo.engendrar_def(
             Pos::new(x, y),
             (0, 0),
