@@ -66,8 +66,3 @@ fricción del cuerpo); la agilidad del proyectil es su `guiado`.
 introduce claves del vocabulario de cliente de otra capa/estilo (lista
 `PROHIBIDAS` en el test). Es la marca viva de la regla 2: una clave prohibida
 es un error de doctrina, no un warning.
-
-El mismo test recorre todos los textos del repo y falla si aparece el nombre de
-un juego o motor externo; la lista de nombres prohibidos viaja codificada en
-bytes dentro del propio test para no reintroducir la mención que prohíbe. Es
-la marca viva de la regla 11.
