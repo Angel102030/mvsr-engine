@@ -31,6 +31,14 @@ a un DSL de ficción.
 9. **La ambición va en contenido y prioridad**, no en campos del motor.
 10. **Verificación en frío.** Estilo y hechos se comprueban con un candado
     reproducible; la confianza propia no verifica.
+11. **Cero referencias externas.** Ningún texto del repo (docs, README,
+    comentarios, tests, schemas, contenido ni mensajes de error) nombra juegos
+    ni motores ajenos. La única referencia histórica admitida es MVS-T/MVST,
+    nuestro propio error de origen: MVS-R no lo conoce ni depende de él, no
+    importa su modelo ni cita sus piezas como autoridad. MVS-R solo habla de
+    sí mismo y de su corpus. El candado reproducible de esta regla vive en el
+    tooling del workspace, fuera de este repo, para no guardar aquí los
+    nombres prohibidos; el repo conserva solo la doctrina y la prohibición.
 
 ## La pila (no se mezcla)
 
