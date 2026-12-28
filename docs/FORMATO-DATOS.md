@@ -1403,7 +1403,14 @@ rumbo: cada tick se acerca a la velocidad deseada con una fracción
 flotantes: dos corridas idénticas producen el mismo estado. No hay `acc`
 separada: `agilidad` es el único knob de acercamiento a la velocidad
 deseada (acelera y frena con la misma constante); sin `agilidad`, la
-corrección es instantánea. `giro` es otro knob distinto: la cadencia
+corrección es instantánea. En steering con destino, `Avance` o piso, un
+feed-forward compensa la parte de `fric` que la corrección asintótica no
+alcanza: el crucero recto converge al mismo valor que una orden
+`Velocidad` directa reemitida cada tick (la `fric` sigue dejando el crucero
+por debajo de `vel_max`), sin la caída extra por doble rozadura; la
+rozadura se sigue aplicando cada tick, también en giros y cambios de
+tile, y sin objetivo la inercia decae como antes.
+`giro` es otro knob distinto: la cadencia
 constante de giro del casco, no la aceleración. El contacto con paredes frena al eje (slide):
 fuera del mapa bloquea; cruzar una celda sólida a cualquier velocidad
 bloquea exactamente en el borde.

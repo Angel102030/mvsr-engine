@@ -1762,6 +1762,7 @@ impl Mundo {
             //    conserva inercia; el ambiente/activo piensa en su
             //    cadencia. Física intacta; sólo la IA decide.
             let mut acelera: Option<i32> = None;
+            let mut objetivo_steering = false;
             let mut deseada = if entidad.avanza && (piensa_ahora || externo) {
                 acelera = aceleradores.get(&entidad.id).copied();
                 (0, 0)
@@ -1794,6 +1795,7 @@ impl Mundo {
                 0
             };
             if let Some((tx, ty)) = destino {
+                objetivo_steering = true;
                 let dx = tx as i64 - entidad.pos.x as i64;
                 let dy = ty as i64 - entidad.pos.y as i64;
                 let dist = isqrt(dx * dx + dy * dy);
@@ -1949,6 +1951,7 @@ impl Mundo {
                     }
                 }
             } else if let Some(nivel) = acelera {
+                objetivo_steering = true;
                 let (rx, ry) = rumbo::vector(rumbo_actual);
                 let tope = vel_max_efectiva as i64;
                 let mut mag = (nivel as i64).clamp(-tope, tope);
@@ -1960,6 +1963,7 @@ impl Mundo {
                     (ry as i64 * mag / 1024) as i32,
                 );
             } else if piso > 0 {
+                objetivo_steering = true;
                 // Sin acelerador este tick y con piso declarado: el
                 // motor queda al ralentí sobre el rumbo, no frena.
                 let (rx, ry) = rumbo::vector(rumbo_actual);
@@ -1968,6 +1972,14 @@ impl Mundo {
                     (ry as i64 * piso / 1024) as i32,
                 );
             }
+            // Velocidad de crucero que deja la rozadura sobre la deseada:
+            // es el punto fijo que el steering debe alcanzar sin quedar por
+            // debajo de una orden de velocidad directa reemitida cada tick.
+            let crucero = if objetivo_steering {
+                aplicar_friccion(deseada, fric_efectiva)
+            } else {
+                deseada
+            };
             // 2) Corrección asintótica hacia la deseada (agilidad). Si el
             // residuo es más pequeño que el escalón del blend, mover
             // 1 unidad garantiza convergencia exacta en vez de parálisis.
@@ -1981,9 +1993,29 @@ impl Mundo {
                     paso
                 }
             };
+            // Feed-forward de rozadura: en el crucero, repone lo que la
+            // corrección asintótica no alcanza para que la rozadura final
+            // caiga exactamente en `aplicar_friccion(deseada, fric)`. La
+            // rozadura se sigue aplicando cada tick (giros y cambios de
+            // tile conservan su frenado).
+            let compensar = |buscado: i64, crucero: i64| -> i64 {
+                if objetivo_steering {
+                    buscado - crucero - correccion(crucero, buscado)
+                } else {
+                    0
+                }
+            };
             let vel = (
-                sat_i32(entidad.vel.0 as i64 + correccion(entidad.vel.0 as i64, deseada.0 as i64)),
-                sat_i32(entidad.vel.1 as i64 + correccion(entidad.vel.1 as i64, deseada.1 as i64)),
+                sat_i32(
+                    entidad.vel.0 as i64
+                        + correccion(entidad.vel.0 as i64, deseada.0 as i64)
+                        + compensar(deseada.0 as i64, crucero.0 as i64),
+                ),
+                sat_i32(
+                    entidad.vel.1 as i64
+                        + correccion(entidad.vel.1 as i64, deseada.1 as i64)
+                        + compensar(deseada.1 as i64, crucero.1 as i64),
+                ),
             );
             // 3) Rozadura.
             let vel = aplicar_friccion(vel, fric_efectiva);

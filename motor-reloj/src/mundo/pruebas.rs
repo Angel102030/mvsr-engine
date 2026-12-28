@@ -194,6 +194,56 @@ fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
     Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles)
 }
 
+/// Calzada de `ancho`×`alto` celdas: prado normal o todo el mapa con
+/// el `TileEfecto` dado, para comparar crucero sobre el mismo terreno.
+fn mundo_con_calzada(ancho: usize, alto: usize, efecto: Option<crate::TileEfecto>) -> Mundo {
+    let efecto_mods = efecto
+        .as_ref()
+        .map(crate::TileEfecto::modificadores)
+        .unwrap_or_default();
+    let tiles = TileCatalog::from([
+        (
+            1,
+            crate::TileDef {
+                id: "prado".into(),
+                name: None,
+                blocks: false,
+                casilla: None,
+                efecto: None,
+                ofertas: Vec::new(),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            2,
+            crate::TileDef {
+                id: "calle".into(),
+                name: None,
+                blocks: false,
+                casilla: None,
+                efecto: efecto.clone(),
+                efecto_mods,
+                ofertas: Vec::new(),
+                ..crate::TileDef::default()
+            },
+        ),
+    ]);
+    let fila = ".".repeat(ancho) + "\n";
+    let bytes = mapa_mvsr::compilar_mapa(&fila.repeat(alto), "#").unwrap();
+    let ruta = ruta_mapa_temporal("mvsr-calzada");
+    std::fs::write(&ruta, bytes).unwrap();
+    let mut mapa = Mapa::desde_binario(&ruta).unwrap();
+    std::fs::remove_file(ruta).ok();
+    if efecto.is_some() {
+        for y in 0..alto as i32 {
+            for x in 0..ancho as i32 {
+                assert!(mapa.reemplazar_tile_en(x, y, 0, 2, false));
+            }
+        }
+    }
+    Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles)
+}
+
 fn mundo_con_plano() -> (Mundo, Id) {
     let item: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
         "name": "Plano de muro",
@@ -1414,6 +1464,219 @@ fn el_terreno_puede_frenar_por_friccion() {
         neutral.entidades()[0].vel,
         (512, 0),
         "sin efecto, la fric base deja 512"
+    );
+}
+
+#[test]
+fn movera_iguala_el_crucero_de_velocidad_directa_con_friccion() {
+    // Issue: con agilidad < 1024 y fricción > 0, la corrección asintótica
+    // más la rozadura asentaban el steering por debajo del crucero de una
+    // orden de velocidad directa reemitida cada tick. La calzada sin efecto
+    // y con efecto de vel_max deben dar el mismo crucero en ambos caminos.
+    let calle = crate::TileEfecto {
+        vel_max: 1280,
+        agilidad: 1024,
+        fric: 1024,
+    };
+    let crucero = |efecto: Option<crate::TileEfecto>, directo: bool| -> i32 {
+        let mut mundo = mundo_con_calzada(40, 1, efecto);
+        let id = mundo.engendrar_def(
+            Pos::centro_celda(1, 0),
+            (0, 0),
+            "explorador",
+            Cuerpo {
+                vel_max: 265,
+                agilidad: 700,
+                fric: 128,
+                ..Cuerpo::nuevo()
+            },
+        );
+        if directo {
+            for _ in 0..40 {
+                mundo.paso(&[Orden::Velocidad {
+                    id,
+                    vel: (i32::MAX, 0),
+                }]);
+            }
+        } else {
+            mundo.paso(&[Orden::MoverA {
+                id,
+                destino: Pos::centro_celda(38, 0).into(),
+            }]);
+            for _ in 0..39 {
+                mundo.paso(&[]);
+            }
+        }
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .expect("explorador vivo")
+            .vel
+            .0
+    };
+    let directa_base = crucero(None, true);
+    let mover_base = crucero(None, false);
+    assert!(
+        (directa_base - mover_base).abs() <= 1,
+        "sin efecto: directa {directa_base}, MoverA {mover_base}"
+    );
+    let directa_calle = crucero(Some(calle.clone()), true);
+    let mover_calle = crucero(Some(calle), false);
+    assert!(
+        (directa_calle - mover_calle).abs() <= 1,
+        "con efecto: directa {directa_calle}, MoverA {mover_calle}"
+    );
+    assert!(
+        directa_calle > directa_base,
+        "el efecto de vel_max debe aumentar el crucero: {directa_calle} vs {directa_base}"
+    );
+}
+
+#[test]
+fn movera_diagonal_iguala_el_crucero_de_velocidad_directa_con_friccion() {
+    let cuerpo = || Cuerpo {
+        vel_max: 265,
+        agilidad: 700,
+        fric: 128,
+        ..Cuerpo::nuevo()
+    };
+    let mut directo = mundo_con_calzada(40, 40, None);
+    let id_directo = directo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "explorador",
+        cuerpo(),
+    );
+    for _ in 0..40 {
+        directo.paso(&[Orden::Velocidad {
+            id: id_directo,
+            vel: (i32::MAX, i32::MAX),
+        }]);
+    }
+    let vel_directa = directo
+        .entidades()
+        .iter()
+        .find(|e| e.id == id_directo)
+        .expect("directo vivo")
+        .vel;
+
+    let mut mover = mundo_con_calzada(40, 40, None);
+    let id_mover = mover.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "explorador",
+        cuerpo(),
+    );
+    mover.paso(&[Orden::MoverA {
+        id: id_mover,
+        destino: Pos::centro_celda(38, 38).into(),
+    }]);
+    for _ in 0..39 {
+        mover.paso(&[]);
+    }
+    let vel_mover = mover
+        .entidades()
+        .iter()
+        .find(|e| e.id == id_mover)
+        .expect("mover vivo")
+        .vel;
+    assert!(
+        (vel_directa.0 - vel_mover.0).abs() <= 1
+            && (vel_directa.1 - vel_mover.1).abs() <= 1,
+        "diagonal: directa {vel_directa:?}, MoverA {vel_mover:?}"
+    );
+    assert!(
+        vel_directa.0 > 0 && vel_directa.1 > 0,
+        "la diagonal debe moverse en ambos ejes: {vel_directa:?}"
+    );
+}
+
+#[test]
+fn avance_y_piso_igualan_el_crucero_con_friccion() {
+    let cuerpo = |vel_min: i32| Cuerpo {
+        vel_max: 265,
+        vel_min,
+        giro: Some(1024),
+        avanza: true,
+        agilidad: 700,
+        fric: 128,
+        ..Cuerpo::nuevo()
+    };
+    let esperado = aplicar_friccion((265, 0), 128).0;
+
+    let mut avance = mundo_con_calzada(40, 1, None);
+    let id = avance.engendrar_def(Pos::centro_celda(1, 0), (0, 0), "carro", cuerpo(0));
+    for _ in 0..40 {
+        avance.paso(&[Orden::Avance { id, nivel: 265 }]);
+    }
+    let vel = avance
+        .entidades()
+        .iter()
+        .find(|e| e.id == id)
+        .expect("carro vivo")
+        .vel;
+    assert!(
+        (vel.0 - esperado).abs() <= 1,
+        "Avance: vel {vel:?}, esperado {esperado}"
+    );
+
+    let mut piso = Mundo::nuevo(1);
+    let id = piso.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "carro",
+        cuerpo(100),
+    );
+    piso.marcar_controlador(id, true);
+    for _ in 0..40 {
+        piso.paso(&[]);
+    }
+    let vel = piso
+        .entidades()
+        .iter()
+        .find(|e| e.id == id)
+        .expect("carro vivo")
+        .vel;
+    let esperado_piso = aplicar_friccion((100, 0), 128).0;
+    assert!(
+        (vel.0 - esperado_piso).abs() <= 1,
+        "piso vel_min: vel {vel:?}, esperado {esperado_piso}"
+    );
+}
+
+#[test]
+fn steering_con_crucero_cero_por_friccion_no_avanza() {
+    let mut mundo = Mundo::nuevo(1);
+    let id = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "lento",
+        Cuerpo {
+            vel_max: 1,
+            agilidad: 700,
+            fric: 512,
+            ..Cuerpo::nuevo()
+        },
+    );
+    assert_eq!(
+        aplicar_friccion((1, 0), 512),
+        (0, 0),
+        "el caso debe dejar la deseada en cero tras rozar"
+    );
+    mundo.paso(&[Orden::MoverA {
+        id,
+        destino: Pos::centro_celda(30, 0).into(),
+    }]);
+    for _ in 0..40 {
+        mundo.paso(&[]);
+    }
+    let entidad = mundo.entidades().iter().find(|e| e.id == id).expect("vivo");
+    assert_eq!(entidad.vel, (0, 0), "un crucero que la rozadura anula no se mueve");
+    assert_eq!(
+        entidad.pos,
+        Pos::centro_celda(1, 0),
+        "tampoco deriva por el feed-forward"
     );
 }
 
