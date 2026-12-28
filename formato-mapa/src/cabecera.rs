@@ -11,13 +11,20 @@ pub const VERSION: u16 = 1;
 pub const TAM_CABECERA: usize = 24;
 
 /// Límites del formato v1: evitan que una cabecera corrupta obligue a
-/// reservar mapas imposibles. El chunk canónico es 32; 64 queda reservado
-/// para una versión/medición futura.
-pub const MAX_CHUNK: u16 = 64;
+/// reservar mapas imposibles. El chunk canónico de autoría es 32, pero
+/// el formato admite hasta 256: en mapas gigantes el chunk grande es lo
+/// que mantiene chico el índice (ver `MAX_BYTES_INDICE`).
+pub const MAX_CHUNK: u16 = 256;
 pub const MAX_ESTRATOS: u16 = 16;
-pub const MAX_CHUNKS: usize = 1_048_576;
-/// Presupuesto de materialización en RAM (IDs + flags), no de archivo.
-pub const MAX_BYTES_MAPA: usize = 256 * 1024 * 1024;
+pub const MAX_CHUNKS: usize = 16_777_216;
+/// Presupuesto del índice de offsets en RAM (8 bytes por bloque: un
+/// bloque por chunk y estrato, más el plano de flags). Es el único
+/// costo denso que queda al abrir: los tiles viven en disco y el
+/// runtime los lee por chunk con caché acotada, así que ya no hay
+/// presupuesto de materialización del mapa entero. Con chunk 32 un
+/// mapa de 100 000 de lado y 4 estratos pediría ~390 MB de índice y
+/// se rechaza; con chunk 128 el mismo mapa pide ~24 MB.
+pub const MAX_BYTES_INDICE: usize = 128 * 1024 * 1024;
 
 /// La forma del mapa: dimensiones, tamaño de chunk y cuántos estratos
 /// (planos de profundidad) tiene.
@@ -70,20 +77,13 @@ impl Cabecera {
             chunks as usize <= MAX_CHUNKS,
             "el mapa declara demasiados chunks"
         );
-        let celdas = (self.ancho as usize)
-            .checked_mul(self.alto as usize)
-            .ok_or_else(|| anyhow::anyhow!("el tamaño del mapa desborda usize"))?;
-        let bytes_ids = celdas
-            .checked_mul(self.estratos as usize)
-            .and_then(|n| n.checked_mul(2))
-            .ok_or_else(|| anyhow::anyhow!("el terreno desborda el presupuesto"))?;
-        let bytes_flags = if self.flags > 0 { celdas } else { 0 };
-        let total = bytes_ids
-            .checked_add(bytes_flags)
-            .ok_or_else(|| anyhow::anyhow!("el terreno desborda el presupuesto"))?;
+        let bytes_indice = self
+            .bloques()
+            .checked_mul(8)
+            .ok_or_else(|| anyhow::anyhow!("el índice de chunks desborda usize"))?;
         ensure!(
-            total <= MAX_BYTES_MAPA,
-            "el mapa excede el presupuesto de carga de {MAX_BYTES_MAPA} bytes"
+            bytes_indice <= MAX_BYTES_INDICE,
+            "el índice de chunks pediría {bytes_indice} bytes (tope {MAX_BYTES_INDICE}): usa un chunk más grande"
         );
         Ok(())
     }

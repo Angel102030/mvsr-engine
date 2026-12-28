@@ -134,6 +134,7 @@ pub struct Manifiesto {
     /// cerrado (`motor-reloj/src/item.rs`).
     pub items: HashMap<String, ItemDef>,
     /// Directorio del manifiesto: base para resolver rutas relativas.
+    /// Vacío cuando se cargó desde memoria (`cargar_desde_memoria`).
     pub dir: PathBuf,
     /// Metadata de presentación extraída del contenido.
     pub presentacion: Presentacion,
@@ -825,8 +826,37 @@ fn cargar_manifiesto_id(
     let base = ruta_manifest.parent().expect("manifest.json tiene dir").to_path_buf();
     let texto = std::fs::read_to_string(&ruta_manifest)
         .with_context(|| format!("no se lee {}", ruta_manifest.display()))?;
-    let manifiesto_hash = huella_manifiesto(&texto);
-    let mut valor: serde_json::Value = serde_json::from_str(&texto)?;
+    cargar_manifiesto_texto(id_juego, base, &texto, None, semilla_forzada)
+}
+
+/// Carga un juego desde memoria, sin filesystem: el driver WASM embebe
+/// el `manifest.json` y el `.map.bin` y los pasa tal cual. Misma
+/// validación que `cargar`; `mapa_bin` es obligatorio si el manifiesto
+/// declara `mapa`. El `dir` resultante queda vacío (no hay rutas
+/// relativas que resolver).
+pub fn cargar_desde_memoria(
+    id_juego: &str,
+    texto_manifest: &str,
+    mapa_bin: Option<&[u8]>,
+) -> anyhow::Result<Manifiesto> {
+    cargar_manifiesto_texto(
+        id_juego,
+        PathBuf::new(),
+        texto_manifest,
+        mapa_bin,
+        None,
+    )
+}
+
+fn cargar_manifiesto_texto(
+    id_juego: &str,
+    base: PathBuf,
+    texto: &str,
+    mapa_bin: Option<&[u8]>,
+    semilla_forzada: Option<u64>,
+) -> anyhow::Result<Manifiesto> {
+    let manifiesto_hash = huella_manifiesto(texto);
+    let mut valor: serde_json::Value = serde_json::from_str(texto)?;
     // B3 (purga M106): `_comentario` (convencion de documentacion
     // en todo el contenido) se retira recursivamente antes de
     // deserializar para que nunca se confunda con una clave; las
@@ -1101,16 +1131,26 @@ fn cargar_manifiesto_id(
                 "{id_juego}: un mapa con `tiles` exige `tile_ids` no vacío"
             );
         }
-        let fuente = base.join(ruta_mapa);
-        let mut nombre_bin = fuente.as_os_str().to_os_string();
-        nombre_bin.push(".bin");
-        let ruta_bin = PathBuf::from(nombre_bin);
-        let mut mapa = Mapa::desde_binario(&ruta_bin).with_context(|| {
-            format!(
-                "{id_juego}: falta {}; compila los mapas (.map a .map.bin) antes de cargar",
-                ruta_bin.display()
-            )
-        })?;
+        let mut mapa = if let Some(bytes) = mapa_bin {
+            Mapa::desde_binario_bytes(bytes).with_context(|| {
+                format!("{id_juego}: el .map.bin embebido no se puede leer")
+            })?
+        } else {
+            ensure!(
+                !base.as_os_str().is_empty(),
+                "{id_juego}: el manifiesto declara `mapa` pero no se pasaron bytes del .map.bin embebido"
+            );
+            let fuente = base.join(ruta_mapa);
+            let mut nombre_bin = fuente.as_os_str().to_os_string();
+            nombre_bin.push(".bin");
+            let ruta_bin = PathBuf::from(nombre_bin);
+            Mapa::desde_binario(&ruta_bin).with_context(|| {
+                format!(
+                    "{id_juego}: falta {}; compila los mapas (.map a .map.bin) antes de cargar",
+                    ruta_bin.display()
+                )
+            })?
+        };
         if !mundo.tiles().is_empty() {
             for id in mapa.ids() {
                 ensure!(
@@ -1118,22 +1158,21 @@ fn cargar_manifiesto_id(
                     "{id_juego}: el binario usa el tile ID {id}, ausente de `tiles`; recompila el mapa"
                 );
             }
-            for cy in 0..mapa.alto() {
-                for cx in 0..mapa.ancho() {
-                    let id = mapa
-                        .tile_id_superior(cx, cy)
-                        .expect("el mapa tiene una cima en cada celda");
-                    let blocks = mundo
-                        .tile_def(id)
-                        .expect("el ID se validó arriba")
-                        .blocks;
-                    ensure!(
-                        mapa.es_solida(cx, cy) == blocks,
-                        "{id_juego}: el flag SOLIDO de ({cx}, {cy}) no coincide con `blocks` del tile '{}'; recompila el mapa",
-                        mundo.tile_def(id).expect("el ID se validó arriba").id
-                    );
-                }
-            }
+            // Por chunks: validar cada celda no debe materializar el
+            // mapa (en archivo, cada chunk se lee una vez y sale de
+            // la caché; la memoria queda acotada a cualquier escala).
+            mapa.recorrer_cima(|cx, cy, id, solida| {
+                let blocks = mundo
+                    .tile_def(id)
+                    .expect("el ID se validó arriba")
+                    .blocks;
+                ensure!(
+                    solida == blocks,
+                    "{id_juego}: el flag SOLIDO de ({cx}, {cy}) no coincide con `blocks` del tile '{}'; recompila el mapa",
+                    mundo.tile_def(id).expect("el ID se validó arriba").id
+                );
+                Ok(())
+            })?;
         }
         if capas_z {
             // Sólidos por planta desde el catálogo (M107): el binario
@@ -1161,39 +1200,37 @@ fn cargar_manifiesto_id(
     if capas_z {
         let mapa = mundo.mapa().expect("capas_z exige mapa, validado arriba");
         for capa in 0..estratos {
-            for cy in 0..mapa.alto() {
-                for cx in 0..mapa.ancho() {
-                    let Some(def) = mapa
-                        .tile_id(cx, cy, capa)
+            // Por chunks, como la validación de la cima: ver cada
+            // celda sin materializar ninguna planta.
+            mapa.recorrer_capa(capa, |cx, cy, id| {
+                let Some(def) = mundo.tile_def(id) else {
+                    return Ok(());
+                };
+                if !def.conecta_capa {
+                    return Ok(());
+                }
+                let mut aterriza = false;
+                for vecina in [capa.wrapping_sub(1), capa + 1] {
+                    if vecina >= estratos {
+                        continue;
+                    }
+                    aterriza = true;
+                    let solida = mapa
+                        .tile_id(cx, cy, vecina)
                         .and_then(|id| mundo.tile_def(id))
-                    else {
-                        continue;
-                    };
-                    if !def.conecta_capa {
-                        continue;
-                    }
-                    let mut aterriza = false;
-                    for vecina in [capa.wrapping_sub(1), capa + 1] {
-                        if vecina >= estratos {
-                            continue;
-                        }
-                        aterriza = true;
-                        let solida = mapa
-                            .tile_id(cx, cy, vecina)
-                            .and_then(|id| mundo.tile_def(id))
-                            .map(|d| d.blocks)
-                            .unwrap_or(false);
-                        ensure!(
-                            !solida,
-                            "{id_juego}: el conector de ({cx}, {cy}, capa {capa}) aterriza en el sólido de la capa {vecina}"
-                        );
-                    }
+                        .map(|d| d.blocks)
+                        .unwrap_or(false);
                     ensure!(
-                        aterriza,
-                        "{id_juego}: el conector de ({cx}, {cy}, capa {capa}) no tiene capa vecina (pila de {estratos})"
+                        !solida,
+                        "{id_juego}: el conector de ({cx}, {cy}, capa {capa}) aterriza en el sólido de la capa {vecina}"
                     );
                 }
-            }
+                ensure!(
+                    aterriza,
+                    "{id_juego}: el conector de ({cx}, {cy}, capa {capa}) no tiene capa vecina (pila de {estratos})"
+                );
+                Ok(())
+            })?;
         }
     }
     for tile in mundo.tiles().values() {
@@ -5933,6 +5970,28 @@ mod pruebas {
             &spawn_names(),
         )
         .is_ok());
+    }
+
+    #[test]
+    fn cargar_desde_memoria_coincide_con_disco() {
+        let raiz = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../contenido");
+        asegurar_mapas();
+        let casa = raiz.join("labs/lab_td_mvsr");
+        let texto = std::fs::read_to_string(casa.join("manifest.json")).unwrap();
+        let mapa = std::fs::read(casa.join("maps/arena.map.bin")).unwrap();
+        let memoria = cargar_desde_memoria("lab_td_mvsr", &texto, Some(&mapa))
+            .expect("carga desde memoria");
+        let disco = cargar(&raiz, "lab_td_mvsr").expect("carga desde disco");
+        assert!(memoria.dir.as_os_str().is_empty(), "sin base de filesystem");
+        assert_eq!(
+            crate::agencia::digest(&memoria.mundo),
+            crate::agencia::digest(&disco.mundo),
+            "mismo mundo que cargar desde disco"
+        );
+        let error = cargar_desde_memoria("lab_td_mvsr", &texto, None)
+            .err()
+            .expect("el mapa declarado exige bytes embebidos");
+        assert!(format!("{error:#}").contains("bytes del .map.bin"), "{error:#}");
     }
 
     #[test]

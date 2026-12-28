@@ -124,6 +124,48 @@ fn ida_y_vuelta_conserva_los_estratos_y_los_flags() -> Result<()> {
     Ok(())
 }
 
+
+#[test]
+fn el_lector_en_memoria_valida_igual_que_el_archivo() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("formato-memoria-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let ruta = dir.join("mapa.bin");
+    let cabecera = Cabecera::nueva(5, 3, 4, 2, 1)?;
+    let base: Vec<u16> = (0..15).map(|i| (i % 7) as u16 + 1).collect();
+    let encima: Vec<u16> = vec![9; 15];
+    let flags: Vec<u8> = (0..15).map(|i| (i % 2) as u8).collect();
+    let bytes = escribir(&ruta, cabecera, &[base, encima], Some(&flags))?;
+
+    let mut archivo = Lector::abrir(&ruta)?;
+    let mut memoria = Lector::desde_bytes(bytes.clone())?;
+    assert_eq!(memoria.cabecera(), archivo.cabecera());
+    for cy in 0..cabecera.chunks_y() {
+        for cx in 0..cabecera.chunks_x() {
+            assert_eq!(memoria.leer_tiles(0, cx, cy)?, archivo.leer_tiles(0, cx, cy)?);
+            assert_eq!(memoria.leer_tiles(1, cx, cy)?, archivo.leer_tiles(1, cx, cy)?);
+            assert_eq!(memoria.leer_flags(cx, cy)?, archivo.leer_flags(cx, cy)?);
+        }
+    }
+    let mut ids_archivo = [false; 65536];
+    let mut ids_memoria = [false; 65536];
+    archivo.validar_todo(&mut ids_archivo)?;
+    memoria.validar_todo(&mut ids_memoria)?;
+    assert_eq!(ids_archivo, ids_memoria);
+
+    let mut corrupto = bytes.clone();
+    let primer_offset = 24 + 4;
+    corrupto[primer_offset..primer_offset + 8].copy_from_slice(&0u64.to_le_bytes());
+    assert!(Lector::desde_bytes(corrupto).is_err(), "mismo rechazo de índice");
+    let mut truncado = Lector::desde_bytes(bytes[..bytes.len() - 1].to_vec())?;
+    let mut ids_truncados = [false; 65536];
+    assert!(
+        truncado.validar_todo(&mut ids_truncados).is_err(),
+        "la validación completa detecta el bloque cortado en memoria"
+    );
+    fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
 #[test]
 fn la_salida_es_reproducible() -> Result<()> {
     let dir = std::env::temp_dir().join(format!("formato-mapa-repro-{}", std::process::id()));
@@ -215,8 +257,14 @@ fn el_escritor_exige_los_bloques_en_orden() -> Result<()> {
 #[test]
 fn cabecera_extrema_se_rechaza_sin_panico() {
     assert!(Cabecera::nueva(u32::MAX, u32::MAX, 1, 1, 0).is_err());
-    assert!(Cabecera::nueva(4, 4, 65, 1, 0).is_err());
+    assert!(Cabecera::nueva(4, 4, 257, 1, 0).is_err());
     assert!(Cabecera::nueva(4, 4, 32, 17, 0).is_err());
+    // El presupuesto ya no es de materialización sino de índice:
+    // 5000x5000 con 5 estratos cabe (el runtime hace streaming),
+    // pero 100 000 de lado con chunk 32 pediría ~390 MB de índice.
+    assert!(Cabecera::nueva(5000, 5000, 32, 5, 1).is_ok());
+    assert!(Cabecera::nueva(100_000, 100_000, 32, 4, 1).is_err());
+    assert!(Cabecera::nueva(100_000, 100_000, 128, 4, 1).is_ok());
 
     let mut bytes = Vec::new();
     Cabecera::nueva(2, 2, 2, 1, 0).unwrap().escribir(&mut bytes);

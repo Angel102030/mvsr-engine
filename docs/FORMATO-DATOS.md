@@ -39,6 +39,41 @@ MVS-R.
   compilar. El binario guarda IDs `u16`, un plano de flags y RLE por
   chunks; `solidos` se compila como flag, no como `char` vivo.
 
+  **Streaming de chunks (2026-12-25).** El runtime ya no expande el
+  mapa a planos densos: `Mapa::desde_binario` valida todos los
+  bloques RLE sin materializar celdas (costo O(archivo), no
+  O(celdas); de paso junta los IDs presentes) y deja los tiles en
+  disco tras una caché acotada de chunks (256 por defecto con
+  chunk 32, ~512 KB; la capacidad baja con chunks grandes para
+  conservar el presupuesto), con desalojo de reloj (segunda
+  oportunidad) y fast-path de solo lectura para hits concurrentes. Los sólidos por capa derivados guardan
+  `blocks` por ID (64 KB fijos), no un plano por capa, y las
+  ediciones runtime (M89) son un overlay disperso sobre el chunk.
+  La caché nunca cambia resultados, solo memoria y tiempo. Números:
+  5000x5000 con 4 estratos pasaba de ~225 MB en RAM (~325 MB con
+  sólidos derivados) a ~1,6 MB (índice ~1 MB + caché + tabla de
+  `blocks`). El único costo denso al abrir es el índice de offsets
+  (8 bytes por bloque), con presupuesto de 128 MB: 100 000 de lado
+  con 4 estratos se rechaza con chunk 32 (~390 MB de índice) y cabe
+  con chunk 128 (~24 MB); 1 000 000 de lado sigue fuera de alcance
+  incluso con chunk 256 (~610 MB de índice) y pediría un índice
+  disperso/perezoso o generación procedural. Las validaciones de
+  carga del faro que por semántica ven cada celda recorren por
+  chunks (memoria acotada, tiempo O(celdas)). Lo que sí sigue denso
+  es navegación: la tabla de paso por dominios (~28 MB a 5000x5000,
+  solo modo pila), el campo de flujo (4 bytes/celda) y las máscaras
+  de disco/burbuja (1 byte/celda); en mapas gigantes esas rutas
+  necesitan su propio corte disperso.
+
+  **Carga desde memoria (WASM, 2026-12-28).** `Lector::desde_bytes`,
+  `Mapa::desde_binario_bytes` y `faro::cargar_desde_memoria(id,
+  texto_manifest, mapa_bin)` pasan por la misma validación y caché de
+  chunks sin filesystem: el driver embebe el manifiesto y el
+  `.map.bin`. La fuente en memoria conserva el artefacto codificado
+  entero (la caché acota los chunks decodificados, no es streaming
+  total); si el manifiesto declara `mapa`, `mapa_bin` es obligatorio.
+  `Manifiesto.dir` queda vacío en esa carga.
+
   **Estratos (M89).** El `.map` puede apilar capas separadas por una
   línea `---`, de abajo arriba. Todas las capas deben tener el mismo
   ancho y alto; el flag `SOLIDO` y la física salen de la capa superior.

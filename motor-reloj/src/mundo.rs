@@ -3647,10 +3647,10 @@ impl Terreno<'_> {
             return tabla[indice];
         }
         let id = if self.casillas.is_empty() {
-            mapa.tile_id_en_capa_por_indice(capa as usize, indice)
+            mapa.tile_id_en(capa as usize, x, y)
         } else {
             self.tile_en_capa(mapa, x, y, capa)
-                .unwrap_or_else(|| mapa.tile_id_en_capa_por_indice(capa as usize, indice))
+                .unwrap_or_else(|| mapa.tile_id_en(capa as usize, x, y))
         };
         if let Some(Some(mascara)) = self.tile_pasa.get(id as usize).copied() {
             return mascara & dominios != 0;
@@ -3686,12 +3686,11 @@ impl Terreno<'_> {
             return (false, None);
         }
         let capa = mapa.estratos().saturating_sub(1);
-        let indice = (y * mapa.ancho() + x) as usize;
         let id = if self.casillas.is_empty() {
-            mapa.tile_id_en_capa_por_indice(capa, indice)
+            mapa.tile_id_en(capa, x, y)
         } else {
             self.tile_en_capa(mapa, x, y, capa as u16)
-                .unwrap_or_else(|| mapa.tile_id_en_capa_por_indice(capa, indice))
+                .unwrap_or_else(|| mapa.tile_id_en(capa, x, y))
         };
         let pasa = match self.tile_pasa.get(id as usize).copied() {
             Some(Some(mascara)) => mascara & dominios != 0,
@@ -3724,10 +3723,10 @@ impl Terreno<'_> {
             return false;
         }
         let id = if self.casillas.is_empty() {
-            mapa.tile_id_en_capa_por_indice(capa as usize, (y * mapa.ancho() + x) as usize)
+            mapa.tile_id_en(capa as usize, x, y)
         } else {
             self.tile_en_capa(mapa, x, y, capa)
-                .unwrap_or_else(|| mapa.tile_id_en_capa_por_indice(capa as usize, (y * mapa.ancho() + x) as usize))
+                .unwrap_or_else(|| mapa.tile_id_en(capa as usize, x, y))
         };
         if let Some(Some(mascara)) = self.tile_vista.get(id as usize).copied() {
             return mascara & vista != 0;
