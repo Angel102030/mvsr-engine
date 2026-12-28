@@ -630,13 +630,19 @@ sin depender de sufijos del nombre:
 
 - Cada bando listado debe existir en `stocks` y no puede aparecer en dos
   equipos; un equipo o su lista no pueden estar vacíos. Un bando no listado
-  es su propio equipo.
+  es su propio equipo. El nombre de un equipo no puede coincidir con un bando
+  de `stocks` salvo que ese bando figure en su propia lista (si no, quedaría
+  aliado en silencio); el faro lo rechaza.
 - `Mundo::mismo_equipo` gobierna ataque/área (`admite_mismo_bando`,
-  `solo_mismo_bando`), percepción, designación y transporte: dos bandos del
-  mismo equipo son aliados; sin `equipos`, el comportamiento es idéntico al
-  histórico (mismo bando = mismo nombre).
-- `Condition::Count` con filtro `bando` cuenta todos los cuerpos cuyo equipo
-  coincide con el del bando nombrado.
+  `solo_mismo_bando`), percepción y designación: dos bandos del mismo equipo
+  son aliados; sin `equipos`, el comportamiento es idéntico al histórico
+  (mismo bando = mismo nombre). El transporte usa
+  `Mundo::mismo_equipo_transporte`, que además conserva el caso histórico de
+  dos cuerpos sin bando (`None == None` puede abordar).
+- `Condition::Count` con filtro `bando` cuenta solo los cuerpos de ese bando
+  exacto, no todo su equipo: los equipos agrupan hostilidad, percepción y
+  transporte, pero `Count` conserva la identidad del bando para poder detectar
+  que un jugador concreto quedó eliminado.
 - El servidor publica `equipos_por_bando()` (mapa `bando -> equipo`, con todos
   los bandos de `stocks`, ordenado) en la bienvenida para que los clientes no
   adivinen aliados por el nombre.

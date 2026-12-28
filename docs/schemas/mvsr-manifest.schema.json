@@ -1344,7 +1344,7 @@
     },
     "equipos": {
       "type": "object",
-      "description": "Alianzas explícitas (equipo -> lista de bandos) para ataque, percepción, áreas y transporte. Ausente = cada bando es su propio equipo; los bandos no listados también. Cada bando debe existir en `stocks` y no puede repetirse en dos equipos; ni el equipo ni su lista pueden estar vacíos. No viaja en el save.",
+      "description": "Alianzas explícitas (equipo -> lista de bandos) para ataque, percepción, áreas y transporte. Ausente = cada bando es su propio equipo; los bandos no listados también. Cada bando debe existir en `stocks` y no puede repetirse en dos equipos; ni el equipo ni su lista pueden estar vacíos. El nombre de un equipo no puede coincidir con un bando de `stocks` salvo que ese bando esté en su propia lista; el faro lo rechaza. No viaja en el save.",
       "minProperties": 1,
       "propertyNames": { "minLength": 1 },
       "additionalProperties": {

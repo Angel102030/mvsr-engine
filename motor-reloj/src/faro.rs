@@ -3841,7 +3841,8 @@ fn cargar_stocks(
 /// Carga el mapa explícito `equipos` (equipo -> lista de bandos). Es la
 /// única fuente de alianzas de combate/percepción; ausente = cada bando
 /// es su propio equipo. Valida contra los bandos declarados en `stocks`,
-/// sin duplicados ni equipos vacíos.
+/// sin duplicados ni equipos vacíos ni nombres de equipo que pisen un
+/// bando ajeno a su propia lista.
 fn cargar_equipos(
     id_juego: &str,
     mundo: crate::Mundo,
@@ -3861,6 +3862,13 @@ fn cargar_equipos(
             !bandos.is_empty(),
             "{id_juego}: el equipo '{equipo}' no declara bandos"
         );
+        if mundo.stocks_def.contains_key(&equipo)
+            && !bandos.iter().any(|bando| bando == &equipo)
+        {
+            bail!(
+                "{id_juego}: el equipo '{equipo}' coincide con un bando de `stocks` y no lo incluye en su lista"
+            );
+        }
         for bando in bandos {
             ensure!(
                 !bando.is_empty(),
@@ -7845,6 +7853,24 @@ mod pruebas {
         assert!(!mundo.mismo_equipo(Some("azul"), Some("rojo")));
         assert_eq!(mundo.equipos_por_bando()["azul-2"], "azul");
 
+        // El nombre de un equipo no puede coincidir con un bando de
+        // `stocks` que quede fuera de su lista (sería aliado en silencio).
+        let valor = serde_json::json!({
+            "stocks": {"azul": {}, "rojo": {}, "verde": {}},
+            "equipos": {"verde": ["azul", "rojo"]}
+        });
+        let mundo = cargar_stocks("lab", crate::Mundo::nuevo(7), &valor).unwrap();
+        let error = cargar_equipos("lab", mundo, &valor)
+            .err()
+            .expect("equipo homónimo de un bando fuera de su lista");
+        assert!(error.to_string().contains("verde"), "{error}");
+        let valor = serde_json::json!({
+            "stocks": {"azul": {}, "rojo": {}, "verde": {}},
+            "equipos": {"verde": ["verde", "azul", "rojo"]}
+        });
+        let mundo = cargar_stocks("lab", crate::Mundo::nuevo(7), &valor).unwrap();
+        assert!(cargar_equipos("lab", mundo, &valor).is_ok());
+
         // Bando inexistente, duplicado, equipo vacío y lista vacía: duros.
         for malo in [
             serde_json::json!({"azul": ["azul", "fantasma"]}),
@@ -7874,7 +7900,7 @@ mod pruebas {
     }
 
     #[test]
-    fn count_por_bando_cuenta_todo_el_equipo() {
+    fn count_por_bando_es_identidad_exacta_aunque_haya_equipo() {
         let ruta = std::env::temp_dir().join(format!("mvsr-count-equipo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&ruta);
         let casa = ruta.join("labs").join("x");
@@ -7905,9 +7931,10 @@ mod pruebas {
             mas_cerca_de: None,
             que_de: None,
         };
-        assert!(manifiesto.mundo.cumple(&cuenta("azul", 2)));
-        assert!(manifiesto.mundo.cumple(&cuenta("azul-2", 2)));
-        assert!(!manifiesto.mundo.cumple(&cuenta("azul", 3)));
+        assert!(manifiesto.mundo.cumple(&cuenta("azul", 1)));
+        assert!(!manifiesto.mundo.cumple(&cuenta("azul", 2)));
+        assert!(manifiesto.mundo.cumple(&cuenta("azul-2", 1)));
+        assert!(!manifiesto.mundo.cumple(&cuenta("azul-2", 2)));
         assert!(manifiesto.mundo.cumple(&cuenta("rojo", 1)));
         assert!(!manifiesto.mundo.cumple(&cuenta("rojo", 2)));
         let _ = std::fs::remove_dir_all(&ruta);

@@ -414,7 +414,7 @@ impl Mundo {
                                     && v.capacidad_volumen > 0
                                     && u.capacidad_volumen == 0
                                     && u.pasajeros.is_empty()
-                                    && self.mismo_equipo(u.bando.as_deref(), v.bando.as_deref())
+                                    && self.mismo_equipo_transporte(u.bando.as_deref(), v.bando.as_deref())
                                     && self.volumen_ocupada(*vehiculo) + u.volumen as i64
                                         <= v.capacidad_volumen as i64
                             }

@@ -9554,6 +9554,41 @@ fn muerte_del_vehiculo_eyecta_o_mata_segun_politica() {
 }
 
 #[test]
+fn embarcar_sin_bando_con_vehiculo_sin_bando_aborda() {
+    let mut mundo = Mundo::nuevo(1);
+    let camion = mundo.engendrar_def(
+        Pos::desde_celda(10, 10),
+        (0, 0),
+        "camion",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            capacidad_volumen: 5,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let soldado = soldado_para_transporte(&mut mundo, (11, 10), 1, None);
+    mundo.paso(&[Orden::Embarcar {
+        id: soldado,
+        vehiculo: camion,
+        vigencia: 0,
+    }]);
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    let s = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == soldado)
+        .expect("soldado vivo");
+    assert_eq!(
+        s.ubicacion,
+        Ubicacion::DentroDe(camion),
+        "dos cuerpos sin bando conservan el embarque histórico (None == None)"
+    );
+}
+
+#[test]
 fn embarcar_rechaza_bando_distinto_y_anidado() {
     let mut mundo = mundo_camion(10, TransporteAlMorir::Eyectar);
     let rojo = soldado_para_transporte(&mut mundo, (11, 10), 1, Some("rojo"));
@@ -18360,6 +18395,11 @@ fn mismo_equipo_usa_el_mapa_explicito_y_no_sufijos_del_nombre() {
     assert!(mundo.mismo_equipo(Some("azul"), Some("azul-2")));
     assert!(!mundo.mismo_equipo(Some("azul"), Some("rojo-2")));
     assert!(!mundo.mismo_equipo(Some("azul"), None));
+    assert!(!mundo.mismo_equipo(None, None));
+    assert!(mundo.mismo_equipo_transporte(None, None));
+    assert!(mundo.mismo_equipo_transporte(Some("azul"), Some("azul-2")));
+    assert!(!mundo.mismo_equipo_transporte(Some("azul"), Some("rojo-2")));
+    assert!(!mundo.mismo_equipo_transporte(Some("azul"), None));
     assert!(!mundo.admite_bando_ataque(false, false, Some("azul"), Some("azul-2")));
     assert!(mundo.admite_bando_ataque(true, false, Some("azul"), Some("azul-2")));
     assert!(mundo.admite_bando_ataque(false, false, Some("azul"), Some("rojo-2")));

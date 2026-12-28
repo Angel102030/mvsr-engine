@@ -4564,6 +4564,17 @@ impl Mundo {
         )
     }
 
+    /// ¿Pueden compartir transporte dos bandos? Conserva la semántica
+    /// histórica `bando_u == bando_v`: dos cuerpos sin bando también
+    /// coinciden; con bando, mismo equipo.
+    pub fn mismo_equipo_transporte(&self, bando_a: Option<&str>, bando_b: Option<&str>) -> bool {
+        match (bando_a, bando_b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => self.equipo_de_bando(a) == self.equipo_de_bando(b),
+            _ => false,
+        }
+    }
+
     /// Política única de bando de un ataque/área: `solo_mismo_bando`
     /// limita a aliados; el resto excluye al mismo equipo salvo
     /// `admite_mismo_bando`. Sin bando no hay relación que excluir
