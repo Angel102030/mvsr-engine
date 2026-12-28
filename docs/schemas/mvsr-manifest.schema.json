@@ -25,6 +25,9 @@
     "description": {
       "type": "string"
     },
+    "_comentario": {
+      "description": "Comentario de autoría del manifiesto; el faro lo retira antes de validar y no es una clave de ejecución."
+    },
     "engine": {
       "const": "mvsr"
     },

@@ -774,6 +774,7 @@ const CLAVES_RAIZ: &[&str] = &[
     "name",
     "version",
     "description",
+    "_comentario",
     "engine",
     "tick_hz",
     "seed",
@@ -7893,6 +7894,10 @@ mod pruebas {
         let mut reales = propiedades;
         reales.sort_unstable();
         assert_eq!(esperadas, reales, "schema y CLAVES_RAIZ no divergen");
+        assert!(
+            schema["properties"]["_comentario"].is_object(),
+            "el schema admite el comentario de autoría en la raíz"
+        );
         let entrada = &schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"];
         assert!(entrada["gfx_torreta"].is_object());
         assert!(entrada["gfx_animacion"].is_object());
