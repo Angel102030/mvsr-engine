@@ -238,19 +238,12 @@ fn giro_en_sitio_por_defecto() -> bool {
 struct Entrada {
     id: String,
     pos: [i32; 2],
-    /// Capa de nacimiento: solo con `capas_z`; ausente = default
-    /// del modo (0 en Z, cima en el resto, que resuelve el `Mundo`).
-    #[serde(default)]
-    capa: Option<u16>,
-    /// Cruza capas por bordes no sellados.
-    #[serde(default)]
-    cruza_capas: bool,
     #[serde(default)]
     vel: [i32; 2],
     /// Velocidad máxima (magnitud, unidades 1024). 0 = sin límite.
     #[serde(default)]
     vel_max: i32,
-    /// Piso de velocidad sobre el rumbo (combate aéreo Z0): solo con
+    /// Piso de velocidad sobre el rumbo (combate aéreo): solo con
     /// `avanza`; 0 = el cuerpo puede frenar a cero (legacy).
     #[serde(default)]
     vel_min: i32,
@@ -617,10 +610,6 @@ struct ProyectilJson {
     /// proyectada sobre el rumbo del disparo; ausente = 0.
     #[serde(default)]
     hereda_velocidad: i32,
-    /// Componente vertical al nacer, unidades 1024 de
-    /// altura por tick; ausente = 0 (o la derivada del blanco).
-    #[serde(default)]
-    vel_z_inicial: Option<i32>,
     /// Aceleración por tick hasta `vel` (opt-in); ausente = 0.
     #[serde(default)]
     acel: i32,
@@ -701,7 +690,6 @@ const CLAVES_RAIZ: &[&str] = &[
     "engine",
     "tick_hz",
     "seed",
-    "capas_z",
     "dominios",
     "capacidades",
     "jugador",
@@ -908,14 +896,6 @@ fn cargar_manifiesto_texto(
     // manifiesto y como máscara en el runtime/save.
     let dominios = crate::dominios::RegistroDominios::desde_manifest(&valor, id_juego)?;
     compilar_dominios_ataque(&mut valor, &dominios, id_juego)?;
-    // Modo de capas Z: opt-in explícito por juego. Sin la clave,
-    // los estratos son pila y nada de lo de abajo cambia.
-    let capas_z = match valor.get("capas_z") {
-        None | Some(serde_json::Value::Null) => false,
-        Some(crudo) => crudo.as_bool().with_context(|| {
-            format!("{id_juego}: `capas_z` debe ser `true` u omitirse")
-        })?,
-    };
     let hz = match valor.get("tick_hz") {
         None => 20,
         Some(crudo) => crudo.as_u64().with_context(|| {
@@ -1058,8 +1038,7 @@ fn cargar_manifiesto_texto(
     // equipada materializa su torreta.
     let mut mundo = Mundo::nuevo(semilla)
         .con_items(&items)
-        .con_capas_z(capas_z)
-        .con_tiles(cargar_tiles(&valor, id_juego, &items_nombres, &vars_nombres, &dominios, capas_z)?);
+        .con_tiles(cargar_tiles(&valor, id_juego, &items_nombres, &vars_nombres, &dominios)?);
     // Vars de casilla declaradas: un daño a celda que no exista en
     // ninguna casilla no puede tocar nada; es contenido muerto.
     let vars_casilla: HashSet<String> = mundo
@@ -1104,7 +1083,7 @@ fn cargar_manifiesto_texto(
                 "{id_juego}: un mapa con `tiles` exige `tile_ids` no vacío"
             );
         }
-        let mut mapa = if let Some(bytes) = mapa_bin {
+        let mapa = if let Some(bytes) = mapa_bin {
             Mapa::desde_binario_bytes(bytes).with_context(|| {
                 format!("{id_juego}: el .map.bin embebido no se puede leer")
             })?
@@ -1147,65 +1126,12 @@ fn cargar_manifiesto_texto(
                 Ok(())
             })?;
         }
-        if capas_z {
-            // Sólidos por planta desde el catálogo: el binario
-            // solo trae el flag de la cima; las capas inferiores se
-            // derivan de `blocks` de cada plano de IDs.
-            mapa.derivar_solidos_capa(mundo.tiles());
-        }
         mundo = mundo.con_mapa(mapa);
     }
-    ensure!(
-        !capas_z || mundo.mapa().is_some(),
-        "{id_juego}: `capas_z` exige un `mapa` con plantas"
-    );
-    ensure!(
-        !capas_z || !mundo.tiles().is_empty(),
-        "{id_juego}: `capas_z` exige el catálogo `tiles`/`tile_ids` (los sólidos por planta se derivan de `blocks`)"
-    );
     // Una oferta que apunta a una capa exige mapa y una entrada dentro de
     // la pila. Vive fuera del bloque del mapa para que `validate`
     // también rechace el contenido muerto de un juego sin mapa.
     let estratos = mundo.mapa().map_or(0, |mapa| mapa.estratos());
-    // Conectores de capa contra el mapa real: cada tile con
-    // `conecta_capa` necesita una capa vecina y que el tile vecino no
-    // sea un sólido `blocks` (aterrizar en un muro no es un diseño).
-    if capas_z {
-        let mapa = mundo.mapa().expect("capas_z exige mapa, validado arriba");
-        for capa in 0..estratos {
-            // Por chunks, como la validación de la cima: ver cada
-            // celda sin materializar ninguna planta.
-            mapa.recorrer_capa(capa, |cx, cy, id| {
-                let Some(def) = mundo.tile_def(id) else {
-                    return Ok(());
-                };
-                if !def.conecta_capa {
-                    return Ok(());
-                }
-                let mut aterriza = false;
-                for vecina in [capa.wrapping_sub(1), capa + 1] {
-                    if vecina >= estratos {
-                        continue;
-                    }
-                    aterriza = true;
-                    let solida = mapa
-                        .tile_id(cx, cy, vecina)
-                        .and_then(|id| mundo.tile_def(id))
-                        .map(|d| d.blocks)
-                        .unwrap_or(false);
-                    ensure!(
-                        !solida,
-                        "{id_juego}: el conector de ({cx}, {cy}, capa {capa}) aterriza en el sólido de la capa {vecina}"
-                    );
-                }
-                ensure!(
-                    aterriza,
-                    "{id_juego}: el conector de ({cx}, {cy}, capa {capa}) no tiene capa vecina (pila de {estratos})"
-                );
-                Ok(())
-            })?;
-        }
-    }
     for tile in mundo.tiles().values() {
         for oferta in &tile.ofertas {
             let entrada = match &oferta.accion {
@@ -1270,15 +1196,6 @@ fn cargar_manifiesto_texto(
             let def = armar_proyectil(id_juego, d, &vars_casilla)?;
             plantillas_ids.insert(def.id.clone());
             defs.push(def);
-        }
-        // `vel_z_inicial` sin modo Z movería la capa efectiva fuera de
-        // la cima en juegos pila: contenido muerto o mentira. Error duro.
-        for def in &defs {
-            ensure!(
-                capas_z || def.vel_z_inicial.is_none(),
-                "{id_juego}: el proyectil '{}' declara `vel_z_inicial` sin `capas_z`",
-                def.id
-            );
         }
         mundo = mundo.con_proyectiles(defs);
     }
@@ -1372,17 +1289,6 @@ fn cargar_manifiesto_texto(
     for entrada in plantillas_json {
         let id = entrada.id.clone();
         let cuerpo = armar_cuerpo(id_juego, entrada, &plantillas_ids, &spawn_names, hay_ruta, &items, &items_nombres, &capacidades, &vars_nombres, &vars_casilla, &dominios, mundo.tiles())?;
-        ensure!(
-            !cuerpo.cruza_capas || capas_z,
-            "{id_juego}: la plantilla '{id}' declara `cruza_capas` sin `capas_z`"
-        );
-        if let Some(capa) = cuerpo.capa {
-            ensure!(capas_z, "{id_juego}: la plantilla '{id}' declara `capa` sin `capas_z`");
-            ensure!(
-                (capa as usize) < estratos,
-                "{id_juego}: la plantilla '{id}' declara `capa` {capa} fuera de la pila ({estratos} estratos)"
-            );
-        }
         validar_al_cero_entidades(id_juego, &id, &cuerpo, &mundo, &defs_conocidas)?;
         mundo.registrar_spawn_def(id, cuerpo);
     }
@@ -1391,17 +1297,6 @@ fn cargar_manifiesto_texto(
         let (px, py) = (entrada.pos[0], entrada.pos[1]);
         let (vx, vy) = (entrada.vel[0], entrada.vel[1]);
         let cuerpo = armar_cuerpo(id_juego, entrada, &plantillas_ids, &spawn_names, hay_ruta, &items, &items_nombres, &capacidades, &vars_nombres, &vars_casilla, &dominios, mundo.tiles())?;
-        ensure!(
-            !cuerpo.cruza_capas || capas_z,
-            "{id_juego}: el spawn '{id}' declara `cruza_capas` sin `capas_z`"
-        );
-        if let Some(capa) = cuerpo.capa {
-            ensure!(capas_z, "{id_juego}: el spawn '{id}' declara `capa` sin `capas_z`");
-            ensure!(
-                (capa as usize) < estratos,
-                "{id_juego}: el spawn '{id}' declara `capa` {capa} fuera de la pila ({estratos} estratos)"
-            );
-        }
         validar_al_cero_entidades(id_juego, &id, &cuerpo, &mundo, &defs_conocidas)?;
         mundo.engendrar_def(Pos::new(px, py), (vx, vy), &id, cuerpo);
     }
@@ -2285,8 +2180,6 @@ fn armar_cuerpo(
     let cuerpo = Cuerpo {
         vel_max: entrada.vel_max,
         vel_min: entrada.vel_min,
-        capa: entrada.capa,
-        cruza_capas: entrada.cruza_capas,
         enfocar: entrada.enfocar,
         agilidad: entrada.agilidad.unwrap_or(1024),
         giro: entrada.giro,
@@ -2613,13 +2506,6 @@ fn armar_proyectil(
         "{id_juego}: proyectil '{}' con `hereda_velocidad` fuera de 0..=1024",
         d.id
     );
-    if let Some(vz) = d.vel_z_inicial {
-        ensure!(
-            vz.abs() <= 65536,
-            "{id_juego}: proyectil '{}' con `vel_z_inicial` fuera de rango (|vz| <= 65536 unidades/tick)",
-            d.id
-        );
-    }
     ensure!(
         d.acel >= 0,
         "{id_juego}: proyectil '{}' con `acel` negativa",
@@ -2697,7 +2583,6 @@ fn armar_proyectil(
         fric: d.fric,
         vel_inicial: d.vel_inicial,
         hereda_velocidad: d.hereda_velocidad,
-        vel_z_inicial: d.vel_z_inicial,
         acel: d.acel,
         colision: d.colision,
         al_expirar: d.al_expirar,
@@ -3352,7 +3237,6 @@ fn cargar_tiles(
     items_nombres: &HashSet<String>,
     vars_nombres: &HashSet<String>,
     registro: &crate::dominios::RegistroDominios,
-    capas_z: bool,
 ) -> anyhow::Result<TileCatalog> {
     let Some(crudo) = valor.get("tiles") else {
         ensure!(
@@ -3394,15 +3278,6 @@ fn cargar_tiles(
             .as_ref()
             .map(crate::tile::TileEfecto::modificadores_avanza)
             .unwrap_or_default();
-        // Capas Z: superficie/conector solo en modo Z, y una
-        // superficie no puede bloquear a la vez (apoyar y bloquear se
-        // contradicen; el paro lo dan los dominios o el sólido vecino).
-        ensure!(
-            !(def.superficie && def.blocks)
-                && !(def.conecta_capa && def.blocks)
-                && (capas_z || (!def.superficie && !def.conecta_capa)),
-            "{id_juego}: tile '{id}' usa `superficie`/`conecta_capa` sin `capas_z` o las declara con `blocks` (un sólido no apoya ni conecta)"
-        );
         if let Some(casilla) = &def.casilla {
             let contexto = format!("tile '{id}'");
             ensure!(
@@ -6572,21 +6447,21 @@ mod pruebas {
         });
         let items = HashSet::new();
         let vars = HashSet::new();
-        assert!(cargar_tiles(&base, "x", &items, &vars, &crate::dominios::RegistroDominios::default(), false).unwrap_err().to_string().contains("stump"));
+        assert!(cargar_tiles(&base, "x", &items, &vars, &crate::dominios::RegistroDominios::default()).unwrap_err().to_string().contains("stump"));
 
         let mut sin_var = base.clone();
         sin_var["tiles"]["tree"]["casilla"]["al_cero"]["var"] = serde_json::json!("otra");
-        assert!(cargar_tiles(&sin_var, "x", &items, &vars, &crate::dominios::RegistroDominios::default(), false).unwrap_err().to_string().contains("otra"));
+        assert!(cargar_tiles(&sin_var, "x", &items, &vars, &crate::dominios::RegistroDominios::default()).unwrap_err().to_string().contains("otra"));
 
         let mut nace_en_cero = base.clone();
         nace_en_cero["tiles"]["tree"]["casilla"]["vars"]["vida"]["init"] = serde_json::json!(0);
-        assert!(cargar_tiles(&nace_en_cero, "x", &items, &vars, &crate::dominios::RegistroDominios::default(), false).is_err());
+        assert!(cargar_tiles(&nace_en_cero, "x", &items, &vars, &crate::dominios::RegistroDominios::default()).is_err());
 
         let mut con_stump = base;
         con_stump["tiles"]["stump"] = serde_json::json!({});
         con_stump["tiles"]["tree"]["casilla"]["al_cero"]["drops"] =
             serde_json::json!([{ "item": "fantasma" }]);
-        assert!(cargar_tiles(&con_stump, "x", &items, &vars, &crate::dominios::RegistroDominios::default(), false).unwrap_err().to_string().contains("fantasma"));
+        assert!(cargar_tiles(&con_stump, "x", &items, &vars, &crate::dominios::RegistroDominios::default()).unwrap_err().to_string().contains("fantasma"));
     }
 
     #[test]
@@ -6633,7 +6508,7 @@ mod pruebas {
                 "anfibio": { "dominios": ["piso", "agua"], "vista": ["piso"] }
             }
         });
-        let catalogo = cargar_tiles(&base, "x", &items, &vars, &registro, false).unwrap();
+        let catalogo = cargar_tiles(&base, "x", &items, &vars, &registro).unwrap();
         let por_id = |id: &str| {
             catalogo
                 .values()
@@ -6648,42 +6523,17 @@ mod pruebas {
 
         let mut desconocido = base.clone();
         desconocido["tiles"]["agua"]["dominios"] = serde_json::json!(["fuego"]);
-        let error = cargar_tiles(&desconocido, "x", &items, &vars, &registro, false).unwrap_err();
+        let error = cargar_tiles(&desconocido, "x", &items, &vars, &registro).unwrap_err();
         assert!(error.to_string().contains("fuego"), "{error}");
 
         let mut ambos = base.clone();
         ambos["tiles"]["anfibio"]["blocks"] = serde_json::json!(false);
-        let error = cargar_tiles(&ambos, "x", &items, &vars, &registro, false).unwrap_err();
+        let error = cargar_tiles(&ambos, "x", &items, &vars, &registro).unwrap_err();
         assert!(error.to_string().contains("blocks"), "{error}");
 
         let mut vacio = base;
         vacio["tiles"]["agua"]["dominios"] = serde_json::json!([]);
-        assert!(cargar_tiles(&vacio, "x", &items, &vars, &registro, false).is_err());
-    }
-
-    #[test]
-    fn capas_z_rechaza_superficie_sin_modo_y_superficie_con_blocks() {
-        let items = HashSet::new();
-        let vars = HashSet::new();
-        let registro = crate::dominios::RegistroDominios::default();
-        let losa = serde_json::json!({
-            "tiles": { "losa": { "superficie": true } }
-        });
-        assert!(
-            cargar_tiles(&losa, "x", &items, &vars, &registro, false).is_err(),
-            "`superficie` sin `capas_z` es contenido muerto: error duro"
-        );
-        assert!(
-            cargar_tiles(&losa, "x", &items, &vars, &registro, true).is_ok(),
-            "con `capas_z` la superficie carga"
-        );
-        let contradictoria = serde_json::json!({
-            "tiles": { "losa": { "superficie": true, "blocks": true } }
-        });
-        assert!(
-            cargar_tiles(&contradictoria, "x", &items, &vars, &registro, true).is_err(),
-            "`superficie` con `blocks` se contradice"
-        );
+        assert!(cargar_tiles(&vacio, "x", &items, &vars, &registro).is_err());
     }
 
     #[test]
@@ -6699,7 +6549,7 @@ mod pruebas {
                 "solo_ruedas": { "efecto": { "vel_max_avanza": 260 } }
             }
         });
-        let catalogo = cargar_tiles(&base, "x", &items, &vars, &registro, false).unwrap();
+        let catalogo = cargar_tiles(&base, "x", &items, &vars, &registro).unwrap();
         let tile = |id: &str| catalogo.values().find(|t| t.id == id).unwrap();
         assert_eq!(tile("pradera").efecto_mods, vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 640 }]);
         assert_eq!(tile("pradera").efecto_mods_avanza, vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 260 }]);
@@ -6710,11 +6560,11 @@ mod pruebas {
         assert_eq!(tile("solo_ruedas").efecto_mods_avanza, vec![Modificador { stat: Stat::VelMax, op: Op::Mult, valor: 260 }]);
         let mut malo = base.clone();
         malo["tiles"]["barro"]["efecto"]["vel_max_avanza"] = serde_json::json!(260);
-        let error = cargar_tiles(&malo, "x", &items, &vars, &registro, false).unwrap_err();
+        let error = cargar_tiles(&malo, "x", &items, &vars, &registro).unwrap_err();
         assert!(error.to_string().contains("vel_max_avanza"), "{error}");
         let mut malo = base;
         malo["tiles"]["pradera"]["efecto"]["vel_max_avanza"] = serde_json::json!(3000);
-        assert!(cargar_tiles(&malo, "x", &items, &vars, &registro, false).is_err());
+        assert!(cargar_tiles(&malo, "x", &items, &vars, &registro).is_err());
     }
 
     #[test]
@@ -7245,7 +7095,6 @@ mod pruebas {
             vel: 2048,
             vel_inicial: None,
             hereda_velocidad: 0,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 20,
             danio: 1,
@@ -7293,7 +7142,6 @@ mod pruebas {
             vel: 1024,
             vel_inicial: None,
             hereda_velocidad: 0,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10,
             danio: 1,
@@ -7944,7 +7792,6 @@ mod pruebas {
             vel: 1024,
             vel_inicial: None,
             hereda_velocidad: 0,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10,
             danio: 1,

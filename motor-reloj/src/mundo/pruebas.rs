@@ -444,7 +444,7 @@ fn las_entradas_de_la_pila_tienen_estado_propio_y_la_fisica_lee_la_cima() {
     assert!(mundo.set_tile_en(0, 0, 1, 2).is_ok());
     assert!(mundo.mapa().unwrap().es_solida(0, 0));
 
-    // La ocupación solo frena la cima: la base no es la superficie.
+    // La ocupación solo frena la cima: la base no es la cima.
     mundo.engendrar(Pos::centro_celda(1, 0), (0, 0));
     assert!(
         mundo.validar_set_tile_en(1, 0, 0, 2).is_ok(),
@@ -525,7 +525,6 @@ fn el_impacto_directo_dana_el_muro_y_el_al_cero_lo_derrumba() {
         id: "bala".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 10,
         danio: 0,
@@ -585,7 +584,6 @@ fn el_proyectil_rapido_no_atraviesa_un_muro_de_una_celda() {
             id: "bala".into(),
             vel: 3072,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10,
             danio: 0,
@@ -634,7 +632,6 @@ fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
         id: "bala".into(),
         vel: 5120,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 36,
         danio: 10,
@@ -716,127 +713,12 @@ fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
 }
 
 #[test]
-fn el_proyectil_rapido_pega_antes_de_salir_por_el_borde_z() {
-    // El cuerpo está a media trayectoria; el proyectil sale del rango
-    // Z al final del mismo tick. El choque de borde ocurre después
-    // (t > entrada), así que no debe cancelar el impacto al cuerpo.
-    let mapa = Mapa::desde_planos(4, 1, vec![vec![0; 4]], vec![false; 4]);
-    let mut mundo = Mundo::nuevo(7)
-        .con_mapa(mapa)
-        .con_capas_z(true)
-        .con_proyectiles(vec![ProyectilDef {
-            hereda_velocidad: 0,
-            id: "bala".into(),
-            vel: 2048,
-            vel_inicial: None,
-            vel_z_inicial: Some(-1024),
-            acel: 0,
-            ttl: 10,
-            danio: 10,
-            canal: None,
-            radio: 128,
-            guiado: None,
-            fric: 0,
-            colision: Colision::Todo,
-            al_expirar: None,
-            al_impactar: None,
-            punto_llegada: false,
-            dispersion: 0,
-            dispersion_vel: 0,
-            dispersion_angulo: 0,
-            dispersion_escala_var: None,
-        }]);
-    let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
-    let presa = mundo.engendrar_def(
-        Pos::new(1024, 512),
-        (0, 0),
-        "presa",
-        Cuerpo {
-            hp: Some(20),
-            radio: 128,
-            ..Cuerpo::nuevo()
-        },
-    );
-    mundo.paso(&[Orden::Disparo {
-        id: tirador,
-        def: "bala".into(),
-        rumbo: (1024, 0),
-        torreta: 0,
-    }]);
-    let hp = mundo
-        .entidades()
-        .iter()
-        .find(|e| e.id == presa)
-        .and_then(|e| e.hp);
-    assert_eq!(hp, Some(10), "el cuerpo recibe el impacto antes del borde Z");
-}
-
-#[test]
-fn el_proyectil_rapido_pega_antes_de_la_losa_sellada() {
-    let mut losa = crate::TileDef::default();
-    losa.id = "losa".into();
-    losa.superficie = true;
-    let tiles = TileCatalog::from([(1, losa)]);
-    let mapa = Mapa::desde_planos(4, 1, vec![vec![0; 4], vec![1; 4]], vec![false; 4]);
-    let mut mundo = Mundo::nuevo(7)
-        .con_mapa(mapa)
-        .con_capas_z(true)
-        .con_tiles(tiles)
-        .con_proyectiles(vec![ProyectilDef {
-            hereda_velocidad: 0,
-            id: "bala".into(),
-            vel: 2048,
-            vel_inicial: None,
-            vel_z_inicial: Some(1024),
-            acel: 0,
-            ttl: 10,
-            danio: 10,
-            canal: None,
-            radio: 128,
-            guiado: None,
-            fric: 0,
-            colision: Colision::Todo,
-            al_expirar: None,
-            al_impactar: None,
-            punto_llegada: false,
-            dispersion: 0,
-            dispersion_vel: 0,
-            dispersion_angulo: 0,
-            dispersion_escala_var: None,
-        }]);
-    let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
-    let presa = mundo.engendrar_def(
-        Pos::new(1024, 512),
-        (0, 0),
-        "presa",
-        Cuerpo {
-            hp: Some(20),
-            radio: 128,
-            ..Cuerpo::nuevo()
-        },
-    );
-    mundo.paso(&[Orden::Disparo {
-        id: tirador,
-        def: "bala".into(),
-        rumbo: (1024, 0),
-        torreta: 0,
-    }]);
-    let hp = mundo
-        .entidades()
-        .iter()
-        .find(|e| e.id == presa)
-        .and_then(|e| e.hp);
-    assert_eq!(hp, Some(10), "la losa posterior no cancela el impacto previo");
-}
-
-#[test]
 fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
     let bomba = |radio| ProyectilDef {
         hereda_velocidad: 0,
         id: "bomba".into(),
         vel: 0,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 1,
         danio: 0,
@@ -889,7 +771,6 @@ fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
     let mut fuera = mundo_de_tres_celdas();
     fuera.aplicar_area(
         Pos::centro_celda(1, 0),
-        0,
         512,
         0,
         None,
@@ -959,7 +840,6 @@ fn el_falloff_tambien_escala_el_danio_a_celdas() {
     let mut con_falloff = mundo_de_tres_celdas();
     con_falloff.aplicar_area(
         Pos::centro_celda(1, 0),
-        0,
         1024,
         0,
         None,
@@ -984,7 +864,6 @@ fn el_falloff_tambien_escala_el_danio_a_celdas() {
     let mut plano = mundo_de_tres_celdas();
     plano.aplicar_area(
         Pos::centro_celda(1, 0),
-        0,
         1024,
         0,
         None,
@@ -1013,7 +892,6 @@ fn el_area_de_solo_celdas_no_dana_ni_despierta_cuerpos() {
     mundo.drenar_hechos();
     mundo.aplicar_area(
         Pos::centro_celda(1, 0),
-        0,
         1024,
         0,
         None,
@@ -1065,7 +943,6 @@ fn el_disparo_manual_no_lo_pisa_la_ia_de_la_torreta() {
             id: "bala".into(),
             vel: 2048,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10,
             danio: 0,
@@ -2446,7 +2323,6 @@ fn el_area_aplica_el_efecto_a_sus_victimas() {
     };
     mundo.aplicar_area(
         Pos::centro_celda(0, 0),
-        0,
         area.radio,
         area.danio,
         None,
@@ -2548,7 +2424,6 @@ fn area_bloqueada_no_dana_tras_el_muro() {
     let victima = victima_tras_el_muro(&mut mundo);
     mundo.aplicar_area(
         Pos::centro_celda(0, 0),
-        0,
         4096,
         10,
         None,
@@ -2577,7 +2452,6 @@ fn area_bloqueada_rompe_el_muro_y_deja_pasar_el_dano() {
     };
     mundo.aplicar_area(
         Pos::centro_celda(0, 0),
-        0,
         4096,
         10,
         None,
@@ -2606,7 +2480,6 @@ fn area_sin_bloqueo_atraviesa_el_muro_como_siempre() {
     let victima = victima_tras_el_muro(&mut mundo);
     mundo.aplicar_area(
         Pos::centro_celda(0, 0),
-        0,
         4096,
         10,
         None,
@@ -2634,7 +2507,6 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
         id: id.into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 30,
         danio: 1,
@@ -2826,7 +2698,6 @@ fn el_presupuesto_de_area_corta_la_aplicacion_en_curso() {
     mundo.profundidad_area = 16;
     mundo.aplicar_area_bando(
         Pos::new(2048, 2048),
-        0,
         4096,
         50,
         None,
@@ -2847,7 +2718,6 @@ fn el_presupuesto_de_area_corta_la_aplicacion_en_curso() {
     mundo.profundidad_area = 0;
     mundo.aplicar_area_bando(
         Pos::new(2048, 2048),
-        0,
         4096,
         50,
         None,
@@ -2896,7 +2766,6 @@ fn el_proyectil_de_carga_nace_con_el_dano_escalado() {
         id: "bala".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 5,
         danio: 1,
@@ -3718,7 +3587,6 @@ fn el_quieto_con_objetivo_dispara_plantado() {
         id: "bala".into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 10,
         danio: 2,
@@ -3977,7 +3845,6 @@ fn el_danio_tipado_respeta_resistencias_en_instantaneo_y_proyectil() {
         id: "bala_fuego".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 10,
         danio: 2,
@@ -4072,7 +3939,6 @@ fn la_tala_tipada_respeta_resistencias_de_la_casilla() {
     };
     mundo.aplicar_area(
         Pos::centro_celda(1, 1),
-        0,
         1024,
         0,
         None,
@@ -4086,7 +3952,6 @@ fn la_tala_tipada_respeta_resistencias_de_la_casilla() {
     assert_eq!(vida(&mundo), Some(2), "a mano no le hace mella (default 0)");
     mundo.aplicar_area(
         Pos::centro_celda(1, 1),
-        0,
         1024,
         0,
         None,
@@ -4100,7 +3965,6 @@ fn la_tala_tipada_respeta_resistencias_de_la_casilla() {
     assert_eq!(vida(&mundo), Some(1), "el hacha tala al 100%");
     mundo.aplicar_area(
         Pos::centro_celda(1, 1),
-        0,
         1024,
         0,
         None,
@@ -4115,7 +3979,6 @@ fn la_tala_tipada_respeta_resistencias_de_la_casilla() {
     assert_eq!(mundo.tile_actual(1, 1), Some(2), "sigue en pie");
     mundo.aplicar_area(
         Pos::centro_celda(1, 1),
-        0,
         1024,
         0,
         None,
@@ -4143,7 +4006,6 @@ fn el_impacto_directo_tipado_respeta_la_resistencia_de_la_celda() {
         id: id.into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 10,
         danio: 0,
@@ -4242,7 +4104,6 @@ fn el_area_al_expirar_respeta_el_canal_de_la_plantilla() {
         id: "bomba_fuego".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 2,
         danio: 0,
@@ -4519,7 +4380,7 @@ fn recta_pasa_borde_exacto_no_paniquea_en_debug() {
     let mundo = Mundo::nuevo(7).con_mapa(Mapa::desde_texto(&filas, "#").unwrap());
     // (512,512) -> (0,1024) cruza un vértice exacto de celda: antes
     // x_bits subdesbordaba en debug al salir del mapa por el borde.
-    assert!(!mundo.recta_pasa(Pos::new(512, 512), Pos::new(0, 1024), 0, 0, 0));
+    assert!(!mundo.recta_pasa(Pos::new(512, 512), Pos::new(0, 1024), 0, 0));
 }
 
 #[test]
@@ -6216,7 +6077,6 @@ fn la_var_de_absorcion_absorbe_antes_que_el_hp_sin_regen() {
     );
     mundo2.aplicar_area(
         Pos::new(2048, 2048),
-        0,
         4096,
         30,
         None,
@@ -6380,8 +6240,8 @@ fn el_camino_se_suaviza_en_diagonal_sobre_terreno_abierto() {
     // La orden directa ya no genera escalera (recta despejada); se
     // carga a mano una escalera equivalente para seguir ejercitando
     // el suavizado de waypoints del tick.
-    let escalera: Vec<PosCapa> = (0..=9)
-        .map(|paso| PosCapa::new(Pos::centro_celda(1 + paso, 1 + paso), 0))
+    let escalera: Vec<Pos> = (0..=9)
+        .map(|paso| Pos::centro_celda(1 + paso, 1 + paso))
         .collect();
     mundo.entidad_mut(id).expect("vive").camino = escalera;
     mundo.paso(&[]);
@@ -6401,61 +6261,6 @@ fn el_camino_se_suaviza_en_diagonal_sobre_terreno_abierto() {
 }
 
 #[test]
-fn la_vz_se_conserva_sin_fric_y_decae_con_fric() {
-    fn mundo_con_plantilla(fric: i32) -> Mundo {
-        Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
-            hereda_velocidad: 0,
-            id: "vz".into(),
-            vel: 1024,
-            vel_inicial: None,
-            vel_z_inicial: Some(1024),
-            acel: 0,
-            ttl: 50,
-            danio: 0,
-            canal: None,
-            radio: 128,
-            guiado: None,
-            fric,
-            colision: Colision::Todo,
-            al_expirar: None,
-            al_impactar: None,
-            punto_llegada: false,
-            dispersion: 0,
-            dispersion_vel: 0,
-            dispersion_angulo: 0,
-            dispersion_escala_var: None,
-        }])
-    }
-    fn disparar_vertical(mundo: &mut Mundo) {
-        let tirador = mundo.engendrar(Pos::new(512, 512), (0, 0));
-        mundo.paso(&[Orden::Disparo {
-            id: tirador,
-            def: "vz".into(),
-            rumbo: (1024, 0),
-            torreta: 0,
-        }]);
-    }
-    // Sin fricción: la vz cruza dos capas seguidas sin nivelarse ni
-    // acelerarse (sin gravedad jamás).
-    let mut mundo = mundo_con_plantilla(0);
-    disparar_vertical(&mut mundo);
-    // El disparo ya vuela en su mismo tick: una capa cruzada.
-    assert_eq!(mundo.proyectiles()[0].z, 512 + 1024, "primera capa cruzada");
-    assert_eq!(mundo.proyectiles()[0].vz, 1024, "la vz no decae sola");
-    mundo.paso(&[]);
-    assert_eq!(mundo.proyectiles()[0].z, 512 + 2048, "segunda capa cruzada");
-    assert_eq!(mundo.proyectiles()[0].vz, 1024);
-    // Con fricción 512: la misma función que frena XY frena Z a la mitad por tick.
-    let mut mundo = mundo_con_plantilla(512);
-    disparar_vertical(&mut mundo);
-    assert_eq!(
-        mundo.proyectiles()[0].vz,
-        512,
-        "la fricción frena la vz igual que la XY"
-    );
-}
-
-#[test]
 fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
     let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![
         ProyectilDef {
@@ -6463,7 +6268,6 @@ fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
             id: "misil".into(),
             vel: 2048,
             vel_inicial: Some(256),
-            vel_z_inicial: None,
             acel: 256,
             ttl: 40,
             danio: 1,
@@ -6485,7 +6289,6 @@ fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
             id: "bala".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 40,
             danio: 1,
@@ -6562,7 +6365,6 @@ fn el_proyectil_con_rampa_desde_cero_acelera_en_el_rumbo_del_disparo() {
         id: "misil".into(),
         vel: 1024,
         vel_inicial: Some(0),
-        vel_z_inicial: None,
         acel: 128,
         ttl: 20,
         danio: 1,
@@ -6620,7 +6422,6 @@ fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
         id: "bala".into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -6734,7 +6535,6 @@ fn el_misil_guiado_vira_hacia_el_intercepto_y_pega() {
         id: "misil".into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -6938,7 +6738,6 @@ fn engenderar_fracasos_y_engenderada_real() {
         def: "no_existe".into(),
         pos: Pos::desde_celda(5, 5),
         bando: None,
-        capa: None,
     }]);
     assert_eq!(mundo.entidades().len(), 1);
     // def conocida, celda en solape: orden ignorada.
@@ -6946,7 +6745,6 @@ fn engenderar_fracasos_y_engenderada_real() {
         def: "torre".into(),
         pos: Pos::desde_celda(0, 0),
         bando: None,
-        capa: None,
     }]);
     assert_eq!(mundo.entidades().len(), 1);
     // def conocida, celda libre: engendrado anónimo en `nombres` pero
@@ -6955,7 +6753,6 @@ fn engenderar_fracasos_y_engenderada_real() {
         def: "torre".into(),
         pos: Pos::desde_celda(4, 4),
         bando: None,
-        capa: None,
     }]);
     assert_eq!(mundo.entidades().len(), 2);
     let nueva = mundo
@@ -7086,7 +6883,6 @@ fn perseguir_cercano_re_elege_cuando_muere_la_presa() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -7171,7 +6967,6 @@ fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>)
         id: "misil".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 1,
@@ -7371,7 +7166,6 @@ fn misil_guiado_vira_y_choca_con_su_target() {
         id: "misil".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 1,
@@ -7477,7 +7271,6 @@ fn misil_guiado_no_choca_con_terceros_en_el_camino() {
         id: "misil".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -7608,7 +7401,6 @@ fn el_disparo_manual_hereda_la_presa_del_punto() {
         id: "arpon".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -7716,7 +7508,6 @@ fn punto_ia_dispara_y_la_bala_lleva_el_target() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -7807,7 +7598,6 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -7902,7 +7692,6 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8005,7 +7794,6 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8161,7 +7949,6 @@ fn punto_suelta_lock_cuando_la_presa_sale_del_rango() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8264,7 +8051,6 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8359,7 +8145,6 @@ fn proyectil_impacta_y_despawna_a_hp_cero() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8419,7 +8204,6 @@ fn proyectil_en_vuelo_cuenta_su_vida() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 2,
         danio: 1,
@@ -8553,7 +8337,6 @@ fn engendrar_con_bando_y_cobro_por_var_componen_produccion() {
             def: "soldado".to_string(),
             pos: Pos::new(3072, 2048),
             bando: Some("azul".to_string()),
-            capa: None,
         },
     ]);
     assert_eq!(
@@ -8718,7 +8501,6 @@ fn punto_dispara_con_el_rumbo_del_cañon_y_offset_rotado() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8800,7 +8582,6 @@ fn punto_bala_vel_cero_sobre_dueño_no_daña_ni_muere() {
         id: "pulso".into(),
         vel: 0,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -8879,7 +8660,6 @@ fn punto_bala_le_pega_al_vecino_no_al_dueño() {
         id: "pulso".into(),
         vel: 512,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -9052,7 +8832,6 @@ fn cobertura_de_arco_gira_el_casco_sin_parar() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -9388,7 +9167,6 @@ fn mundo_torreta_objetivo(retorno: Option<u32>) -> Mundo {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -10005,7 +9783,6 @@ fn pasajero_no_es_blanco_ni_recibe_dano_directo() {
         id: "piedra".into(),
         vel: 3072,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -10285,7 +10062,7 @@ fn explosion_del_vehiculo_eyecta_al_pasajero_sin_danarlo() {
         Ubicacion::DentroDe(Id(0))
     ));
     let centro = mundo.entidades()[0].pos;
-    mundo.aplicar_area(centro, 0, 2048, 999, None, None, None, None, None, &[], false);
+    mundo.aplicar_area(centro, 2048, 999, None, None, None, None, None, &[], false);
     assert!(mundo.entidades().iter().all(|e| e.id != Id(0)), "el camión murió por el área");
     let p = mundo
         .entidades()
@@ -10303,7 +10080,6 @@ fn disparo_con_indice_o_plantilla_invalida_se_ignora() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -10730,7 +10506,6 @@ fn el_generador_sobre_el_camino_se_rechaza() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -10754,14 +10529,12 @@ fn el_generador_sobre_el_camino_se_rechaza() {
         def: "torre".into(),
         pos: Pos::new(4096, 1024),
         bando: None,
-        capa: None,
     }]);
     assert_eq!(mundo.entidades().len(), 0, "sobre el camino no nace nada");
     mundo.paso(&[Orden::Engendrar {
         def: "torre".into(),
         pos: Pos::new(4096, 4096),
         bando: None,
-        capa: None,
     }]);
     assert_eq!(mundo.entidades().len(), 1, "fuera del camino la torre nace");
 }
@@ -10923,7 +10696,6 @@ fn proyectil_con_friccion_comparte_la_inercia_del_cuerpo() {
             id: "flecha".into(),
             vel: 2048,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -11011,7 +10783,6 @@ fn el_dano_deja_amenaza_en_la_memoria_de_la_victima() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 1,
@@ -11159,7 +10930,6 @@ fn el_dano_dispara_la_reaccion_de_huida() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 1,
@@ -11449,9 +11219,9 @@ fn los_drops_apilan_ordenan_y_guardan_igual() {
     let mut a = Mundo::nuevo(7);
     let mut b = Mundo::nuevo(7);
     for mundo in [&mut a, &mut b] {
-        agregar_stack(&mut mundo.drops, 1, 1, 0, "rama", 1);
-        agregar_stack(&mut mundo.drops, 1, 1, 0, "madera", 1);
-        agregar_stack(&mut mundo.drops, 1, 1, 0, "rama", 2);
+        agregar_stack(&mut mundo.drops, 1, 1, "rama", 1);
+        agregar_stack(&mut mundo.drops, 1, 1, "madera", 1);
+        agregar_stack(&mut mundo.drops, 1, 1, "rama", 2);
     }
     let pila = a.drops_en(1, 1);
     assert_eq!(pila.len(), 2);
@@ -11474,7 +11244,6 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
         id: "mordida".into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 2,
         danio: 1,
@@ -11637,7 +11406,7 @@ fn el_pathfinding_rodea_los_cuerpos_anclados() {
         .camino;
     assert!(!camino.is_empty(), "hay ruta");
     assert!(
-        camino.iter().all(|punto| punto.pos.celda() != (2, 1)),
+        camino.iter().all(|punto| punto.celda() != (2, 1)),
         "la ruta no pisa la celda de la pila: {camino:?}"
     );
     for _ in 0..100 {
@@ -11677,7 +11446,7 @@ fn el_steering_rodea_cuerpos_anclados_en_recta_y_paso_local() {
     let hasta = Pos::centro_celda(5, 1);
     let destino = (hasta.x, hasta.y);
     assert!(
-        !mundo.recta_pasa(desde, hasta, 0, 300, 0),
+        !mundo.recta_pasa(desde, hasta, 0, 300),
         "la recta no atraviesa un cuerpo anclado"
     );
     let paso = mundo.destino_navegable(desde, destino, 0, 300);
@@ -11887,7 +11656,6 @@ fn la_amenaza_fuera_de_radio_no_dispara_la_reaccion() {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 1,
@@ -12924,7 +12692,6 @@ fn muerte_por_hp_encola_noticia_y_seq_monotona() {
             id: "piedra".into(),
             vel: 4096,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -13722,7 +13489,7 @@ fn tomar_drop_respeta_el_filtro_del_contenedor() {
         },
     );
     mundo.drops.insert(
-        (1, 1, 0),
+        (1, 1),
         vec![ItemStack {
             item: "piedra".into(),
             count: 2,
@@ -14178,7 +13945,7 @@ fn tomar_drop_respeta_la_capacidad_del_contenedor() {
         },
     );
     mundo.drops.insert(
-        (1, 1, 0),
+        (1, 1),
         vec![ItemStack {
             item: "piedra".into(),
             count: 1,
@@ -14332,7 +14099,6 @@ fn objetivo_fijo_fuera_de_rango_no_dispara() {
         id: "bala".into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 30,
         danio: 1,
@@ -14438,7 +14204,6 @@ fn el_proyectil_salta_cuerpos_fuera_de_su_dominio() {
         id: "bala".into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 30,
         danio: 3,
@@ -14757,7 +14522,6 @@ fn area_al_expirar_dana_solo_a_los_cuerpos_del_radio() {
         id: "bomba".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 2,
         danio: 0,
@@ -14844,7 +14608,6 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
         id: "llama".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 0,
@@ -14980,7 +14743,6 @@ fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
             id: "llama".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 40,
             danio: 0,
@@ -15061,7 +14823,6 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
             id: "perdigon".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10_000,
             danio: 0,
@@ -15128,7 +14889,6 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
         id: "perdigon".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 10_000,
         danio: 0,
@@ -15179,7 +14939,6 @@ fn el_bloom_sube_con_cada_disparo_escala_el_cono_y_decae_solo() {
             id: "perdigon".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10_000,
             danio: 0,
@@ -15293,7 +15052,6 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
             id: "perdigon".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10_000,
             danio: 0,
@@ -15549,7 +15307,6 @@ fn area_al_expirar_no_dana_al_dueno_ni_a_su_bando() {
         id: "bomba".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 1,
         danio: 0,
@@ -15635,7 +15392,6 @@ fn portador_ninguna_con_area_cruza_el_muro_y_revienta() {
             id: "bomba".into(),
             vel: 4096,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 1,
             danio: 0,
@@ -16161,7 +15917,6 @@ fn proyectil_bando(
         id: id.into(),
         vel: 2048,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl,
         danio,
@@ -16255,7 +16010,6 @@ fn area_al_expirar_respeta_politica_de_bando_y_override() {
             id: "bala_bando".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 1,
             danio: 0,
@@ -17957,8 +17711,6 @@ fn traspasable_no_empuja_y_colision_proyectiles_decide_el_impacto() {
             pos: Pos::desde_celda(2, 3),
             origen: None,
             vel: (2048, 0),
-            z: 512,
-            vz: 0,
             danio: 5,
             canal: None,
             ttl: 20,
@@ -18108,7 +17860,6 @@ fn sin_efectos_bloquea_estados_y_hp_none_solo_quita_dano() {
     // sin_efectos bloquea el efecto pero sí recibe daño si tiene hp.
     mundo.aplicar_area(
         Pos::desde_celda(2, 2),
-        0,
         4096,
         3,
         None,
@@ -18149,7 +17900,6 @@ fn plantilla_piedra_prueba() -> ProyectilDef {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 60,
         danio: 1,
@@ -18729,7 +18479,6 @@ fn hp_none_no_drena_capas_y_proyectil_usa_el_mismo_resolver() {
         id: "bala".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 10,
@@ -18811,7 +18560,6 @@ fn hp_none_no_drena_capas_y_proyectil_usa_el_mismo_resolver() {
         id: "bala".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 20,
         danio: 10,
@@ -19153,8 +18901,6 @@ fn proyectil_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         pos: Pos::desde_celda(0, 0),
         origen: None,
         vel: (2048, 0),
-        z: 512,
-        vz: 0,
         danio: 4,
         canal: None,
         ttl: 30,
@@ -19215,8 +18961,6 @@ fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         pos: Pos::desde_celda(2, 0),
         origen: None,
         vel: (0, 0),
-        z: 512,
-        vz: 0,
         danio: 0,
         canal: None,
         ttl: 1,
@@ -19751,70 +19495,6 @@ fn usar_cerca_defs_gatea_el_uso_en_celda() {
     assert!(mundo.paso_usar_en_celda(jugador, "barricada", 2, 0).is_ok());
     assert!(!tiene_en_bolsa(&mundo, jugador, "barricada", 1));
     assert_eq!(mundo.tile_actual(2, 0), Some(1));
-}
-
-#[test]
-fn uso_sobre_en_capas_evalua_la_capa_del_actor() {
-    let item: crate::item::ItemDef = serde_json::from_value(serde_json::json!({
-        "name": "Barricada",
-        "uso": {
-            "rango": 2,
-            "sobre": ["piso"],
-            "efectos": [{ "action": "set_tile", "tile": "pared" }]
-        }
-    }))
-    .unwrap();
-    let items = HashMap::from([("barricada".to_string(), item)]);
-    let tiles = TileCatalog::from([
-        (
-            1,
-            crate::TileDef {
-                id: "piso".into(),
-                ..crate::TileDef::default()
-            },
-        ),
-        (
-            2,
-            crate::TileDef {
-                id: "muro".into(),
-                blocks: true,
-                ..crate::TileDef::default()
-            },
-        ),
-        (
-            3,
-            crate::TileDef {
-                id: "pared".into(),
-                blocks: true,
-                ..crate::TileDef::default()
-            },
-        ),
-    ]);
-    let mapa = Mapa::desde_planos(2, 1, vec![vec![1, 1], vec![1, 2]], vec![false, true]);
-    let mut mundo = Mundo::nuevo(7)
-        .con_mapa(mapa)
-        .con_capas_z(true)
-        .con_tiles(tiles)
-        .con_items(&items);
-    let jugador = mundo.engendrar_def(
-        Pos::centro_celda(0, 0),
-        (0, 0),
-        "jugador",
-        Cuerpo {
-            contenedores: HashMap::from([(
-                "principal".to_string(),
-                HashMap::from([("barricada".to_string(), 1)]),
-            )]),
-            ..Cuerpo::nuevo()
-        },
-    );
-    assert!(
-        mundo.validar_uso_en_celda(jugador, "barricada", 1, 0).is_ok(),
-        "la lista blanca lee el piso de la capa del actor, no la cima"
-    );
-    assert!(mundo.paso_usar_en_celda(jugador, "barricada", 1, 0).is_ok());
-    assert_eq!(mundo.tile_en(1, 0, 0), Some(3));
-    assert_eq!(mundo.tile_actual(1, 0), Some(2));
 }
 
 #[test]

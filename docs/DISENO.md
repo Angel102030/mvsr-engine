@@ -13,8 +13,8 @@ reglas, ofertas y mapas; el motor los valida y los ejecuta tick a tick.
 - **Punto fijo, nunca flotantes en el núcleo.** 1024 unidades enteras por
   celda (`i32`): 1024 = 1 celda, 512 = media, las diádicas son exactas. Se ve
   continuo; por debajo es discreto y sin deriva entre plataformas.
-- **Rejilla y terreno.** Tiles con flags y dominios de paso/vista, mapas por
-  capas (estratos), chunks y mapa binario compilado; LOS y percepción acotados
+- **Rejilla y terreno.** Tiles con flags y dominios de paso/vista, mapas con
+  estratos (pilas de celdas), chunks y mapa binario compilado; LOS y percepción acotados
   por el contenido.
 - **Vocabulario declarativo y cerrado.** Los tipos que el autor escribe en JSON
   viven en el módulo `vocabulario` de `motor-reloj` (condiciones, acciones,
@@ -49,8 +49,9 @@ reglas, ofertas y mapas; el motor los valida y los ejecuta tick a tick.
   trayectoria (fija o guiada) y colisión (todo / solo objetivo / ninguna) son
   tres ejes ortogonales que el contenido combina; el área al expirar (`al_expirar`)
   y el tiro a punto (`punto_llegada`) son composición de datos.
-- **Capas Z:** edificios y voladores comparten `(x,y)` con `capa`; proyectiles
-  con `z`/`vz`, entradas por escalera y vistas por capa.
+- **Plano 2D:** movimiento, vista y combate viven en dos dimensiones; los
+  estratos del mapa son una pila de celdas (`entrada`), no niveles simultáneos
+  ni altura continua.
 - **Items y contenedores:** objetos portables con definición validada
   (`items`), bolsas nombradas con filtros y capacidad (`contenedores`,
   `capacidades`), drops por celda, recetas y equipo. Es un dominio acotado del

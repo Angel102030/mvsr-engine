@@ -57,17 +57,15 @@ pub fn vista(mundo: &Mundo, actor: Id, radio: i32) -> Result<Vista, &'static str
     for dy in -radio..=radio {
         for dx in -radio..=radio {
             let (x, y) = (cx + dx, cy + dy);
-            let visible = mundo.linea_visible_en_presupuesto(
+            let visible = mundo.linea_visible_presupuesto(
                 origen.vista,
                 origen.vista_presupuesto,
                 (cx, cy),
-                origen.capa,
                 (x, y),
-                origen.capa,
             );
             let dentro = x >= 0 && y >= 0 && x < mapa.ancho() && y < mapa.alto();
             let detalle = if visible && dentro {
-                Some(detalle_en(mundo, x, y, origen.capa).expect("celda dentro del mapa"))
+                Some(detalle(mundo, x, y).expect("celda dentro del mapa"))
             } else {
                 None
             };
@@ -86,15 +84,8 @@ pub fn vista(mundo: &Mundo, actor: Id, radio: i32) -> Result<Vista, &'static str
     })
 }
 
-/// Detalle de una celda del mapa para la vista del cliente (cima).
+/// Detalle de una celda del mapa para la vista del cliente.
 pub fn detalle(mundo: &Mundo, x: i32, y: i32) -> Result<DetalleCelda, &'static str> {
-    detalle_en(mundo, x, y, mundo.entrada_cima().unwrap_or(0))
-}
-
-/// Detalle de una celda en una planta: ocupantes y
-/// drops solo de esa capa; el resto de la ficha (entradas/casilla)
-/// sigue describiendo la pila completa.
-pub fn detalle_en(mundo: &Mundo, x: i32, y: i32, capa: u16) -> Result<DetalleCelda, &'static str> {
     let Some(mapa) = mundo.mapa() else {
         return Err("sin_mapa");
     };
@@ -106,11 +97,11 @@ pub fn detalle_en(mundo: &Mundo, x: i32, y: i32, capa: u16) -> Result<DetalleCel
         .iter()
         .filter(|entidad| {
             entidad.pos.celda() == (x, y)
-                && entidad.capa == capa
                 && matches!(entidad.ubicacion, crate::mundo::Ubicacion::Libre)
         })
         .map(|entidad| entidad.id)
         .collect();
+    let entrada_cima = mundo.entrada_cima().unwrap_or(0);
     let entradas = if mapa.estratos() > 1 {
         (0..mapa.estratos())
             .map(|entrada| {
@@ -126,11 +117,11 @@ pub fn detalle_en(mundo: &Mundo, x: i32, y: i32, capa: u16) -> Result<DetalleCel
         Vec::new()
     };
     Ok(DetalleCelda {
-        solida: mapa.es_solida_en(x, y, capa as usize),
+        solida: mapa.es_solida(x, y),
         ocupantes,
-        drops: mundo.drops_en_capa(x, y, capa).to_vec(),
-        tile_id: mundo.tile_en_capa(x, y, capa),
-        casilla: mundo.casilla_vars_en(x, y, capa),
+        drops: mundo.drops_en(x, y).to_vec(),
+        tile_id: mundo.tile_en(x, y, entrada_cima),
+        casilla: mundo.casilla_vars_en(x, y, entrada_cima),
         entradas,
     })
 }

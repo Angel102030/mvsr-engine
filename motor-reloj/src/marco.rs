@@ -45,32 +45,6 @@ impl Marco {
         columnas: u32,
         filas: u32,
     ) -> Option<Self> {
-        Self::desde_mundo_en_capa(
-            mundo,
-            origen,
-            columnas,
-            filas,
-            mundo.entrada_cima().unwrap_or(0),
-        )
-    }
-
-    /// Como `desde_mundo_en` pero retratando una planta concreta:
-    /// el sólido y el actor de cada celda son los de esa capa — el
-    /// cutaway del conductor.
-    pub fn desde_mundo_en_capa(
-        mundo: &Mundo,
-        origen: (i32, i32),
-        columnas: u32,
-        filas: u32,
-        capa: u16,
-    ) -> Option<Self> {
-        // Fuera del modo Z la única planta con física es la cima: la
-        // capa pedida se normaliza a ella (terreno y actor a la par).
-        let capa = if mundo.capas_z() {
-            capa
-        } else {
-            mundo.entrada_cima().unwrap_or(0)
-        };
         let mapa = mundo.mapa()?;
         let (ancho, alto) = (mapa.ancho(), mapa.alto());
         let x0 = origen.0.clamp(0, ancho);
@@ -81,15 +55,12 @@ impl Marco {
         for y in y0..y0 + filas as i32 {
             for x in x0..x0 + columnas as i32 {
                 celdas.push(Celda {
-                    simbolo: if mapa.es_solida_en(x, y, capa as usize) { '#' } else { '.' },
+                    simbolo: if mapa.es_solida(x, y) { '#' } else { '.' },
                     actor: None,
                 });
             }
         }
         for entidad in mundo.entidades() {
-            if entidad.capa != capa {
-                continue;
-            }
             let (cx, cy) = entidad.pos.celda();
             let (lx, ly) = (cx - x0, cy - y0);
             if lx < 0 || ly < 0 || lx >= columnas as i32 || ly >= filas as i32 {

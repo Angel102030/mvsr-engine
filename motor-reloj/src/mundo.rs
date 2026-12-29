@@ -586,17 +586,10 @@ impl EnfocarDef {
 pub struct Entidad {
     pub id: Id,
     pub pos: Pos,
-    /// Capa discreta del cuerpo: planta en la que está parado.
-    /// En juegos sin `capas_z` es siempre la cima legacy; el XY sigue
-    /// continuo en unidades 1024 dentro de su capa.
-    pub capa: u16,
-    /// Puede cruzar capas por bordes no sellados sin conector:
-    /// rasgo de la def vigente, contenido por def.
-    pub cruza_capas: bool,
     pub vel: (i32, i32),
     /// Velocidad máxima en magnitud; 0 = sin límite.
     pub vel_max: i32,
-    /// Piso de velocidad sobre el rumbo (combate aéreo Z0); 0 = puede
+    /// Piso de velocidad sobre el rumbo (combate aéreo); 0 = puede
     /// frenar a cero. Solo aplica a cuerpos `avanza`.
     pub vel_min: i32,
     /// Modo de puntería declarado; `None` = el cuerpo no enfoca.
@@ -771,9 +764,7 @@ pub struct Entidad {
     pub ruta_indice: u32,
     /// Camino de una orden `MoverA`: waypoints ya resueltos por
     /// A*; `camino_indice` es el vigente. Vacío = sin orden de movimiento.
-    /// Cada waypoint lleva su capa: al alcanzarlo en XY, el cuerpo
-    /// cambia de capa ahí (solo en conectores, por construcción del A*).
-    pub camino: Vec<PosCapa>,
+    pub camino: Vec<Pos>,
     pub camino_indice: u32,
     /// Puntos de disparo anclados al casco; el estado
     /// de cada punto (rumbo del cañón, cooldown) viaja en el save.
@@ -1137,17 +1128,16 @@ pub struct ItemStack {
 /// Suma un ítem a la pila de la celda. `count == 0` no toca; el mismo
 /// ítem se agrega y la pila queda ordenada por clave.
 pub(crate) fn agregar_stack(
-    drops: &mut BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
+    drops: &mut BTreeMap<(i32, i32), Vec<ItemStack>>,
     x: i32,
     y: i32,
-    capa: u16,
     item: &str,
     count: u32,
 ) {
     if count == 0 {
         return;
     }
-    let pila = drops.entry((x, y, capa)).or_default();
+    let pila = drops.entry((x, y)).or_default();
     if let Some(stack) = pila.iter_mut().find(|stack| stack.item == item) {
         stack.count = stack.count.saturating_add(count);
     } else {
@@ -1278,60 +1268,6 @@ pub struct Utilidad {
     pub verbo: Option<String>,
 }
 
-/// Centinela de capa en órdenes/destinos: «la capa que toca»
-/// (la del cuerpo en `MoverA`; el default de modo al engendrar). Nunca
-/// es una capa real: el resolvedor del `Mundo` la sustituye siempre.
-pub const CAPA_ACTUAL: u16 = u16::MAX;
-
-/// Posición con capa: punto XY en unidades 1024 más la planta
-/// discreta en que vive. `Pos` se queda XY puro a propósito —207
-/// call-sites de geometría no necesitan capa— y este envoltorio solo
-/// cruza los bordes donde la capa es parte del dato: destinos de
-/// `MoverA`, waypoints de camino y el save.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PosCapa {
-    /// Plano para que la forma serde anterior (`{x, y}`) siga siendo la
-    /// forma por defecto: el replay y el cable del servidor no cambian
-    /// de contrato fuera del modo Z.
-    #[serde(flatten)]
-    pub pos: Pos,
-    /// Planta destino (0 = inferior). `CAPA_ACTUAL` en órdenes viejas
-    /// y en `From<Pos>`: el `Mundo` la resuelve al aplicarlas. Solo se
-    /// serializa cuando es una capa real, nunca el centinela.
-    #[serde(default = "capa_actual", skip_serializing_if = "es_capa_actual")]
-    pub capa: u16,
-}
-
-fn capa_actual() -> u16 {
-    CAPA_ACTUAL
-}
-
-fn es_capa_actual(capa: &u16) -> bool {
-    *capa == CAPA_ACTUAL
-}
-
-impl PosCapa {
-    pub const fn new(pos: Pos, capa: u16) -> Self {
-        Self { pos, capa }
-    }
-
-    pub const fn desde_celda(x: i32, y: i32, capa: u16) -> Self {
-        Self {
-            pos: Pos::new(x * 1024 + 512, y * 1024 + 512),
-            capa,
-        }
-    }
-}
-
-impl From<Pos> for PosCapa {
-    fn from(pos: Pos) -> Self {
-        Self {
-            pos,
-            capa: CAPA_ACTUAL,
-        }
-    }
-}
-
 /// Orden externa de un tick (input, script o red): el mundo no las inventa.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -1411,10 +1347,8 @@ pub enum Orden {
     Transicion { id: Id, a: String },
     /// Intención de moverse a un punto: el motor resuelve un
     /// camino determinista y lo sigue hasta llegar/cancelar. Sin mapa
-    /// va en línea recta. El destino lleva capa: en modo Z el
-    /// camino puede subir/bajar por conectores; `CAPA_ACTUAL`
-    /// (un `Pos` pelado) = la capa en que el cuerpo ya está.
-    MoverA { id: Id, destino: PosCapa },
+    /// va en línea recta.
+    MoverA { id: Id, destino: Pos },
     /// Dispara una plantilla de proyectil declarada en el manifiesto.
     /// Con `torreta` válido (y el cuerpo teniéndola): nace en el punto
     /// (+ `canon` sobre el rumbo del cañón) y sale con el rumbo del
@@ -1476,9 +1410,6 @@ pub enum Orden {
         /// bots): el motor no cola ni cobra nada aquí.
         #[serde(default)]
         bando: Option<String>,
-        /// Planta de nacimiento; ausente = la de la plantilla.
-        #[serde(default)]
-        capa: Option<u16>,
     },
     /// Mueve ítems entre bolsas nombradas (Containers 2). Atómica: si
     /// el origen no tiene la cantidad, no se mueve nada.
@@ -1617,13 +1548,6 @@ pub struct Cuerpo {
     /// Piso de velocidad sobre el rumbo para cuerpos `avanza` (0 =
     /// puede frenar). El faro exige 0 <= vel_min <= vel_max.
     pub vel_min: i32,
-    /// Capa de nacimiento: declarada por el spawn/plantilla;
-    /// `None` = default del modo (0 en juegos Z, cima en el resto),
-    /// que resuelve el `Mundo` al engendrar.
-    pub capa: Option<u16>,
-    /// Cruza capas libremente por bordes no sellados;
-    /// el terrestre solo cruza por conectores.
-    pub cruza_capas: bool,
     /// Modo de puntería declarado; `None` = no enfoca.
     pub enfocar: Option<EnfocarDef>,
     /// Corrección de velocidad por tick (1024 = instantánea; antes `giro`).
@@ -1795,8 +1719,6 @@ impl Cuerpo {
             vars: HashMap::new(),
             vel_max: 0,
             vel_min: 0,
-            capa: None,
-            cruza_capas: false,
             enfocar: None,
             agilidad: 1024,
             giro: None,
@@ -1867,11 +1789,6 @@ pub struct ProyectilDef {
     /// cambia la dirección, así que `punto_llegada` conserva la recta
     /// al destino.
     pub hereda_velocidad: i32,
-    /// Componente vertical al nacer, unidades 1024 de
-    /// altura por tick; `None` = 0 salvo disparo con blanco en otra
-    /// capa, que deriva su `vz` del intercepto. Sin gravedad jamás:
-    /// la `vz` se conserva hasta fricción, TTL o impacto.
-    pub vel_z_inicial: Option<i32>,
     /// Aceleración por tick hasta topar en `vel` (opt-in); 0 = sin
     /// rampa. Se aplica tras el guiado y antes del rozamiento.
     pub acel: i32,
@@ -2172,14 +2089,6 @@ pub struct Proyectil {
     /// gire o el dueño se mueva después; `None` en saves viejos.
     pub origen: Option<Pos>,
     pub vel: (i32, i32),
-    /// Altura en unidades fijas: 1024 = una capa entera;
-    /// el centro de la capa `c` es `c*1024 + 512`. Es el único eje
-    /// continuo del sistema: los cuerpos siguen discretos por capa.
-    pub z: i32,
-    /// Velocidad vertical (unidades/tick). Sin gravedad: se conserva
-    /// hasta que la fricción del elemento la frene o el guiado la
-    /// re-apunte; jamás acelera cayendo.
-    pub vz: i32,
     pub danio: i32,
     /// Tipo que copia la plantilla al nacer.
     pub canal: Option<String>,
@@ -3285,10 +3194,6 @@ pub struct Mundo {
     /// Nombre declarado en el spawn → id numérico; el steering lo usa.
     pub(crate) nombres: HashMap<String, Id>,
     mapa: Option<Mapa>,
-    /// Modo de capas Z del juego (`capas_z` del manifiesto):
-    /// contenido, no estado —se rehidrata al cargar—. Sin el modo, los
-    /// estratos son pila y todo cuerpo vive en la cima, como siempre.
-    capas_z: bool,
     /// Catálogo de tiles del manifiesto: contenido, no estado persistido.
     tiles: TileCatalog,
     /// Caché densa de paso/vista por id de tile (derivada de `tiles`).
@@ -3337,7 +3242,7 @@ pub struct Mundo {
     /// Drops por celda: sparse; la clave es la celda y las pilas
     /// van ordenadas por ítem. No son entidades: no entran al censo,
     /// al tick ni al render de cuerpos.
-    pub(crate) drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
+    pub(crate) drops: BTreeMap<(i32, i32), Vec<ItemStack>>,
     /// Definiciones y estado de las vars globales. Las
     /// defs son del contenido; el estado viaja en el save.
     pub(crate) vars_globales_def: HashMap<String, VarDef>,
@@ -3438,9 +3343,9 @@ pub struct Mundo {
     campos_bloque: std::cell::RefCell<FastMap<(u64, i32, i32, u64, i32), Vec<u32>>>,
     campos_bloque_orden: std::cell::RefCell<VecDeque<(u64, i32, i32, u64, i32)>>,
     campos_bloque_bytes: std::cell::Cell<usize>,
-    /// Tabla densa de visibilidad por (máscara vista, capa): bits por
+    /// Tabla densa de visibilidad por (máscara vista, física): bits por
     /// celda, construida una vez y reutilizada por cada LOS del tick.
-    vistas_tabla: std::cell::RefCell<FastMap<(u64, u16, bool), Vec<u64>>>,
+    vistas_tabla: std::cell::RefCell<FastMap<(u64, bool), Vec<u64>>>,
     /// Bordes entre bloques con al menos un par de celdas pasables
     /// adyacentes (portal real): sin esto el grafo grueso cruza muros.
     bordes_conectados: std::cell::RefCell<
@@ -3740,39 +3645,41 @@ struct Terreno<'a> {
     mapa: Option<&'a Mapa>,
     casillas: &'a BTreeMap<(i32, i32, u16), CasillaRuntime>,
     /// Caché densa por id de tile: máscara de paso/vista (`None` = cae a
-    /// `es_solida_en`, igual que un tile ausente o sin máscara).
+    /// `es_solida`, igual que un tile ausente o sin máscara).
     tile_pasa: &'a [Option<u64>],
     tile_vista: &'a [Option<u64>],
-    /// Tabla de paso densa por dominios para la cima (modo pila): si
-    /// está presente, `pasa_en_dentro` evita resolver tile/casillas.
+    /// Tabla de paso densa por dominios para la cima: si está
+    /// presente, `pasa_dentro` evita resolver tile/casillas.
     pasa_densa: Option<&'a [bool]>,
 }
 
 impl Terreno<'_> {
-    /// Tile efectivo en una capa concreta: el override de
-    /// casilla de esa entrada manda sobre el plano del mapa, igual que
-    /// en la cima. En modo pila nadie llama a las capas inferiores.
-    fn tile_en_capa(&self, mapa: &Mapa, x: i32, y: i32, capa: u16) -> Option<u16> {
+    /// Tile efectivo de la cima: el override de casilla de esa
+    /// entrada manda sobre el plano del mapa.
+    fn tile_en_cima(&self, mapa: &Mapa, x: i32, y: i32) -> Option<u16> {
+        let cima = mapa.estratos().saturating_sub(1) as u16;
         if !self.casillas.is_empty()
-            && let Some(tile) = self.casillas.get(&(x, y, capa)).and_then(|c| c.tile)
+            && let Some(tile) = self.casillas.get(&(x, y, cima)).and_then(|c| c.tile)
         {
             return Some(tile);
         }
-        mapa.tile_id(x, y, capa as usize)
+        mapa.tile_id(x, y, cima as usize)
     }
 
     fn pasa(&self, dominios: u64, x: i32, y: i32) -> bool {
         let Some(mapa) = self.mapa else {
             return true;
         };
-        let cima = mapa.estratos().saturating_sub(1) as u16;
-        self.pasa_en(dominios, x, y, cima)
+        if x < 0 || y < 0 || x >= mapa.ancho() || y >= mapa.alto() {
+            return false;
+        }
+        self.pasa_dentro(dominios, x, y)
     }
 
-    /// Núcleo de `pasa_en` con `mapa` presente y `(x,y,capa)` ya validados
-    /// por el llamador (bucle caliente de `recta_pasa`).
+    /// Núcleo de `pasa` con `mapa` presente y `(x,y)` ya validados por
+    /// el llamador (bucle caliente de `recta_pasa`).
     #[inline]
-    fn pasa_en_dentro(&self, dominios: u64, x: i32, y: i32, capa: u16) -> bool {
+    fn pasa_dentro(&self, dominios: u64, x: i32, y: i32) -> bool {
         let Some(mapa) = self.mapa else {
             return true;
         };
@@ -3780,33 +3687,17 @@ impl Terreno<'_> {
         if let Some(tabla) = self.pasa_densa {
             return tabla[indice];
         }
+        let cima = mapa.estratos().saturating_sub(1);
         let id = if self.casillas.is_empty() {
-            mapa.tile_id_en(capa as usize, x, y)
+            mapa.tile_id_en_entrada(cima, x, y)
         } else {
-            self.tile_en_capa(mapa, x, y, capa)
-                .unwrap_or_else(|| mapa.tile_id_en(capa as usize, x, y))
+            self.tile_en_cima(mapa, x, y)
+                .unwrap_or_else(|| mapa.tile_id_en_entrada(cima, x, y))
         };
         if let Some(Some(mascara)) = self.tile_pasa.get(id as usize).copied() {
             return mascara & dominios != 0;
         }
-        !mapa.es_solida_en(x, y, capa as usize)
-    }
-
-    /// Paso en una capa: la misma regla de la cima, por planta.
-    /// Fuera de la pila vertical también bloquea.
-    fn pasa_en(&self, dominios: u64, x: i32, y: i32, capa: u16) -> bool {
-        let Some(mapa) = self.mapa else {
-            return true;
-        };
-        if x < 0
-            || y < 0
-            || x >= mapa.ancho()
-            || y >= mapa.alto()
-            || capa as usize >= mapa.estratos()
-        {
-            return false;
-        }
-        self.pasa_en_dentro(dominios, x, y, capa)
+        !mapa.es_solida(x, y)
     }
 
     /// `pasa` en la cima + id de tile efectivo en un solo recorrido
@@ -3819,16 +3710,16 @@ impl Terreno<'_> {
         if x < 0 || y < 0 || x >= mapa.ancho() || y >= mapa.alto() {
             return (false, None);
         }
-        let capa = mapa.estratos().saturating_sub(1);
+        let cima = mapa.estratos().saturating_sub(1);
         let id = if self.casillas.is_empty() {
-            mapa.tile_id_en(capa, x, y)
+            mapa.tile_id_en_entrada(cima, x, y)
         } else {
-            self.tile_en_capa(mapa, x, y, capa as u16)
-                .unwrap_or_else(|| mapa.tile_id_en(capa, x, y))
+            self.tile_en_cima(mapa, x, y)
+                .unwrap_or_else(|| mapa.tile_id_en_entrada(cima, x, y))
         };
         let pasa = match self.tile_pasa.get(id as usize).copied() {
             Some(Some(mascara)) => mascara & dominios != 0,
-            _ => !mapa.es_solida_en(x, y, capa),
+            _ => !mapa.es_solida(x, y),
         };
         (pasa, Some(id))
     }
@@ -3837,35 +3728,20 @@ impl Terreno<'_> {
         let Some(mapa) = self.mapa else {
             return true;
         };
-        let cima = mapa.estratos().saturating_sub(1) as u16;
-        self.ve_en(vista, x, y, cima)
-    }
-
-    /// Vista en una capa: la regla de la cima, por planta. La LOS
-    /// 3D se consulta muestra a muestra.
-    #[inline]
-    fn ve_en(&self, vista: u64, x: i32, y: i32, capa: u16) -> bool {
-        let Some(mapa) = self.mapa else {
-            return true;
-        };
-        if x < 0
-            || y < 0
-            || x >= mapa.ancho()
-            || y >= mapa.alto()
-            || capa as usize >= mapa.estratos()
-        {
+        if x < 0 || y < 0 || x >= mapa.ancho() || y >= mapa.alto() {
             return false;
         }
+        let cima = mapa.estratos().saturating_sub(1);
         let id = if self.casillas.is_empty() {
-            mapa.tile_id_en(capa as usize, x, y)
+            mapa.tile_id_en_entrada(cima, x, y)
         } else {
-            self.tile_en_capa(mapa, x, y, capa)
-                .unwrap_or_else(|| mapa.tile_id_en(capa as usize, x, y))
+            self.tile_en_cima(mapa, x, y)
+                .unwrap_or_else(|| mapa.tile_id_en_entrada(cima, x, y))
         };
         if let Some(Some(mascara)) = self.tile_vista.get(id as usize).copied() {
             return mascara & vista != 0;
         }
-        !mapa.es_solida_en(x, y, capa as usize)
+        !mapa.es_solida(x, y)
     }
 }
 
@@ -4190,7 +4066,6 @@ impl Mundo {
             siguiente_id: 0,
             nombres: HashMap::new(),
             mapa: None,
-            capas_z: false,
             tiles: TileCatalog::new(),
             tile_pasa: Vec::new(),
             tile_vista: Vec::new(),
@@ -4350,78 +4225,6 @@ impl Mundo {
         self.tile_efecto_solo_avanza = tile_efecto_solo_avanza;
         self.invalidar_campos();
         self
-    }
-
-    /// Declara el modo de capas Z del juego: los estratos del
-    /// mapa son plantas simultáneas y cada cuerpo vive en la suya.
-    /// Es contenido del manifiesto, como el catálogo.
-    pub fn con_capas_z(mut self, capas_z: bool) -> Self {
-        self.capas_z = capas_z;
-        self
-    }
-
-    /// ¿El juego corre en modo de capas Z?
-    pub fn capas_z(&self) -> bool {
-        self.capas_z
-    }
-
-    /// Capa superior de la pila (la cima legacy); 0 sin mapa.
-    pub(crate) fn capa_superior(&self) -> u16 {
-        self.entrada_cima().unwrap_or(0)
-    }
-
-    /// Capa por defecto al engendrar sin capa declarada: la
-    /// planta baja en modo Z; la cima en el modo pila de siempre.
-    pub(crate) fn capa_por_defecto(&self) -> u16 {
-        if self.capas_z {
-            0
-        } else {
-            self.capa_superior()
-        }
-    }
-
-    /// Recorta una capa a la pila del mapa (fuera de pila = cima; sin
-    /// mapa solo existe la 0).
-    pub(crate) fn capa_acotada(&self, capa: u16) -> u16 {
-        match &self.mapa {
-            Some(_mapa) => capa.min(self.capa_superior()),
-            None => 0,
-        }
-    }
-
-    /// Resuelve la capa de un nacimiento: declarada, o el default del
-    /// modo (`cuerpo.capa`); siempre dentro de la pila.
-    pub(crate) fn resolver_capa_nacimiento(&self, capa: Option<u16>) -> u16 {
-        self.capa_acotada(capa.unwrap_or_else(|| self.capa_por_defecto()))
-    }
-
-    /// Resuelve la capa destino de una orden: `CAPA_ACTUAL` = la capa
-    /// en que el cuerpo ya está; el resto se acota a la pila.
-    pub(crate) fn resolver_capa_destino(&self, capa: u16, actual: u16) -> u16 {
-        if capa == CAPA_ACTUAL {
-            actual
-        } else {
-            self.capa_acotada(capa)
-        }
-    }
-
-    /// Centro en altura de una capa: el `z` donde nace
-    /// un proyectil disparado desde esa planta.
-    pub(crate) fn z_de_capa(&self, capa: u16) -> i32 {
-        capa as i32 * 1024 + 512
-    }
-
-    /// Capa efectiva de una altura `z`: la franja de
-    /// 1024 donde cae, recortada a la pila del mapa (sin mapa, 0: todo
-    /// cuerpo vive ahí).
-    pub(crate) fn capa_efectiva_z(&self, z: i32) -> u16 {
-        match &self.mapa {
-            Some(mapa) => {
-                z.div_euclid(1024)
-                    .clamp(0, mapa.estratos().saturating_sub(1) as i32) as u16
-            }
-            None => 0,
-        }
     }
 
     /// Adjunta el camino del manifiesto: puntos en unidades
@@ -5132,7 +4935,6 @@ impl Mundo {
             siguiente_id,
             nombres,
             mapa: None,
-            capas_z: false,
             tiles: TileCatalog::new(),
             tile_pasa: Vec::new(),
             tile_vista: Vec::new(),

@@ -45,12 +45,6 @@ struct TileAutor {
     /// Resistencias por canal; el binario no las lleva.
     #[serde(default, rename = "resistencias")]
     _resistencias: Option<serde_json::Value>,
-    /// Superficie de capa; la resuelve el faro, no el binario.
-    #[serde(default, rename = "superficie")]
-    _superficie: Option<serde_json::Value>,
-    /// Conector de capa; la resuelve el faro, no el binario.
-    #[serde(default, rename = "conecta_capa")]
-    _conecta_capa: Option<serde_json::Value>,
 }
 
 #[derive(Debug)]
@@ -514,8 +508,6 @@ mod pruebas {
                     _vista: None,
                     _costo_vista: None,
                     _resistencias: None,
-                    _superficie: None,
-                    _conecta_capa: None,
                 },
             ),
             (
@@ -530,8 +522,6 @@ mod pruebas {
                     _vista: None,
                     _costo_vista: None,
                     _resistencias: None,
-                    _superficie: None,
-                    _conecta_capa: None,
                 },
             ),
         ]);

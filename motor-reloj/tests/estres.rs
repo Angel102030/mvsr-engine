@@ -112,8 +112,6 @@ fn mundo_aleatorio(semilla: u64, cuerpos: usize) -> Mundo {
             Cuerpo {
                 vel_max,
                 vel_min: 0,
-                capa: None,
-                cruza_capas: false,
                 enfocar: None,
                 agilidad,
                 giro: None,
@@ -167,7 +165,6 @@ fn mundo_aleatorio(semilla: u64, cuerpos: usize) -> Mundo {
         id: "piedra".into(),
         vel: 1024,
         vel_inicial: None,
-        vel_z_inicial: None,
         acel: 0,
         ttl: 40,
         danio: 1,
@@ -288,8 +285,6 @@ fn cuerpo_standard(vel_max: i32, agilidad: i32, persigue: Option<Objetivo>) -> C
     Cuerpo {
         vel_max,
         vel_min: 0,
-        capa: None,
-        cruza_capas: false,
         enfocar: None,
         agilidad,
         giro: None,

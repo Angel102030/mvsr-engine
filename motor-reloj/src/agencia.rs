@@ -197,8 +197,7 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
         h.opt_bytes(e.bando.as_deref().map(|b| b.as_bytes()));
         h.u64(e.camino.len() as u64);
         for pos in &e.camino {
-            h.word(((pos.pos.x as u32 as u64) << 32) | pos.pos.y as u32 as u64);
-            h.u32(pos.capa as u32);
+            h.word(((pos.x as u32 as u64) << 32) | pos.y as u32 as u64);
         }
         h.u32(e.camino_indice);
     }
@@ -207,8 +206,6 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
         h.i32(p.pos.y);
         h.i32(p.vel.0);
         h.i32(p.vel.1);
-        h.i32(p.z);
-        h.i32(p.vz);
         h.u32(p.ttl);
         h.bytes(p.def_id.as_bytes());
         match p.dueño {
@@ -243,7 +240,7 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
         }
     }
     // Casillas sparse: el override de tile, su entrada y sus
-    // vars son observables; dos capas de la misma celda son dos fichas.
+    // vars son observables; dos entradas de la misma celda son dos fichas.
     for ((x, y, entrada), casilla) in mundo.casillas() {
         h.i32(x);
         h.i32(y);
@@ -562,11 +559,6 @@ impl Oferta {
 const RADIO_INTERACCION: i64 = 3 * 1024;
 
 fn en_alcance(origen: &crate::mundo::Entidad, otro: &crate::mundo::Entidad) -> bool {
-    // Otra planta es otro sitio: sin modo Z todos
-    // viven en la cima y esta guarda no muerde.
-    if origen.capa != otro.capa {
-        return false;
-    }
     let dx = origen.pos.x as i64 - otro.pos.x as i64;
     let dy = origen.pos.y as i64 - otro.pos.y as i64;
     dx * dx + dy * dy <= RADIO_INTERACCION * RADIO_INTERACCION
@@ -662,14 +654,7 @@ pub fn validar_oferta_celda(
     if !celda_en_alcance(origen, x, y) {
         return Err("fuera_de_alcance");
     }
-    // La oferta vive en el tile de la planta del actor;
-    // sin modo Z eso es la cima de siempre.
-    let tile_id = if mundo.capas_z() {
-        mundo.tile_en_capa(x, y, origen.capa)
-    } else {
-        mundo.tile_actual(x, y)
-    }
-    .ok_or("sin_progreso")?;
+    let tile_id = mundo.tile_actual(x, y).ok_or("sin_progreso")?;
     let tile = mundo.tile_def(tile_id).ok_or("no_registrado")?;
     let oferta = tile
         .ofertas
@@ -691,7 +676,7 @@ pub fn validar_oferta_celda(
                 return Err("no_registrado");
             }
             // Sin `entrada` la var es de la cima (la que declara la
-            // oferta); con `entrada`, de la capa destino.
+            // oferta); con `entrada`, de esa entrada de la pila.
             let objetivo = match entrada {
                 Some(entrada) => {
                     let id = mundo.tile_en(x, y, *entrada).ok_or("no_registrado")?;
@@ -712,14 +697,9 @@ pub fn validar_oferta_celda(
                 Some(entrada) => mundo
                     .validar_set_tile_en(x, y, *entrada, id)
                     .map_err(|_| "sin_progreso")?,
-                None => {
-                    let validacion = if mundo.capas_z() {
-                        mundo.validar_set_tile_en(x, y, origen.capa, id)
-                    } else {
-                        mundo.validar_set_tile(x, y, id)
-                    };
-                    validacion.map_err(|_| "sin_progreso")?
-                }
+                None => mundo
+                    .validar_set_tile(x, y, id)
+                    .map_err(|_| "sin_progreso")?,
             }
         }
     }
@@ -800,10 +780,6 @@ fn primer_cuerpo_en_linea(
             continue;
         }
         if !crate::mundo::admite_dominio_ataque(ataque.dominios_ataque, entidad.dominios) {
-            continue;
-        }
-        // Otra planta no se interpone en el tiro.
-        if entidad.capa != objetivo.capa {
             continue;
         }
         let dist = crate::mundo::distancia_segmento_punto(
@@ -909,45 +885,25 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             if distancia2 > alcance * alcance {
                 // Se guarda el visible más cercano para explicarlo solo
                 // si no hay ningún blanco en rango; la FOV manda.
-                if mundo.linea_visible_en_presupuesto(
+                if mundo.linea_visible_presupuesto(
                     origen.vista,
                     origen.vista_presupuesto,
                     origen.pos.celda(),
-                    origen.capa,
                     otro.pos.celda(),
-                    otro.capa,
                 ) && fuera_alcance.is_none_or(|(_, mejor)| distancia2 < mejor)
                 {
                     fuera_alcance = Some((otro.id, distancia2));
                 }
                 continue;
             }
-            // Entre plantas no hay transparencia que valga para un
-            // golpe instantáneo: el rayo no cruza la
-            // losa; `solo_objetivo` sigue transparente dentro del plano.
-            if mundo.capas_z()
-                && otro.capa != origen.capa
-                && ataque.tipo == crate::mundo::TipoAtaque::Instantaneo
-                && !mundo.linea_de_tiro_en(
-                    origen.vista,
-                    origen.pos.celda(),
-                    origen.capa,
-                    otro.pos.celda(),
-                    otro.capa,
-                )
-            {
-                continue;
-            }
             // `todo` exige línea de tiro (vista + paso físico) y primer
             // cuerpo; el resto de colisiones es transparente.
             if colision == crate::mundo::Colision::Todo {
-                if !mundo.linea_de_tiro_en_presupuesto(
+                if !mundo.linea_de_tiro_presupuesto(
                     origen.vista,
                     origen.vista_presupuesto,
                     origen.pos.celda(),
-                    origen.capa,
                     otro.pos.celda(),
-                    otro.capa,
                 ) {
                     continue;
                 }
@@ -1062,7 +1018,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
     for dx in -1..=1 {
         for dy in -1..=1 {
             let (x, y) = (ox + dx, oy + dy);
-            for stack in mundo.drops_en_capa(x, y, origen.capa) {
+            for stack in mundo.drops_en(x, y) {
                 if let Err(codigo) =
                     mundo.puede_recibir(actor, "principal", &stack.item, stack.count)
                 {
@@ -1290,11 +1246,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
     for dx in -1..=1 {
         for dy in -1..=1 {
             let (x, y) = (ox + dx, oy + dy);
-            let Some(tile_id) = (if mundo.capas_z() {
-                mundo.tile_en_capa(x, y, origen.capa)
-            } else {
-                mundo.tile_actual(x, y)
-            }) else {
+            let Some(tile_id) = mundo.tile_actual(x, y) else {
                 continue;
             };
             let Some(tile) = mundo.tile_def(tile_id) else {
@@ -2544,7 +2496,7 @@ pub fn preparar_accion(
                 return Err("fuera_de_alcance");
             }
             let Some(cantidad) = mundo
-                .drops_en_capa(*x, *y, actor_entidad.capa)
+                .drops_en(*x, *y)
                 .iter()
                 .find(|stack| stack.item == *item)
                 .map(|stack| stack.count)
@@ -2720,12 +2672,6 @@ pub fn preparar_accion(
                     "fuera_de_alcance" | "requisito" | "sin_items" | "sin_var" => motivo,
                     _ => "sin_progreso",
                 })?;
-            let capa_actor = mundo
-                .entidades()
-                .iter()
-                .find(|entidad| entidad.id == actor)
-                .map(|entidad| entidad.capa)
-                .unwrap_or(0);
             consumir_bolsa(mundo, actor, &oferta.consume);
             match &oferta.accion {
                 crate::AccionOferta::VarCelda { var, set, add, entrada } => {
@@ -2739,11 +2685,7 @@ pub fn preparar_accion(
                             mundo.fijar_var_casilla_en(*x, *y, *entrada, var, op, valor);
                         }
                         None => {
-                            if mundo.capas_z() {
-                                mundo.fijar_var_casilla_en(*x, *y, capa_actor, var, op, valor);
-                            } else {
-                                mundo.fijar_var_casilla(*x, *y, var, op, valor);
-                            }
+                            mundo.fijar_var_casilla(*x, *y, var, op, valor);
                         }
                     }
                 }
@@ -2753,14 +2695,9 @@ pub fn preparar_accion(
                         Some(entrada) => mundo
                             .set_tile_en(*x, *y, *entrada, id)
                             .map_err(|_| "sin_progreso")?,
-                        None => {
-                            if mundo.capas_z() {
-                                mundo.set_tile_en(*x, *y, capa_actor, id)
-                            } else {
-                                mundo.set_tile(*x, *y, id)
-                            }
-                            .map_err(|_| "sin_progreso")?
-                        }
+                        None => mundo
+                            .set_tile(*x, *y, id)
+                            .map_err(|_| "sin_progreso")?,
                     }
                 }
             }
@@ -2923,7 +2860,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -2969,7 +2905,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -3153,7 +3088,6 @@ mod tests {
                 id: "puno".into(),
                 vel: 1024,
                 vel_inicial: None,
-                        vel_z_inicial: None,
                 acel: 0,
                 ttl: 20,
                 danio: 1,
@@ -3240,7 +3174,6 @@ mod tests {
             id: "puno".into(),
             vel: 2048,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 2,
             danio: 1,
@@ -3434,7 +3367,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -3479,7 +3411,6 @@ mod tests {
                 id: "bomba".into(),
                 vel: 1024,
                 vel_inicial: None,
-                        vel_z_inicial: None,
                 acel: 0,
                 ttl: 10,
                 danio: 0,
@@ -3580,7 +3511,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -3659,7 +3589,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -3716,7 +3645,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -3769,7 +3697,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -3890,7 +3817,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -5710,7 +5636,7 @@ mod tests {
             "jugador",
             crate::Cuerpo::nuevo(),
         );
-        crate::mundo::agregar_stack(&mut mundo.drops, 1, 1,  0, "rama", 2);
+        crate::mundo::agregar_stack(&mut mundo.drops, 1, 1, "rama", 2);
         let mut mundo = mundo.con_asiento(Some(jugador)).con_foto_inicial();
         let ofertas = catalogo_de_actor(&mundo, jugador);
         let tomar = ofertas
@@ -6598,7 +6524,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -6966,7 +6891,6 @@ mod tests {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -7324,7 +7248,6 @@ mod tests_debug {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-                        vel_z_inicial: None,
             acel: 0,
             ttl: 30,
             danio: 1,
@@ -7383,7 +7306,6 @@ mod tests_ejes_bloqueo {
             id: "piedra".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 60,
             danio: 1,

@@ -1,8 +1,8 @@
 # El corpus: los labs de prueba del motor
 
 > `contenido/labs/` es el corpus interno de pruebas del motor: un lab por
-> comportamiento del núcleo (tiles, dominios, proyectiles, capas Z,
-> transporte, items, ofertas, RTS, etc.). No hay juegos ni contenido de
+> comportamiento del núcleo (tiles, dominios, proyectiles, transporte,
+> items, ofertas, RTS, etc.). No hay juegos ni contenido de
 > producto: cada entrada existe porque los tests del motor o del corpus la
 > cargan.
 >
@@ -15,13 +15,11 @@
 <!-- tabla:corpus -->
 | id | nombre | qué es | carga |
 |---|---|---|---|
-| `lab_aa_capa_mvsr` | Antiaéreo entre capas | Cañón antiaéreo en la planta 0 contra blancos en la planta 1: el misil guiado sube de capa con inercia vertical (sin gravedad) hasta el plano del blanco; el blanco sobre la plataforma de losa está a salvo de los disparos que intentan cruzarla. `engine: "mvsr"` | motor |
-| `lab_aereo_mvsr` | Combate aéreo Z0 (pilotos bot contra bot) | Dogfight top-down en una sola capa: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en dos capas (pre-lock por whitelist e intercepto f… | motor |
+| `lab_aereo_mvsr` | Combate aéreo (pilotos bot contra bot) | Dogfight top-down en un solo plano: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en el mismo plano (pre-lock por whitelist e intercepto f… | motor |
 | `lab_armadura_mvsr` | Capas de armadura | Capas de absorción ordenadas: el jugador tiene una capa base `escudo` (perforante [0,100], plasma [200,0], default [100,0]) y una coraza equipada que aporta `blindaje` (perforante [50,50]). El cron golpea con perforante cada 5 ticks: el escudo lo deja pasar, el blind… | motor |
 | `lab_batalla_mvsr` | Batalla masiva L1 | Banco de medicion L1 del frente de escala: mapa 1000x1000 tipo ciudad y 1024 soldados (512 por bando) desplegados por cron que persiguen y disparan con perseguir/torretas automaticas del motor, mas un spawn de jugador azul para entrar como un soldado mas (comandante… | motor |
 | `lab_bloom_mvsr` | Bloom: el arma se sobrecalienta y abre el cono | Un tirador automático cuyo cono se abre con el calor: cada disparo suma 256 a su var `precision` por la regla de evento `disparo` (scope propio), la escala multiplicada entra al nacimiento (`dispersion_escala_var`) y la cuenta regresiva devuelve la var a su piso cuan… | motor |
 | `lab_campo_mvsr` | Campo de efecto móvil | Una nube con los ejes separados (`traspasable`, `colision_proyectiles: false`, `sin_blanco`, `sin_efectos`) y `campo` (radio 2048, cada 5 ticks) aplica el efecto temporal de frío al jugador dentro del radio, sin empujarlo, ser blanco ni recibir efectos; el frío sube… | motor |
-| `lab_casa_mvsr` | Una casa bajo el ojo aéreo | Prueba de fuego del sigilo por capas (borrador hide & seek): una casa de una planta cortada en 8 bandas — suelo, muebles, muro bajo, ventana, dintel, losa de techo y dos de aire. El vigilante vuele fijo en la capa 7 sobre la calle mirando hacia abajo; el jugador cami… | motor |
 | `lab_casillas_mvsr` | Casillas con estado | Un árbol guarda vida como var sparse; al llegar a cero cambia a tocón, deja de bloquear y suelta una rama. El estado viaja en save v28 | motor |
 | `lab_chase` | Chase | Chase en una ciudad pequeña: jugador ágil (2 celdas/tick, agilidad instantánea) contra un ogro (1.75c/tick, agilidad 384) y un jabalí (2.5c/tick, agilidad 128) que sobrepasan al doblar la esquina (engine mvsr) | motor |
 | `lab_cron_mvsr` | Cron con condición | reglas periódicas con condición y acciones. `n` sube de 0 a 2 y se detiene (`cuando` se apaga); el reloj incrementa `hora` y al llegar a 23 el wrap la pone en 0 y suma un día. La forma corta `{var, delta}` sigue valiendo | motor |
@@ -31,7 +29,6 @@
 | `lab_dominios_ataque_mvsr` | Dominios de ataque | Un cañón antiaéreo con `dominios_ataque: [vuelo]` tiene en su whitelist al tanque rojo (tierra, más cerca) y al volador rojo (vuelo, más lejos): dispara solo al volador y el tanque sale ileso. . `engine: "mvsr"` | motor |
 | `lab_dominios_mvsr` | Dominios de paso | un río separa el mapa. El caminante (tierra) no puede cruzarlo; el ave (vuelo) sí. El prado usa el fallback `blocks` y el muro sigue bloqueando a todos. La máscara del cuerpo se rehidrata por def al cargar | motor |
 | `lab_drops_mvsr` | Drops por celda | una rata suelta rama y madera en su celda; el jugador las toma desde la celda vecina por oferta y el stack sobrevive al save v29 | motor |
-| `lab_edificio_mvsr` | Edificio de dos plantas | Edificio de dos plantas en modo capas Z: la planta baja y la primera comparten (x,y) con losas que sellan el paso vertical; solo la columna de la escalera conecta. El jugador trae una torreta con área: no ve ni salpica a través de la losa, y la meta de arriba suelta… | motor |
 | `lab_enfocar_mvsr` | Enfocar (modo de puntería) | El jugador declara `enfocar: { vel_max: 512 }`: mientras el cliente mantiene `enfocar on`, su velocidad máxima efectiva baja a 512/1024 de la base. El mismo `vel 2048 0` recorre menos distancia enfocando que sin enfocar; el modo es transitorio y no viaja en el save | motor |
 | `lab_equipo_mvsr` | Equipo, armas y capacidad | el jugador nace con un hacha equipada en la mano (cleave instantáneo alrededor del cuerpo), un pico dentro de un cofre y una mesa que convierte baya en ración. La bolsa y el cofre declaran masa; tomar/equipar/desequipar y la receta respetan la capacidad | motor |
 | `lab_equipos_mvsr` | Equipos explícitos | Tres bandos con stock propio: `azul` y `azul-2` declaran el equipo explícito `alianza` vía `equipos`, mientras `rojo` queda aparte; el mundo publica el mapa bando→equipo y trata a los aliados como un solo equipo en ataque, percepción y transporte. | motor |
@@ -40,7 +37,7 @@
 | `lab_genera_mvsr` | Generación pasiva | Un molino azul con `genera` abona 7 créditos a su bando cada 3 ticks (con el clip del stock); un molino sin bando acumula pero no abona a nadie. `engine: "mvsr"` | motor |
 | `lab_logistica_mvsr` | Logistica de frente | Banco de medicion de logistica: 32 soldados disparan a blancos estaticos gastando su var municion (cuesta_var por tiro); un camion con carga util hace viajes deposito<->frente conducido por el harness de medicion, que repone por proximidad. Mide ritmo de consumo, via… | motor |
 | `lab_los_mvsr` | Vista y LOS | una columna de niebla tapa la vista de tierra. El jugador (tierra) no puede apuntar al blanco a través de ella; el ave (vuelo) sí. El vigía de tierra no percibe al jugador; el vigía de vuelo sí. La máscara de vista se rehidrata por def al cargar | motor |
-| `lab_pilas_mvsr` | Pilas por entrada | Un árbol vive en la capa 0 bajo un mirador en la cima: podarlo con una oferta `var_celda` que apunta a `entrada: 0` lo convierte en tocón sin tocar la cima, y replantarlo con `set_tile` por capa lo devuelve. Prueba el estado por entrada y el save v31 | motor |
+| `lab_pilas_mvsr` | Pilas por entrada | Un árbol vive en la entrada 0 de la pila bajo un mirador en la cima: podarlo con una oferta `var_celda` que apunta a `entrada: 0` lo convierte en tocón sin tocar la cima, y replantarlo con `set_tile` por entrada lo devuelve. Prueba el estado por entrada y el save v31 | motor |
 | `lab_planos_mvsr` | Planos de construcción | Un plano de muro con `uso` dirigido: `usar plano_muro 4 2` levanta el muro a dos celdas, cobra 2 maderas y conserva el plano. Fuera de rango o con la celda ocupada no cobra. Prueba la primitiva | motor |
 | `lab_proyectiles_mvsr` | Proyectiles | Faro de proyectiles (jugador twin-stick: WASD mueve, ratón apunta el rumbo, dispara desde su punto de disparo): jugador con una piedra vs cosos con HP (ogro 1 hp, jabalí 1 hp, ogro2 2 hp): impacto cuerpo-cuerpo con dueño, ttl y despawn (engine mvsr) | motor |
 | `lab_rayo_mvsr` | Rayo: instantáneo y línea de visión | Un tirador con ataque instantáneo `solo_objetivo` y objetivo cercano: el blanco detrás de la columna sólida nunca entra en lock (sin línea de visión) y sale ileso; el blanco visible por el hueco inferior recibe el rayo en el tick. shooter: el rayo cargado consume est… | motor |

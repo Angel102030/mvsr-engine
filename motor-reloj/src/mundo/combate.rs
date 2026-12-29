@@ -111,7 +111,6 @@ impl Mundo {
             e.giro_en_sitio = cuerpo.giro_en_sitio;
             e.vel_giro = cuerpo.vel_giro;
             e.giro_por_velocidad = cuerpo.giro_por_velocidad.clone();
-            e.cruza_capas = cuerpo.cruza_capas;
             e.anclado = cuerpo.anclado;
             e.traspasable = cuerpo.traspasable;
             e.colision_proyectiles = cuerpo.colision_proyectiles;
@@ -202,9 +201,7 @@ impl Mundo {
     }
 
     /// Modificadores del tile que el cuerpo ocupa al inicio del tick;
-    /// ya vienen compilados como `Modificador`. En modo pila
-    /// solo la cima cuenta (un tile por celda); en modo Z
-    /// cuenta la planta del cuerpo; sin efecto = neutro.
+    /// ya vienen compilados como `Modificador`; sin efecto = neutro.
     fn modificadores_de_celda(&self, entidad: &Entidad) -> &[Modificador] {
         if !self.hay_efecto_tiles {
             return &[];
@@ -213,7 +210,7 @@ impl Mundo {
             entidad.pos.x.div_euclid(1024),
             entidad.pos.y.div_euclid(1024),
         );
-        let Some(id) = self.tile_en_capa(x, y, entidad.capa) else {
+        let Some(id) = self.tile_actual(x, y) else {
             return &[];
         };
         // `solo_avanza`: la superficie frena ruedas, no pies.
@@ -446,19 +443,19 @@ impl Mundo {
         area: Option<(ImpactoArea, CentroArea)>,
         efectos: &[EfectoDef],
     ) {
-        let Some((desde_pos, desde_capa)) = self
+        let Some(desde_pos) = self
             .entidades
             .iter()
             .find(|entidad| entidad.id == desde)
-            .map(|entidad| (entidad.pos, entidad.capa))
+            .map(|entidad| entidad.pos)
         else {
             return;
         };
-        let Some((hasta, hasta_capa)) = self
+        let Some(hasta) = self
             .entidades
             .iter()
             .find(|entidad| entidad.id == objetivo)
-            .map(|entidad| (entidad.pos, entidad.capa))
+            .map(|entidad| entidad.pos)
         else {
             return;
         };
@@ -482,9 +479,9 @@ impl Mundo {
             }
         }
         if let Some((area, centro)) = area {
-            let (centro, capa_centro) = match centro {
-                CentroArea::Objetivo => (hasta, hasta_capa),
-                CentroArea::Cuerpo => (desde_pos, desde_capa),
+            let centro = match centro {
+                CentroArea::Objetivo => hasta,
+                CentroArea::Cuerpo => desde_pos,
             };
             let bando = self
                 .indice_por_id(desde)
@@ -492,7 +489,6 @@ impl Mundo {
                 .and_then(|entidad| entidad.bando.clone());
             self.aplicar_area_bando(
                 centro,
-                capa_centro,
                 area.radio,
                 area.danio,
                 tipo,
@@ -646,13 +642,13 @@ impl Mundo {
 
     /// Latido de campos de efecto móviles (nubes de clima y similares):
     /// cada `cada_ticks` ticks (fase por tick del mundo, determinista)
-    /// el cuerpo aplica sus `efectos` a los cuerpos sin `sin_efectos` de
-    /// su capa dentro del radio, excluido él mismo. Nace antes de la
+    /// el cuerpo aplica sus `efectos` a los cuerpos sin `sin_efectos`
+    /// dentro del radio, excluido él mismo. Nace antes de la
     /// integración para que el campo de este tick lea las posiciones
     /// con que el cuerpo entró.
     pub(super) fn latir_campos(&mut self) {
         let tick = self.tick;
-        let mut pulsos: Vec<(Id, Vec<EfectoDef>, Pos, u16, i32)> = Vec::new();
+        let mut pulsos: Vec<(Id, Vec<EfectoDef>, Pos, i32)> = Vec::new();
         for entidad in &self.entidades {
             if matches!(entidad.ubicacion, Ubicacion::DentroDe(_)) {
                 continue;
@@ -667,11 +663,10 @@ impl Mundo {
                 entidad.id,
                 campo.efectos.clone(),
                 entidad.pos,
-                entidad.capa,
                 campo.radio,
             ));
         }
-        for (dueño, efectos, centro, capa, radio) in pulsos {
+        for (dueño, efectos, centro, radio) in pulsos {
             let radio2 = radio as i64 * radio as i64;
             let victimas: Vec<Id> = self
                 .entidades
@@ -679,7 +674,6 @@ impl Mundo {
                 .filter(|e| {
                     if e.id == dueño
                         || e.sin_efectos
-                        || e.capa != capa
                         || matches!(e.ubicacion, Ubicacion::DentroDe(_))
                     {
                         return false;
@@ -701,7 +695,6 @@ impl Mundo {
     pub(crate) fn aplicar_area(
         &mut self,
         centro: Pos,
-        capa: u16,
         radio: i32,
         danio: i32,
         tipo: Option<&str>,
@@ -719,7 +712,6 @@ impl Mundo {
         });
         self.aplicar_area_bando(
             centro,
-            capa,
             radio,
             danio,
             tipo,
@@ -739,7 +731,6 @@ impl Mundo {
     pub(crate) fn aplicar_area_bando(
         &mut self,
         centro: Pos,
-        capa: u16,
         radio: i32,
         danio: i32,
         tipo: Option<&str>,
@@ -762,7 +753,6 @@ impl Mundo {
         self.profundidad_area += 1;
         self.aplicar_area_bando_inner(
             centro,
-            capa,
             radio,
             danio,
             tipo,
@@ -786,7 +776,6 @@ impl Mundo {
     pub(super) fn aplicar_area_con_rejilla(
         &mut self,
         centro: Pos,
-        capa: u16,
         radio: i32,
         danio: i32,
         tipo: Option<&str>,
@@ -806,7 +795,6 @@ impl Mundo {
         self.profundidad_area += 1;
         self.aplicar_area_bando_inner(
             centro,
-            capa,
             radio,
             danio,
             tipo,
@@ -826,7 +814,6 @@ impl Mundo {
     fn aplicar_area_bando_inner(
         &mut self,
         centro: Pos,
-        capa: u16,
         radio: i32,
         danio: i32,
         tipo: Option<&str>,
@@ -849,7 +836,7 @@ impl Mundo {
         // hueco abierto deja pasar el daño a cuerpos en este disparo.
         let celdas_primero = bloquea && celdas.is_some();
         if celdas_primero {
-            self.danar_celdas_en_area(centro, capa, radio, celdas.unwrap(), falloff);
+            self.danar_celdas_en_area(centro, radio, celdas.unwrap(), falloff);
         }
         if danio > 0 || !efectos.is_empty() {
             let radio2 = radio as i64 * radio as i64;
@@ -871,11 +858,6 @@ impl Mundo {
                 if matches!(entidad.ubicacion, Ubicacion::DentroDe(_)) {
                     return None;
                 }
-                // La planta manda: el área no baja
-                // de piso ni sube a él.
-                if entidad.capa != capa {
-                    return None;
-                }
                 if !admite_dominio_ataque(dominios_ataque, entidad.dominios) {
                     return None;
                 }
@@ -895,7 +877,7 @@ impl Mundo {
                 ) {
                     return None;
                 }
-                if bloquea && self.segmento_bloqueado(centro, entidad.pos, capa) {
+                if bloquea && self.segmento_bloqueado(centro, entidad.pos) {
                     return None;
                 }
                 Some((entidad.id, isqrt(dist2)))
@@ -924,7 +906,7 @@ impl Mundo {
         }
         if !celdas_primero {
             if let Some(celdas) = celdas {
-                self.danar_celdas_en_area(centro, capa, radio, celdas, falloff);
+                self.danar_celdas_en_area(centro, radio, celdas, falloff);
             }
         }
     }
@@ -932,7 +914,7 @@ impl Mundo {
     /// ¿Hay una celda sólida entre `desde` y `hasta` (excluidas las de
     /// origen y destino)? Muestreo cada cuarto de celda a lo largo del
     /// segmento: grueso pero determinista y barato a radios de área.
-    fn segmento_bloqueado(&self, desde: Pos, hasta: Pos, capa: u16) -> bool {
+    fn segmento_bloqueado(&self, desde: Pos, hasta: Pos) -> bool {
         let Some(mapa) = self.mapa() else {
             return false;
         };
@@ -952,7 +934,7 @@ impl Mundo {
                 continue;
             }
             ultima = celda;
-            if mapa.es_solida_en(celda.0, celda.1, capa as usize) {
+            if mapa.es_solida(celda.0, celda.1) {
                 return true;
             }
         }
@@ -963,11 +945,9 @@ impl Mundo {
     /// inmune (`default: 0` incluido) = no toca ni cuenta.
     /// Es la única puerta de daño a casillas, para el área y para el
     /// impacto directo del proyectil.
-    /// Lo mismo en una planta concreta: resistencias y var se
-    /// resuelven contra el tile de esa capa.
-    pub(super) fn danar_celda_en(&mut self, x: i32, y: i32, capa: u16, danio: &DanioCelda) -> bool {
+    pub(super) fn danar_celda(&mut self, x: i32, y: i32, danio: &DanioCelda) -> bool {
         let resistencias = self
-            .tile_en_capa(x, y, capa)
+            .tile_actual(x, y)
             .and_then(|id| self.tile_def(id))
             .map(|def| def.resistencias.clone())
             .unwrap_or_default();
@@ -975,7 +955,7 @@ impl Mundo {
         if monto <= 0 {
             return false;
         }
-        self.fijar_var_casilla_en(x, y, capa, &danio.var, VarOp::Add, -(monto as i64))
+        self.fijar_var_casilla(x, y, &danio.var, VarOp::Add, -(monto as i64))
     }
 
     /// Daña las celdas cuyo centro cae en el radio. Recorre el
@@ -984,7 +964,6 @@ impl Mundo {
     fn danar_celdas_en_area(
         &mut self,
         centro: Pos,
-        capa: u16,
         radio: i32,
         danio: &DanioCelda,
         falloff: Option<&FalloffArea>,
@@ -1025,7 +1004,7 @@ impl Mundo {
                     danio: monto,
                     ..danio.clone()
                 };
-                if self.danar_celda_en(x, y, capa, &escalado) {
+                if self.danar_celda(x, y, &escalado) {
                     tocadas += 1;
                 }
             }
@@ -1037,17 +1016,16 @@ impl Mundo {
     /// cron/eventos y trampas. El cuerpo es el dueño (no se
     /// daña a sí mismo ni a su bando).
     pub(crate) fn aplicar_area_desde(&mut self, id: Id, area: &AccionArea) {
-        let Some((pos, capa)) = self
+        let Some(pos) = self
             .indice_por_id(id)
             .and_then(|idx| self.entidades.get(idx))
-            .map(|entidad| (entidad.pos, entidad.capa))
+            .map(|entidad| entidad.pos)
         else {
             return;
         };
         let centro = Pos::new(pos.x.saturating_add(area.dx), pos.y.saturating_add(area.dy));
         self.aplicar_area(
             centro,
-            capa,
             area.radio,
             area.danio,
             area.canal.as_deref(),
@@ -1220,7 +1198,6 @@ impl Mundo {
         let tipo_propio = tipo.map(|t| t.to_string());
         if hp as i64 - cantidad as i64 <= 0 {
             let pos = self.entidades[idx].pos;
-            let capa_muerte = self.entidades[idx].capa;
             let drops = self.entidades[idx].drops.clone();
             // El golpe letal también es un `dano` (reglas globales); la
             // muerte va después.
@@ -1239,7 +1216,7 @@ impl Mundo {
             }
             let idx = self.resolver_pasajeros_al_retirar(idx);
             self.entidades.remove(idx);
-            self.soltar_drops(pos, capa_muerte, &drops);
+            self.soltar_drops(pos, &drops);
         } else {
             self.entidades[idx].hp = Some((hp as i64 - cantidad as i64) as i32);
             self.hechos.push(Hecho::Dano {
@@ -1281,7 +1258,7 @@ impl Mundo {
 
     /// Suelta el botín de una muerte: un cuerpo-contenedor por
     /// ítem sorteado. La bolsa `principal` es lo que el jugador toma.
-    pub(super) fn soltar_drops(&mut self, pos: Pos, capa: u16, drops: &[Drop]) {
+    pub(super) fn soltar_drops(&mut self, pos: Pos, drops: &[Drop]) {
         let (x, y) = pos.celda();
         for drop in drops {
             if drop.count == 0 || drop.chance == 0 {
@@ -1290,7 +1267,7 @@ impl Mundo {
             if self.rng.rango(100) >= drop.chance as u32 {
                 continue;
             }
-            agregar_stack(&mut self.drops, x, y, capa, &drop.item, drop.count);
+            agregar_stack(&mut self.drops, x, y, &drop.item, drop.count);
         }
     }
 
@@ -1678,17 +1655,12 @@ impl Mundo {
                 return Err(MotivoDesignacion::FueraDeArco);
             }
         }
-        let capa_origen = actor_e.capa;
-        let visible = (actor_e.vista == 0
-            && actor_e.vista_presupuesto.is_none()
-            && (!self.capas_z || obj.capa == capa_origen))
-            || self.linea_de_tiro_en_presupuesto(
+        let visible = (actor_e.vista == 0 && actor_e.vista_presupuesto.is_none())
+            || self.linea_de_tiro_presupuesto(
                 actor_e.vista,
                 actor_e.vista_presupuesto,
                 (actor_e.pos.x.div_euclid(1024), actor_e.pos.y.div_euclid(1024)),
-                capa_origen,
                 obj.pos.celda(),
-                obj.capa,
             );
         if !visible {
             return Err(MotivoDesignacion::SinVision);

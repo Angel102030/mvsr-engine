@@ -12,13 +12,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::efectos::FinEstado;
 use crate::mundo::{
-    CasillaRuntime, Entidad, Id, ItemStack, Mundo, Objetivo, PosCapa, Proyectil, ProyectilDef,
-    Torreta, VarDef,
+    CasillaRuntime, Entidad, Id, ItemStack, Mundo, Objetivo, Proyectil, ProyectilDef, Torreta,
+    VarDef,
 };
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 68; // v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 69; // v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -119,10 +119,10 @@ where
 pub struct DropCeldaGuardada {
     pub x: i32,
     pub y: i32,
-    /// Planta del drop (v48+); ausente en v≤47 = cima al
-    /// cargar sobre el mapa. En 0 no serializa: la ausencia ya es 0.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capa: Option<u16>,
+    /// Campo legado de planta del drop en saves v48..=v68: solo se
+    /// absorbe al leer saves viejos; se aplana a 2D y no se escribe.
+    #[serde(default, rename = "capa", skip_serializing)]
+    _capa_legado: Option<u16>,
     pub items: Vec<ItemStack>,
 }
 
@@ -145,11 +145,6 @@ pub struct EntidadGuardada {
     pub id: u32,
     pub x: i32,
     pub y: i32,
-    /// Capa discreta del cuerpo (v47+). Ausente en v≤46 = 0 al
-    /// parsear; `cargar_sobre` la sube a la cima si la versión es < 47.
-    /// En cero no serializa: la ausencia ya significa 0 en v47.
-    #[serde(default, skip_serializing_if = "es_cero_u16")]
-    pub capa: u16,
     pub vx: i32,
     pub vy: i32,
     #[serde(default)]
@@ -237,9 +232,9 @@ pub struct EntidadGuardada {
     /// Waypoint vigente del camino (v10+).
     #[serde(default)]
     pub ruta_indice: u32,
-    /// Camino de una orden `MoverA` (v14+): waypoints resueltos por A*.
-    /// v47 guarda `[x, y, capa]`; en v≤46 venía `[x, y]` y se lee como
-    /// la capa de la entidad (la cima al migrar, en `cargar_sobre`).
+    /// Camino de una orden `MoverA` (v14+): waypoints resueltos por A*
+    /// como `[x, y]`. Los saves v47..=v68 traen `[x, y, capa]` y se
+    /// aceptan ignorando el tercer elemento.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub camino: Vec<Vec<i32>>,
     /// Waypoint vigente de `camino` (v14+).
@@ -447,13 +442,6 @@ pub struct ProyectilGuardado {
     pub y: i32,
     pub vx: i32,
     pub vy: i32,
-    /// Altura en unidades fijas (v49+): 1024 = una capa.
-    /// Ausente en v≤48 = centro de la cima al cargar sobre manifiesto.
-    #[serde(default, skip_serializing_if = "es_cero")]
-    pub z: i32,
-    /// Velocidad vertical (v49+); ausente = 0 (sin gravedad jamás).
-    #[serde(default, skip_serializing_if = "es_cero")]
-    pub vz: i32,
     pub danio: i32,
     /// Tipo del daño (v34+); ausente = sin tipo (neutro).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -515,9 +503,6 @@ pub struct DefinicionGuardada {
     /// aceleración por tick hasta `vel`; ausentes = sin rampa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vel_inicial: Option<i32>,
-    /// Componente vertical al nacer (v49+).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub vel_z_inicial: Option<i32>,
     #[serde(default, skip_serializing_if = "es_cero")]
     pub acel: i32,
     /// Daño en área al expirar (v25+); ausente = sin área.
@@ -555,10 +540,6 @@ fn es_cero(valor: &i32) -> bool {
     *valor == 0
 }
 
-fn es_cero_u16(valor: &u16) -> bool {
-    *valor == 0
-}
-
 fn es_cero_u8(valor: &u8) -> bool {
     *valor == 0
 }
@@ -582,7 +563,7 @@ struct Partes {
     proyectiles: Vec<Proyectil>,
     nombres: HashMap<String, Id>,
     plantillas_proy: Vec<ProyectilDef>,
-    drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
+    drops: BTreeMap<(i32, i32), Vec<ItemStack>>,
 }
 
 impl SaveMvsr {
@@ -612,7 +593,6 @@ impl SaveMvsr {
                     id: entidad.id.0,
                     x: entidad.pos.x,
                     y: entidad.pos.y,
-                    capa: entidad.capa,
                     vx: entidad.vel.0,
                     vy: entidad.vel.1,
                     vel_max: entidad.vel_max,
@@ -652,19 +632,10 @@ impl SaveMvsr {
                     campo: entidad.campo.clone(),
                     seguir_ruta: entidad.seguir_ruta,
                     ruta_indice: entidad.ruta_indice,
-                    // Largo 2 cuando el waypoint vive en la capa de la
-                    // entidad (así un save 2D no se infla); largo 3
-                    // solo al cruzar de planta.
                     camino: entidad
                         .camino
                         .iter()
-                        .map(|pos| {
-                            if pos.capa == entidad.capa {
-                                vec![pos.pos.x, pos.pos.y]
-                            } else {
-                                vec![pos.pos.x, pos.pos.y, pos.capa as i32]
-                            }
-                        })
+                        .map(|pos| vec![pos.x, pos.y])
                         .collect(),
                     camino_indice: entidad.camino_indice,
                     vars: entidad.vars.clone(),
@@ -718,8 +689,6 @@ impl SaveMvsr {
                     y: proyectil.pos.y,
                     vx: proyectil.vel.0,
                     vy: proyectil.vel.1,
-                    z: proyectil.z,
-                    vz: proyectil.vz,
                     danio: proyectil.danio,
                     canal: proyectil.canal.clone(),
                     ttl: proyectil.ttl,
@@ -753,10 +722,10 @@ impl SaveMvsr {
             drops: mundo
                 .drops
                 .iter()
-                .map(|((x, y, capa), items)| DropCeldaGuardada {
+                .map(|((x, y), items)| DropCeldaGuardada {
                     x: *x,
                     y: *y,
-                    capa: (*capa != 0).then_some(*capa),
+                    _capa_legado: None,
                     items: items.clone(),
                 })
                 .collect(),
@@ -784,8 +753,8 @@ impl SaveMvsr {
             "versión {} no soportada (solo 1 a {VERSION})",
             self.version
         );
-        // Camino por waypoint: largo 2 ([x, y], v≤46 o capa de
-        // la entidad) o 3 ([x, y, capa] ≥ 0). Todo lo demás es save
+        // Camino por waypoint: largo 2 ([x, y]) o 3 ([x, y, capa] de
+        // saves v47..=v68, se ignora la capa). Todo lo demás es save
         // corrupto: error duro aquí, jamás un panic al indexar.
         for entidad in &self.entidades {
             for punto in &entidad.camino {
@@ -826,7 +795,6 @@ impl SaveMvsr {
                 colision: plantilla.colision,
                 fric: plantilla.fric,
                 vel_inicial: plantilla.vel_inicial,
-                vel_z_inicial: plantilla.vel_z_inicial,
                 acel: plantilla.acel,
                 al_expirar: plantilla.al_expirar.clone(),
                 punto_llegada: plantilla.punto_llegada,
@@ -837,10 +805,10 @@ impl SaveMvsr {
                 al_impactar: plantilla.al_impactar.clone(),
             })
             .collect();
-        let mut drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>> = BTreeMap::new();
+        let mut drops: BTreeMap<(i32, i32), Vec<ItemStack>> = BTreeMap::new();
         for celda in &self.drops {
             for stack in &celda.items {
-                crate::mundo::agregar_stack(&mut drops, celda.x, celda.y, celda.capa.unwrap_or(0), &stack.item, stack.count);
+                crate::mundo::agregar_stack(&mut drops, celda.x, celda.y, &stack.item, stack.count);
             }
         }
         let entidades = self
@@ -856,7 +824,6 @@ impl SaveMvsr {
                             &mut drops,
                             entidad.x.div_euclid(1024),
                             entidad.y.div_euclid(1024),
-                            entidad.capa,
                             item,
                             *count,
                         );
@@ -886,8 +853,6 @@ impl SaveMvsr {
                 id: Id(entidad.id),
                 banda: crate::Banda::Dormido, // la banda se re-deriva de distancia al ancla al cargar
                 pos: Pos::new(entidad.x, entidad.y),
-                capa: entidad.capa,
-                cruza_capas: false,
                 vel: (entidad.vx, entidad.vy),
                 efectos: Vec::new(), // transitorio: no viaja en el save
                 vel_max: entidad.vel_max,
@@ -963,14 +928,7 @@ impl SaveMvsr {
                 camino: entidad
                     .camino
                     .iter()
-                    .map(|pos| {
-                        // Largo validado arriba (2..=3): 2 = capa de la
-                        // entidad guardada; 3 = su capa declarada.
-                        PosCapa::new(
-                            Pos::new(pos[0], pos[1]),
-                            pos.get(2).map(|c| *c as u16).unwrap_or(entidad.capa),
-                        )
-                    })
+                    .map(|pos| Pos::new(pos[0], pos[1]))
                     .collect(),
                 camino_indice: entidad.camino_indice,
                 vars: entidad.vars.clone(),
@@ -1037,8 +995,6 @@ impl SaveMvsr {
                 pos: Pos::new(proyectil.x, proyectil.y),
                 origen: proyectil.origen.map(|[x, y]| Pos::new(x, y)),
                 vel: (proyectil.vx, proyectil.vy),
-                z: proyectil.z,
-                vz: proyectil.vz,
                 danio: proyectil.danio,
                 canal: proyectil.canal.clone(),
                 ttl: proyectil.ttl,
@@ -1147,55 +1103,6 @@ impl SaveMvsr {
         mundo.entidades = partes.entidades;
         mundo.ordenar_objetivos_guardados();
         mundo.restaurar_drops(partes.drops);
-        // Capas: un save v≤46 no trae capa —el cuerpo estaba en
-        // la cima bajo la semántica anterior— y uno v47+ se recorta a
-        // la pila del mapa destino (nunca fuera de ella).
-        {
-            let cima = mundo.capa_superior();
-            let migrada = self.version < 47;
-            for entidad in &mut mundo.entidades {
-                entidad.capa = if migrada {
-                    cima
-                } else {
-                    entidad.capa.min(cima)
-                };
-                for punto in &mut entidad.camino {
-                    punto.capa = if migrada {
-                        cima
-                    } else if punto.capa == crate::mundo::CAPA_ACTUAL {
-                        entidad.capa
-                    } else {
-                        punto.capa.min(cima)
-                    };
-                }
-            }
-        }
-        {
-            // Drops: pre-v48 no traían planta (vivían en la cima) y en
-            // v48+ la capa se recorta a la pila del mapa destino,
-            // fusionando por pila si dos capas convergen.
-            let cima = mundo.capa_superior();
-            let viejos = std::mem::take(&mut mundo.drops);
-            let mut recortados: BTreeMap<(i32, i32, u16), Vec<ItemStack>> = BTreeMap::new();
-            for ((x, y, capa), items) in viejos {
-                let capa = if self.version < 48 {
-                    cima
-                } else {
-                    capa.min(cima)
-                };
-                for stack in &items {
-                    crate::mundo::agregar_stack(
-                        &mut recortados,
-                        x,
-                        y,
-                        capa,
-                        &stack.item,
-                        stack.count,
-                    );
-                }
-            }
-            mundo.drops = recortados;
-        }
         // Las políticas reactivas son contenido: no viajan en el save;
         // se rehidratan por `def` desde los spawn defs del manifiesto.
         let spawn_defs = &mundo.spawn_defs;
@@ -1243,7 +1150,6 @@ impl SaveMvsr {
             entidad.radio_embarque = cuerpo.radio_embarque.max(0);
             entidad.masa = cuerpo.masa.max(1);
             entidad.transporte_al_morir = cuerpo.transporte_al_morir;
-            entidad.cruza_capas = cuerpo.cruza_capas;
             entidad.traspasable = cuerpo.traspasable;
             entidad.colision_proyectiles = cuerpo.colision_proyectiles;
             entidad.sin_blanco = cuerpo.sin_blanco;
@@ -1321,23 +1227,6 @@ impl SaveMvsr {
             mundo.reconciliar_torretas(id);
         }
         mundo.proyectiles = partes.proyectiles;
-        // Proyectiles: pre-v49 no traían altura —van al
-        // centro de la cima— y toda altura se recorta a la pila destino.
-        {
-            let cima = mundo.capa_superior();
-            let z_cima = mundo.z_de_capa(cima);
-            let max_z = mundo
-                .mapa()
-                .map(|mapa| mapa.estratos() as i32 * 1024 - 1)
-                .unwrap_or(0);
-            for proyectil in &mut mundo.proyectiles {
-                if self.version < 49 {
-                    proyectil.z = z_cima;
-                    proyectil.vz = 0;
-                }
-                proyectil.z = proyectil.z.clamp(0, max_z.max(0));
-            }
-        }
         mundo.nombres = partes.nombres;
         // El save manda en el estado de las vars; el manifiesto sigue
         // mandando en sus defs si el save trae algunas (vía v7+).
@@ -1596,7 +1485,6 @@ mod pruebas {
             id: "piedra".into(),
             vel: 4096,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 120,
             danio: 1,
@@ -1993,7 +1881,6 @@ mod pruebas {
             id: "carga".into(),
             vel: 1024,
             vel_inicial: None,
-            vel_z_inicial: None,
             acel: 0,
             ttl: 10,
             danio: 0,
