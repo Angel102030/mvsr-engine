@@ -123,7 +123,7 @@ fn lab_wire_corre_determinista() {
     );
 }
 
-/// Corte 1 shooter: el cono angular rota cada perdigón dentro de
+/// El cono angular rota cada perdigón dentro de
 /// ±48/1024 de vuelta (≈17°) alrededor de la puntería, simétrico, en
 /// tiro directo sin destino. Alguno cae a cada lado y ninguno sale
 /// del cono (con holgura por el redondeo a enteros del vector).
@@ -183,7 +183,7 @@ fn lab_dispersion_mvsr_abanico_acotado_y_simetrico() {
     );
 }
 
-/// Corte 2 shooter: la regla de evento `disparo` suma calor a la var
+/// La regla de evento `disparo` suma calor a la var
 /// del tirador (scope propio) sin órdenes del test, y la escala
 /// abre el cono más allá del medio-cono declarado (24/1024 de
 /// vuelta ≈ 8.4°) sin pasar del ×4 del máximo de la var.
@@ -244,7 +244,7 @@ fn lab_bloom_mvsr_el_calor_abre_el_cono_sin_driver() {
     );
 }
 
-/// Corte 3 shooter: el rayo instantáneo exige línea de visión para
+/// El rayo instantáneo exige línea de visión para
 /// entrar en lock — el blanco detrás de la columna sólida sale ileso
 /// y el visible por el hueco recibe el daño.
 #[test]
@@ -1363,7 +1363,7 @@ fn lab_chase_corre_determinista() {
     );
 }
 
-/// Lab TD (Corte 8): carga y corrida determinista; tras un par de oleadas
+/// Lab TD: carga y corrida determinista; tras un par de oleadas
 /// engenderadas (~500 ticks) el mundo sigue produciendo estado idéntico.
 #[test]
 fn lab_td_mvsr_engendra_oleadas_y_corre_determinista() {

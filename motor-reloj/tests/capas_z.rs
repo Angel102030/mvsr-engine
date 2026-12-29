@@ -1,4 +1,4 @@
-//! Corte 1: el lab de edificio de dos plantas carga en modo Z,
+//! El lab de edificio de dos plantas carga en modo Z,
 //! el jugador sube solo por la columna de la escalera y el save v45
 //! conserva la capa (y el camino con capa). Fuera de modo Z, el spawn
 //! sin `capa` sigue naciendo en la cima legacy.

@@ -2,7 +2,7 @@
   "id": "lab_chase",
   "name": "Lab: chase",
   "version": "0.1.0",
-  "description": "Chase en una ciudad pequeña: jugador ágil (2 celdas/tick, agilidad instantánea) contra un ogro (1.75c/tick, agilidad 384) y un jabalí (2.5c/tick, agilidad 128) que sobrepasan al doblar la esquina (engine mvsr, Corte 4).",
+  "description": "Chase en una ciudad pequeña: jugador ágil (2 celdas/tick, agilidad instantánea) contra un ogro (1.75c/tick, agilidad 384) y un jabalí (2.5c/tick, agilidad 128) que sobrepasan al doblar la esquina (engine mvsr).",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,

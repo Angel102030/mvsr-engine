@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab bloom: el arma se sobrecalienta y abre el cono",
-  "description": "Un tirador automático cuyo cono se abre con el calor: cada disparo suma 256 a su var `precision` por la regla de evento `disparo` (scope propio), la escala multiplicada entra al nacimiento (`dispersion_escala_var`) y la cuenta regresiva devuelve la var a su piso cuando deja de disparar. Sin órdenes del driver: todo es contenido. Corte 2 shooter. MVS-R.",
+  "description": "Un tirador automático cuyo cono se abre con el calor: cada disparo suma 256 a su var `precision` por la regla de evento `disparo` (scope propio), la escala multiplicada entra al nacimiento (`dispersion_escala_var`) y la cuenta regresiva devuelve la var a su piso cuando deja de disparar. Sin órdenes del driver: todo es contenido. MVS-R.",
   "tick_hz": 20,
   "seed": 11,
   "jugador": "tirador",

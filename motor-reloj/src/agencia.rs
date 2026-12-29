@@ -17,7 +17,7 @@ use crate::pos::Pos;
 
 // ---------- Foto: digest para la revisión monótona ----------
 
-/// Foto del mundo observable (Corte 20): captura digerida de lo que
+/// Foto del mundo observable: captura digerida de lo que
 /// cambia una oferta o su aplicabilidad. `tick` NO cuenta: si contara,
 /// cada tick subiría la revisión. Dos mundos iguales producen la misma
 /// Foto (digest de 128 bits con colisión despreciable); la igualdad se
@@ -270,9 +270,9 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
 
 // ---------- La oferta publicada ----------
 
-/// Audiencia de la oferta (Corte 20): `avatar` solo para el cuerpo
+/// Audiencia de la oferta: `avatar` solo para el cuerpo
 /// declarado del humano; `cualquiera` todo el mundo. `autor` llega
-/// cuando existan defs de contenido (fuera de este corte).
+/// cuando existan defs de contenido (fuera de este alcance).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Audiencia {
     Avatar,
@@ -288,7 +288,7 @@ impl Audiencia {
     }
 }
 
-/// Objetivo explícito de la oferta (Corte 20): el foco se resuelve al
+/// Objetivo explícito de la oferta: el foco se resuelve al
 /// publicar, nunca al ejecutar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TargetRef {
@@ -530,7 +530,7 @@ pub struct Catalogo {
     pub bloqueadas: Vec<OfertaBloqueada>,
 }
 
-/// Una oferta publicada por el mundo (Corte 20): handy binario a
+/// Una oferta publicada por el mundo: handy binario a
 /// pedir, sin vista — las etiquetas son del cliente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Oferta {
@@ -562,7 +562,7 @@ impl Oferta {
 const RADIO_INTERACCION: i64 = 3 * 1024;
 
 fn en_alcance(origen: &crate::mundo::Entidad, otro: &crate::mundo::Entidad) -> bool {
-    // Otra planta es otro sitio (Corte 2): sin modo Z todos
+    // Otra planta es otro sitio: sin modo Z todos
     // viven en la cima y esta guarda no muerde.
     if origen.capa != otro.capa {
         return false;
@@ -662,7 +662,7 @@ pub fn validar_oferta_celda(
     if !celda_en_alcance(origen, x, y) {
         return Err("fuera_de_alcance");
     }
-    // La oferta vive en el tile de la planta del actor (Corte 2);
+    // La oferta vive en el tile de la planta del actor;
     // sin modo Z eso es la cima de siempre.
     let tile_id = if mundo.capas_z() {
         mundo.tile_en_capa(x, y, origen.capa)
@@ -802,7 +802,7 @@ fn primer_cuerpo_en_linea(
         if !crate::mundo::admite_dominio_ataque(ataque.dominios_ataque, entidad.dominios) {
             continue;
         }
-        // Otra planta no se interpone en el tiro (Corte 2).
+        // Otra planta no se interpone en el tiro.
         if entidad.capa != objetivo.capa {
             continue;
         }
@@ -819,7 +819,7 @@ fn primer_cuerpo_en_linea(
     mejor.map(|(_, id)| id)
 }
 
-/// Catálogo del actor ahora (Corte 20): la fuente única de acciones
+/// Catálogo del actor ahora: la fuente única de acciones
 /// discretas — el estado lo publica tal cual y el ejecutor lo consulta
 /// al validar. Mover/apuntar no entran: son intenciones del driver.
 pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
@@ -923,7 +923,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
                 continue;
             }
             // Entre plantas no hay transparencia que valga para un
-            // golpe instantáneo (Corte 2): el rayo no cruza la
+            // golpe instantáneo: el rayo no cruza la
             // losa; `solo_objetivo` sigue transparente dentro del plano.
             if mundo.capas_z()
                 && otro.capa != origen.capa
@@ -1970,7 +1970,7 @@ pub fn oferta_disparo_en_punto(
 }
 
 /// Motivo del último rechazo de un punto, para que el cliente/QA no
-/// reciba un “no hay arma” genérico (DISPARAR-DETALLE).
+/// reciba un “no hay arma” genérico.
 pub fn motivo_disparo_en_punto(
     mundo: &Mundo,
     actor: Id,
@@ -3139,7 +3139,7 @@ mod tests {
         assert_eq!(propio.designacion, None);
     }
 
-    /// (QA B1): una oferta de ataque no puede prometer un blanco
+    /// Una oferta de ataque no puede prometer un blanco
     /// dentro de un muro o detrás de uno; el proyectil muere antes.
     #[test]
     fn atacar_no_ofrece_blancos_detras_de_muro_o_en_celda_solida() {
@@ -6388,7 +6388,7 @@ mod tests {
 
     #[test]
     fn el_instantaneo_manual_tambien_suma_calor_al_tirador() {
-        // B1 Corte 2: el golpe instantáneo manual (vía agencia) emite
+        // el golpe instantáneo manual (vía agencia) emite
         // el mismo hecho de disparo que el automático.
         let mut torreta = torreta_prueba(8192);
         if let Some(ataque) = torreta.ataque.as_mut() {

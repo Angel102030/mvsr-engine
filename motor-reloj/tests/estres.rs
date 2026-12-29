@@ -1,8 +1,8 @@
-//! Arnés de caos (Corte 18): mundos aleatorios con órdenes aleatorias
+//! Arnés de caos: mundos aleatorios con órdenes aleatorias
 //! para que un bug se deje ver. Tres fuentes de verdad:
 //! (1) invariantes: ningún cuerpo ocupa una celda sólida;
 //! (2) determinismo: mismo seed + mismos inputs = misma historia;
-//! (3) regresión del Corte 17: un mob apoyado en la cara de un muro
+//! (3) regresión: un mob apoyado en la cara de un muro
 //! conserva su eje paralelo (el contacto tangencial es apoyo, no
 //! ocupación) — antes de ese fix el cuerpo se quedaba pegado.
 

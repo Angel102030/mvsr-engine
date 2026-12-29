@@ -3,22 +3,14 @@
 //! es una copia nueva por paso, determinista, jamás parte del digest del
 //! replay ni del save.
 
-use vocabulario::color::ColorName;
-
 use crate::mundo::{Id, Mundo};
 
 /// Una celda del retrato. `simbolo`/`actor` los resuelve el motor (solo
-/// conoce terreno e identidad de cuerpos); los colores quedan reservados
-/// hasta que el contenido declare tiles — véase el plan del corte 26.
+/// conoce terreno e identidad de cuerpos).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Celda {
-    /// `#` muro, `.` piso (engine no conoce otro terreno hoy).
+    /// `#` muro, `.` piso (el motor no conoce otro terreno hoy).
     pub simbolo: char,
-    /// Reserva aditiva: hoy siempre `None` — el contenido
-    /// MVSR no porta colores de tiles.
-    pub frente: Option<ColorName>,
-    /// Reserva aditiva: hoy siempre `None`.
-    pub fondo: Option<ColorName>,
     /// Cuerpo sobre la celda. Retrato de un cuerpo por celda: varios
     /// solapados → gana el de menor id (inserción monótona). `None` = vacío.
     pub actor: Option<Id>,
@@ -41,7 +33,7 @@ impl Marco {
         Self::desde_mundo_en(mundo, (0, 0), u32::MAX, u32::MAX)
     }
 
-    /// Copia derivada recortada a una ventana del mundo (C3):
+    /// Copia derivada recortada a una ventana del mundo:
     /// `origen`/`columnas`/`filas` en celdas del mundo, clampeadas
     /// al mapa; `Marco.origen` guarda la esquina real recortada y
     /// las coordenadas de `celda()` son locales a la ventana. En un
@@ -62,9 +54,9 @@ impl Marco {
         )
     }
 
-    /// Como `desde_mundo_en` pero retratando una planta concreta
-    /// (Corte 4): el sólido y el actor de cada celda son los de
-    /// esa capa — el cutaway del conductor.
+    /// Como `desde_mundo_en` pero retratando una planta concreta:
+    /// el sólido y el actor de cada celda son los de esa capa — el
+    /// cutaway del conductor.
     pub fn desde_mundo_en_capa(
         mundo: &Mundo,
         origen: (i32, i32),
@@ -90,8 +82,6 @@ impl Marco {
             for x in x0..x0 + columnas as i32 {
                 celdas.push(Celda {
                     simbolo: if mapa.es_solida_en(x, y, capa as usize) { '#' } else { '.' },
-                    frente: None,
-                    fondo: None,
                     actor: None,
                 });
             }

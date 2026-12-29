@@ -1,18 +1,9 @@
 //! Vocabulario declarativo de contenido: los tipos que el autor escribe
-//! en JSON y que el motor evalúa. Sin tipos de simulación —grid, índice,
-//! reloj, Marco ni casillas—: este crate no depende de ningún motor; la
-//! evaluación vive en el motor.
+//! en JSON y que el motor evalúa. Sin tipos de simulación (grid, índice
+//! ni reloj): este crate no depende de ningún motor; la evaluación vive
+//! en el motor.
 
 #![forbid(unsafe_code)]
-
-pub fn objeto_sin_comentario(raw: &str) -> anyhow::Result<serde_json::Value> {
-    let mut valor: serde_json::Value =
-        serde_json::from_str(raw).map_err(|e| anyhow::anyhow!("JSON inválido: {e}"))?;
-    if let Some(objeto) = valor.as_object_mut() {
-        objeto.remove("_comentario");
-    }
-    Ok(valor)
-}
 
 pub mod casilla;
 pub mod color;

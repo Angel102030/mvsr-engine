@@ -407,7 +407,7 @@ fn pausa_es_cero(pausa: &u32) -> bool {
     *pausa == 0
 }
 
-/// Punto de disparo anclado al cuerpo (Corte 6c-2). La def viene
+/// Punto de disparo anclado al cuerpo. La def viene
 /// del spawn del contenido; el estado (rumbo del cañón, cooldown)
 /// viaja en el save. Sin `torretas` no hay disparo automático — el
 /// disparador simple es un punto con `offset: [0, 0]` (una sola forma
@@ -427,7 +427,7 @@ pub struct Torreta {
     /// Ataque declarado: instantáneo o proyectil, con su alcance
     /// y cadencia. Sin ataque, el punto no dispara.
     pub ataque: Option<AtaqueDef>,
-    /// Selector de objetivo del punto (Corte 6c-3); ausente = el
+    /// Selector de objetivo del punto; ausente = el
     /// punto no apunta por sí mismo (disparo manual solamente).
     pub objetivo: Option<Objetivo>,
     /// Facing absoluto del cañón (1/1024 de vuelta). Inicia en el
@@ -483,7 +483,7 @@ pub struct Torreta {
     pub descanso_pausa: u32,
 }
 
-/// Banda de IA por cuerpo (Corte 22): decide cadencia de think
+/// Banda de IA por cuerpo: decide cadencia de think
 /// del steering. Física siempre corre — la banda nunca pausa muros,
 /// proyectiles ni integración. `Dormido` = 0 Hz (inercia).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -525,7 +525,7 @@ impl Banda {
     }
 }
 
-/// El bloque `bandas` del manifiesto (Corte 22): promoción por
+/// El bloque `bandas` del manifiesto: promoción por
 /// distancia al ancla viva más cercana, con doble histéresis.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BandasConfig {
@@ -565,7 +565,7 @@ pub struct Memoria {
 /// Modo de puntería declarado por el cuerpo: multiplicadores en
 /// 1/1024 mientras el driver mantiene `Enfocar`; 1024 = neutro (el faro
 /// lo rechaza) y 0 = penalización máxima (el clamp de stats deja 1
-/// unidad/tick, no inmóvil). Primer corte: solo `vel_max`.
+/// unidad/tick, no inmóvil). Por ahora solo `vel_max`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnfocarDef {
@@ -579,7 +579,7 @@ impl EnfocarDef {
     }
 }
 
-/// Una entidad con su definición de cuerpo (def del contenido, Corte 4).
+/// Una entidad con su definición de cuerpo (def del contenido).
 /// El cuerpo no trae cerebro: las órdenes llegan por el borde y el
 /// steering (`perseguir`) es una política de datos declarada en la def.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -590,11 +590,11 @@ pub struct Entidad {
     /// En juegos sin `capas_z` es siempre la cima legacy; el XY sigue
     /// continuo en unidades 1024 dentro de su capa.
     pub capa: u16,
-    /// Puede cruzar capas por bordes no sellados sin conector
-    /// (Corte 3): rasgo de la def vigente, contenido por def.
+    /// Puede cruzar capas por bordes no sellados sin conector:
+    /// rasgo de la def vigente, contenido por def.
     pub cruza_capas: bool,
     pub vel: (i32, i32),
-    /// Velocidad máxima en magnitud; 0 = sin límite (semántica de Corte 3).
+    /// Velocidad máxima en magnitud; 0 = sin límite.
     pub vel_max: i32,
     /// Piso de velocidad sobre el rumbo (combate aéreo Z0); 0 = puede
     /// frenar a cero. Solo aplica a cuerpos `avanza`.
@@ -635,7 +635,7 @@ pub struct Entidad {
     /// Obras que puede engendrar; contenido, se rehidrata por
     /// `def` y no viaja en el save.
     pub engendrables: Vec<Engendrable>,
-    /// Estado de las vars de la entidad (Corte 7; clave declarada
+    /// Estado de las vars de la entidad (clave declarada
     /// en el spawn); no hay ningún otro lugar donde exista.
     pub vars: HashMap<String, i64>,
     /// Definiciones (recorte) de las vars declaradas en el spawn.
@@ -647,19 +647,19 @@ pub struct Entidad {
     /// Acumulador de la generación pasiva (v41+): ticks desde el
     /// último abono de stock; viaja en el save.
     pub gen_acum: u32,
-    /// Id del spawn-def del que nació la entidad (Corte 8); el
+    /// Id del spawn-def del que nació la entidad; el
     /// steering/election de `Cercano` exige pertenencia de def, no
     /// nombre único (los engendrados por cron/`Engendrar` son
     /// anónimas para el mapa de nombres pero SÍ comparten def).
     /// `None` = nacida de una versión anterior o sin def registrada;
     /// la elección cae entonces al match por nombre (compatibilidad).
     pub def: Option<String>,
-    /// Bando del contenido (C1); `None` = sin equipo.
+    /// Bando del contenido; `None` = sin equipo.
     pub bando: Option<String>,
-    /// Banda de IA vigente (Corte 22). Runtime: se re-deriva por
+    /// Banda de IA vigente. Runtime: se re-deriva por
     /// distancia al ancla cada paso; no viaja en el save.
     pub banda: Banda,
-    /// HP del cuerpo (Corte 6a). `None` = inmortal.
+    /// HP del cuerpo. `None` = inmortal.
     pub hp: Option<i32>,
     /// Tope de HP: `None` = sin tope (compat v22). El spawn
     /// sin tope explícito usa su `hp` inicial como tope; `heal`/`curar`
@@ -668,7 +668,7 @@ pub struct Entidad {
     /// Resistencias por tipo, de la def del cuerpo. Contenido
     /// por def: se rehidrata al cargar, no viaja en el save.
     pub resistencias: HashMap<String, i32>,
-    /// Radio físico en unidades 1024 (Corte 6a); por defecto 409 (≈0.4 celda).
+    /// Radio físico en unidades 1024; por defecto 409 (≈0.4 celda).
     pub radio: i32,
     /// Masa para el reparto del empuje por solape (contenido por def,
     /// default 1; se rehidrata al cargar). No viaja en el save.
@@ -756,7 +756,7 @@ pub struct Entidad {
     pub sin_efectos: bool,
     /// Campo de efecto móvil que emite el cuerpo (contenido por def).
     pub campo: Option<CampoDef>,
-    /// Camina el camino declarado en el manifiesto (Corte 10). El
+    /// Camina el camino declarado en el manifiesto. El
     /// estado por cuerpo es `ruta_indice` (el waypoint vigente).
     pub seguir_ruta: bool,
     /// Máscara de dominios de paso; 0 = legacy. Contenido por def:
@@ -769,13 +769,13 @@ pub struct Entidad {
     pub vista_presupuesto: Option<i32>,
     /// Waypoint vigente del camino declarado (índice en `ruta`; == len = terminado).
     pub ruta_indice: u32,
-    /// Camino de una orden `MoverA` (C2): waypoints ya resueltos por
+    /// Camino de una orden `MoverA`: waypoints ya resueltos por
     /// A*; `camino_indice` es el vigente. Vacío = sin orden de movimiento.
     /// Cada waypoint lleva su capa: al alcanzarlo en XY, el cuerpo
     /// cambia de capa ahí (solo en conectores, por construcción del A*).
     pub camino: Vec<PosCapa>,
     pub camino_indice: u32,
-    /// Puntos de disparo anclados al casco (Corte 6c-2); el estado
+    /// Puntos de disparo anclados al casco; el estado
     /// de cada punto (rumbo del cañón, cooldown) viaja en el save.
     pub torretas: Vec<Torreta>,
     /// Blanco manual designado por el actor: manda el apuntado y
@@ -783,7 +783,7 @@ pub struct Entidad {
     /// torreta lo valida por tick. `None` = cada torreta usa su selector
     /// automático. Viaja en save v58.
     pub designacion: Option<Id>,
-    /// Bolsas nombradas de la entidad (reset containers). `principal`
+    /// Bolsas nombradas de la entidad `principal`
     /// es la bolsa por defecto; las demás son contenedores nombrados.
     pub contenedores: HashMap<String, HashMap<String, u32>>,
     /// Config de los contenedores declarados, rehidratada por
@@ -934,7 +934,7 @@ pub enum AlCeroEntidad {
 }
 
 /// Política de HP al transformarse en el sitio a la def que la declara
-/// (morph P1/, `transformar_en_sitio`).
+/// (morph en `transformar_en_sitio`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HpAlTransformar {
@@ -946,8 +946,8 @@ pub enum HpAlTransformar {
     Lleno,
 }
 
-/// Definición de una var declarada en el manifiesto/spawn (Corte
-/// 7): metadatos de recorte. `init` garantizado dentro de
+/// Definición de una var declarada en el manifiesto/spawn:
+/// metadatos de recorte. `init` garantizado dentro de
 /// `[min, max]` por el cargador del contenido.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VarDef {
@@ -985,7 +985,7 @@ impl VarDef {
 }
 
 /// Destino de una orden `Var`: la pizarra del mundo o la de una
-/// entidad concreta (Corte 7).
+/// entidad concreta.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VarDestino {
     Global,
@@ -1012,7 +1012,7 @@ pub struct CasillaRuntime {
 }
 
 /// Operadores de una var: set remplaza, add suma (delta negativo
-/// permitido) (Corte 7).
+/// permitido).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VarOp {
@@ -1020,7 +1020,7 @@ pub enum VarOp {
     Add,
 }
 
-/// Selector de objetivo (Corte 6c-3). Lo usan el steering
+/// Selector de objetivo. Lo usan el steering
 /// (`perseguir`) y cada punto de disparo; untagged en JSON: el
 /// string es la forma clásica `"ogre"` (fijo por nombre de spawn),
 /// la tabla es la dinámica. La whitelist `en` es obligatoria cuando
@@ -1407,9 +1407,9 @@ pub enum Orden {
     /// Avanza la FSM del cuerpo (FSM v1) a la def `a` nombrada por
     /// el cliente: solo aplica si la def vigente declara una
     /// arista `Evento` hacia `a`. Sin FSM o sin esa arista, la
-    /// orden no hace nada (morph único P1).
+    /// orden no hace nada (morph único).
     Transicion { id: Id, a: String },
-    /// Intención de moverse a un punto (C2): el motor resuelve un
+    /// Intención de moverse a un punto: el motor resuelve un
     /// camino determinista y lo sigue hasta llegar/cancelar. Sin mapa
     /// va en línea recta. El destino lleva capa: en modo Z el
     /// camino puede subir/bajar por conectores; `CAPA_ACTUAL`
@@ -1437,7 +1437,7 @@ pub enum Orden {
         rumbo: (i32, i32),
         torreta: usize,
     },
-    /// La pizarra de vars (Corte 7): set almacena, `Add` suma
+    /// La pizarra de vars: set almacena, `Add` suma
     /// (delta negativo permitido); recorte a `[min, max]` declarado;
     /// nombre no declarado = orden ignorada (no se inventa estado).
     Var {
@@ -1465,7 +1465,7 @@ pub enum Orden {
         #[serde(default)]
         entrada: Option<u16>,
     },
-    /// Engendra una def del contenido en una posición (Corte 8).
+    /// Engendra una def del contenido en una posición.
     /// Invisible para steering por-nombre (anónima); válida solo si
     /// spawn-def conocido y celda libre — si no, orden ignorada.
     Engendrar {
@@ -1476,7 +1476,7 @@ pub enum Orden {
         /// bots): el motor no cola ni cobra nada aquí.
         #[serde(default)]
         bando: Option<String>,
-        /// Planta de nacimiento (Corte 4); ausente = la de la plantilla.
+        /// Planta de nacimiento; ausente = la de la plantilla.
         #[serde(default)]
         capa: Option<u16>,
     },
@@ -1504,8 +1504,8 @@ pub enum Orden {
     UsarItem { id: Id, item: String },
 }
 
-/// Colisión del proyectil, **ortogonal** al guiado y al objetivo
-/// (Corte 14): cómo interactúa al impactar. `todo` (default) choca
+/// Colisión del proyectil, **ortogonal** al guiado y al objetivo:
+/// cómo interactúa al impactar. `todo` (default) choca
 /// con todo cuerpo menos su dueño; `solo_objetivo` solo con su presa
 /// (sin presa: transparente a todos); `ninguna` no choca con nada —
 /// atraviesa cuerpos y muros; el daño no se aplica.
@@ -1621,7 +1621,7 @@ pub struct Cuerpo {
     /// `None` = default del modo (0 en juegos Z, cima en el resto),
     /// que resuelve el `Mundo` al engendrar.
     pub capa: Option<u16>,
-    /// Cruza capas libremente por bordes no sellados (Corte 3);
+    /// Cruza capas libremente por bordes no sellados;
     /// el terrestre solo cruza por conectores.
     pub cruza_capas: bool,
     /// Modo de puntería declarado; `None` = no enfoca.
@@ -1677,7 +1677,7 @@ pub struct Cuerpo {
     pub campo: Option<CampoDef>,
     /// HP al transformarse en el sitio hacia esta def (Mejora en sitio).
     pub hp_al_transformar: HpAlTransformar,
-    /// Camina el camino declarado en el manifiesto (Corte 10).
+    /// Camina el camino declarado en el manifiesto.
     pub seguir_ruta: bool,
     /// Máscara de dominios de paso; 0 = legacy, la celda decide por
     /// `blocks`. Viaja en la entidad, no en el save: es contenido por def.
@@ -1706,18 +1706,18 @@ pub struct Cuerpo {
     /// Resistencias por tipo de daño: porcentaje entero,
     /// 100 = neutro, 0 = inmune; tipo ausente = neutro.
     pub resistencias: HashMap<String, i32>,
-    /// Vars declaradas por def con su recorte (Corte 7); el
+    /// Vars declaradas por def con su recorte; el
     /// estado viaja en la entidad.
     pub vars: HashMap<String, VarDef>,
     /// Radio físico; 409 ≈ 0.4 celda.
     pub radio: i32,
-    /// Tags de la def (Corte 22): material crudo que el manifiesto
+    /// Tags de la def: material crudo que el manifiesto
     /// declara en el spawn (`"tags": ["enemigo"]`) — el steering/las
     /// anclas los cruzan en el paso.
     pub tags: Vec<String>,
-    /// Bando declarado por el contenido (C1); `None` = sin equipo.
+    /// Bando declarado por el contenido; `None` = sin equipo.
     pub bando: Option<String>,
-    /// Ítems iniciales por contenedor (reset containers). El estado de
+    /// Ítems iniciales por contenedor. El estado de
     /// nacimiento; el save manda después.
     pub contenedores: HashMap<String, HashMap<String, u32>>,
     /// Config de los contenedores, rehidratada por `def`; el
@@ -1845,7 +1845,7 @@ impl Cuerpo {
     }
 }
 
-/// Plantilla de proyectil declarada por el contenido (Corte 6a).
+/// Plantilla de proyectil declarada por el contenido.
 /// Juntas, vienen del manifiesto; el motor las mantiene en el mundo
 /// para generar proyectiles en vuelo vía `Orden::Disparo`.
 
@@ -1867,7 +1867,7 @@ pub struct ProyectilDef {
     /// cambia la dirección, así que `punto_llegada` conserva la recta
     /// al destino.
     pub hereda_velocidad: i32,
-    /// Componente vertical al nacer (Corte 3), unidades 1024 de
+    /// Componente vertical al nacer, unidades 1024 de
     /// altura por tick; `None` = 0 salvo disparo con blanco en otra
     /// capa, que deriva su `vz` del intercepto. Sin gravedad jamás:
     /// la `vz` se conserva hasta fricción, TTL o impacto.
@@ -1886,7 +1886,7 @@ pub struct ProyectilDef {
     /// Sprite opcional del def (el driver decide pintar).
     pub gfx: Option<String>,
     /// Cadencia de viraje hacia el target del proyectil (rumbo/tick)
-    /// cuando está presente (Corte 6b — perseguidor). 1024 =
+    /// cuando está presente (perseguidor). 1024 =
     /// giro instantáneo; ausente = balístico (trayectoria fija).
     /// Es la «agilidad» del proyectil: no hay un segundo eje que haga
     /// lo mismo.
@@ -1895,7 +1895,7 @@ pub struct ProyectilDef {
     /// mismo eje de inercia del cuerpo: el proyectil frena con
     /// `aplicar_friccion`, no con una fórmula propia.
     pub fric: i32,
-    /// Colisión del proyectil (Corte 14):
+    /// Colisión del proyectil:
     /// ortogonal a `guiado`. `todo` (default) = choca con cuerpos y
     /// muros; `solo_objetivo` = solo con su presa (el resto del mundo,
     /// muros incluidos, le es transparente); `ninguna` = fantasma
@@ -1928,14 +1928,14 @@ pub struct ProyectilDef {
     /// la magnitud efectiva se multiplica por (1024 ± azar)/1024.
     /// 0 = sin variar. Aplica a cualquier nacimiento de proyectil.
     pub dispersion_vel: i32,
-    /// Dispersión angular del nacimiento (Corte 1 shooter): medio-cono
+    /// Dispersión angular del nacimiento: medio-cono
     /// simétrico en 1/1024 de vuelta que rota la dirección de salida
     /// al nacer. 0 = tiro recto sin consumir azar. Crece con la
     /// distancia: el error lateral es proporcional al alcance. Solo
     /// tiro directo: con `punto_llegada` queda inerte y el faro
     /// rechaza la mezcla en manifiestos (manda el disco).
     pub dispersion_angulo: i32,
-    /// Var de escala de la dispersión de puntería (Corte 2 shooter):
+    /// Var de escala de la dispersión de puntería:
     /// nombre de una var de la entidad que dispara, leída al nacer;
     /// su valor (1/1024) multiplica el medio-cono y el disco del
     /// punto. Ausente = ×1. No escala `dispersion_vel` (balística,
@@ -1957,7 +1957,7 @@ pub struct DanioCelda {
     pub var: String,
     /// Puntos a restar; debe ser > 0 (el faro lo exige).
     pub danio: i32,
-    /// Canal del daño (C2); ausente = neutro contra toda celda.
+    /// Canal del daño; ausente = neutro contra toda celda.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canal: Option<String>,
 }
@@ -2161,7 +2161,7 @@ pub struct ImpactoArea {
     pub bloquea: bool,
 }
 
-/// Proyectil en vuelo (Corte 6a): cuerpo de punto con vel
+/// Proyectil en vuelo: cuerpo de punto con vel
 /// constante, sin steering. Desde 6c-2 lleva `dueño` y lo ignora SOLO
 /// a él (un punto `[0, 0]` con HP se suicidaría a quemarropa); los
 /// proyectiles de un save v4 cargan sin dueño y no excluyen a nadie.
@@ -2174,7 +2174,7 @@ pub struct Proyectil {
     /// gire o el dueño se mueva después; `None` en saves viejos.
     pub origen: Option<Pos>,
     pub vel: (i32, i32),
-    /// Altura en unidades fijas (Corte 3): 1024 = una capa entera;
+    /// Altura en unidades fijas: 1024 = una capa entera;
     /// el centro de la capa `c` es `c*1024 + 512`. Es el único eje
     /// continuo del sistema: los cuerpos siguen discretos por capa.
     pub z: i32,
@@ -2194,9 +2194,9 @@ pub struct Proyectil {
     /// expirar conservan la relación de equipo aunque el dueño muera.
     /// `None` = save v≤66 sin instantánea; se resuelve por el dueño vivo.
     pub bando_dueño: Option<String>,
-    /// Víctima fijada al disparar por la IA (Corte 6c-3); el punto
+    /// Víctima fijada al disparar por la IA; el punto
     /// la apuntaba con lock. `None` = disparo por orden (sin presa).
-    /// El perseguidor (Corte 6b) la usa; hoy viaja en el save y no
+    /// El perseguidor la usa; hoy viaja en el save y no
     /// altera la trayectoria.
     pub target: Option<Id>,
     /// Máscara de dominios del arma que disparó, copiada al
@@ -2395,13 +2395,13 @@ pub(crate) fn ordenar_objetivos_entidad(entidad: &mut Entidad) {
 
 
 
-/// Elección del más cercano elegible (Corte 8 / Corte 6c-3): la
+/// Elección del más cercano elegible: la
 /// whitelist `en` nombra **defs**; pertenencia = `def` de la entidad
 /// en esa whitelist (los spawns engenderados por el scheduler son
 /// anónimos en `nombres` pero comparten def). Fallback por nombre
 /// para saves v7 (entidades sin `def` declarada). Empate por
 /// índice de entidad (determinista). Distancia al cuadrado.
-/// Lado mínimo de un cubo espacial en celdas (C3): con lado 1 la
+/// Lado mínimo de un cubo espacial en celdas: con lado 1 la
 /// ventana de un alcance de 8 celdas se acerca al disco real; en mapas
 /// grandes el lado crece en potencias de 2 para que la malla densa no
 /// pague millones de celdas por tick.
@@ -3056,7 +3056,7 @@ pub(crate) enum Hecho {
 
 
 
-/// Noticia del mundo (Corte 19): un evento que el mundo
+/// Noticia del mundo: un evento que el mundo
 /// encoló — muerte de un cuerpo, aparición por cron/construcción o
 /// fin de ruta. El anillo vive en el mundo (tope 64) y viaja en el
 /// save v19; los seq son monótonos del mundo entero.
@@ -3115,7 +3115,7 @@ pub struct AccionArea {
     pub dy: i32,
     pub radio: i32,
     pub danio: i32,
-    /// Canal del daño (C3); `None` = neutro.
+    /// Canal del daño; `None` = neutro.
     pub canal: Option<String>,
 }
 
@@ -3340,14 +3340,14 @@ pub struct Mundo {
     /// van ordenadas por ítem. No son entidades: no entran al censo,
     /// al tick ni al render de cuerpos.
     pub(crate) drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>>,
-    /// Definiciones y estado de las vars globales (Corte 7). Las
+    /// Definiciones y estado de las vars globales. Las
     /// defs son del contenido; el estado viaja en el save.
     pub(crate) vars_globales_def: HashMap<String, VarDef>,
     pub(crate) vars: HashMap<String, i64>,
     /// Vars globales que el HUD pinta, en el orden declarado; vacío
     /// = el HUD no pinta nada.
     pub(crate) hud_vars: Vec<String>,
-    /// Defs de stocks por bando (C1): `bando -> var -> VarDef`.
+    /// Defs de stocks por bando: `bando -> var -> VarDef`.
     pub(crate) stocks_def: HashMap<String, HashMap<String, VarDef>>,
     /// Estado de los stocks por bando; viaja en el save.
     pub(crate) stocks: HashMap<String, HashMap<String, i64>>,
@@ -3356,7 +3356,7 @@ pub struct Mundo {
     /// equipo. Separa la alianza de combate/percepción de la identidad de
     /// jugador (`bando`) que manda en stock, sesión y autoridad.
     pub(crate) equipos: HashMap<String, String>,
-    /// Recetas de producción por def de productor (C3); contenido,
+    /// Recetas de producción por def de productor; contenido,
     /// no viaja en el save.
     /// Defs de spawn declarados (xnom key = id del spawn/def) con su
     /// cuerpo completo. Sustenta `Orden::Engendrar` y el cron;
@@ -3372,34 +3372,34 @@ pub struct Mundo {
     /// Tick en que el cron ya se aplicó; evita duplicarlo cuando el
     /// driver lo llama antes del paso. Runtime: no viaja en el save.
     pub(crate) cron_aplicado: Option<u64>,
-    /// El camino declarado por el juego (Corte 10): vacío = sin camino.
+    /// El camino declarado por el juego: vacío = sin camino.
     /// No es estado; viaja de la mano del mapa (el manifiesto lo manda).
     pub(crate) ruta: Vec<Pos>,
-    /// Anillo de noticias del mundo (Corte 19). Runtime:
+    /// Anillo de noticias del mundo. Runtime:
     /// nunca viaja en el save; `seq` es global y monótona.
     noticias: VecDeque<Noticia>,
     seq_noticias: u64,
     /// Hechos del paso: se acumulan y se drenan al final del
     /// tick; no viajan en el save (el mundo no se guarda a media fase).
     hechos: Vec<Hecho>,
-    /// Efectos transitorios para los drivers (Corte 27): no viajan en
+    /// Efectos transitorios para los drivers: no viajan en
     /// el save, como `Noticia`; se drenan después de cada tick.
     pub(crate) efectos: Vec<crate::efectos::Effect>,
     /// Último fin observado: evita repetir el efecto en cada tick.
     pub(crate) ultimo_fin: Option<crate::efectos::FinEstado>,
-    /// Revisión monótona de la sesión (Corte 20): sube con
+    /// Revisión monótona de la sesión: sube con
     /// cualquier mutación observable del mundo. No viaja en el save;
     /// calculada por `Agencia` sobre la `Foto` del mundo.
     revision: u64,
     foto: crate::agencia::Foto,
-    /// Asiento declarado por el manifiesto (Corte 9.1): el cuerpo
+    /// Asiento declarado por el manifiesto: el cuerpo
     /// que maneja el humano. Lo cablea el faro; sin él no hay ofertas
     /// `avatar`.
     asiento: Option<Id>,
     /// Actores controlados por un cliente externo: la IA
     /// interna no decide por ellos. Runtime/sesión; no viaja en el save.
     externos: BTreeSet<Id>,
-    /// Reglas de evento ya compiladas al runtime (reset 2b). El
+    /// Reglas de evento ya compiladas al runtime. El
     /// descriptor compartido se valida en el faro; aquí solo queda lo
     /// que este motor sabe ejecutar.
     pub(crate) eventos: Vec<ReglaEventoRuntime>,
@@ -3417,7 +3417,7 @@ pub struct Mundo {
     pub(crate) tags_spawn: HashMap<String, Vec<String>>,
     /// Bandas declaradas; `None` = sin bandas (think cada tick).
     pub(crate) bandas: Option<BandasConfig>,
-    /// Campos de flujo cacheados (C1): distancia BFS desde un
+    /// Campos de flujo cacheados: distancia BFS desde un
     /// destino, por (dominios, celda, época de anclados). Runtime
     /// puro: no viaja en el save y se invalida al cambiar el terreno
     /// o el conjunto de anclados.
@@ -3605,7 +3605,7 @@ pub(crate) fn entrada_segmento_circulo(
 }
 
 /// Distancia entera punto↔segmento (1024 fija); el proyectil viaja
-/// por segmentos y el círculo lo atraviesa (Corte 15).
+/// por segmentos y el círculo lo atraviesa.
 pub(crate) fn distancia_segmento_punto(a: (i64, i64), b: (i64, i64), p: (i64, i64)) -> i64 {
     let (abx, aby) = (b.0 - a.0, b.1 - a.1);
     let len2 = abx * abx + aby * aby;
@@ -3846,8 +3846,8 @@ impl Terreno<'_> {
         self.ve_en(vista, x, y, cima)
     }
 
-    /// Vista en una capa: la regla de la cima, por planta. La
-    /// LOS 3D del Corte 2 la consume muestra a muestra.
+    /// Vista en una capa: la regla de la cima, por planta. La LOS
+    /// 3D se consulta muestra a muestra.
     #[inline]
     fn ve_en(&self, vista: u64, x: i32, y: i32, capa: u16) -> bool {
         let Some(mapa) = self.mapa else {
@@ -4411,13 +4411,13 @@ impl Mundo {
         }
     }
 
-    /// Centro en altura de una capa (Corte 3): el `z` donde nace
+    /// Centro en altura de una capa: el `z` donde nace
     /// un proyectil disparado desde esa planta.
     pub(crate) fn z_de_capa(&self, capa: u16) -> i32 {
         capa as i32 * 1024 + 512
     }
 
-    /// Capa efectiva de una altura `z` (Corte 3): la franja de
+    /// Capa efectiva de una altura `z`: la franja de
     /// 1024 donde cae, recortada a la pila del mapa (sin mapa, 0: todo
     /// cuerpo vive ahí).
     pub(crate) fn capa_efectiva_z(&self, z: i32) -> u16 {
@@ -4430,7 +4430,7 @@ impl Mundo {
         }
     }
 
-    /// Adjunta el camino del manifiesto (Corte 10): puntos en unidades
+    /// Adjunta el camino del manifiesto: puntos en unidades
     /// 1024, en el orden de recorrido. Vacío = sin camino.
     pub fn con_ruta(mut self, ruta: Vec<Pos>) -> Self {
         self.ruta = ruta;
@@ -4470,8 +4470,8 @@ impl Mundo {
         self
     }
 
-    /// Adjunta las reglas de evento ya compiladas por el faro (reset 2b;
-    /// las acciones de celda entran).
+    /// Adjunta las reglas de evento ya compiladas por el faro
+    /// (las acciones de celda entran).
     pub(crate) fn con_eventos(mut self, eventos: Vec<ReglaEventoRuntime>) -> Self {
         self.eventos = eventos;
         self
@@ -4530,12 +4530,12 @@ impl Mundo {
         self.seq_noticias = seq_noticias;
     }
 
-    /// Revisión monótona de la sesión del mundo (Corte 20).
+    /// Revisión monótona de la sesión del mundo.
     pub fn revision(&self) -> u64 {
         self.revision
     }
 
-    /// Asiento declarado: el cuerpo del humano (Corte 20 lo usa para
+    /// Asiento declarado: el cuerpo del humano (lo usa para la
     /// audiencia `avatar`).
     pub(crate) fn asiento(&self) -> Option<Id> {
         self.asiento
@@ -4606,7 +4606,7 @@ impl Mundo {
             .unwrap_or_default()
     }
 
-    /// Adopta la Foto del mundo como baseline de sesión (Corte 20).
+    /// Adopta la Foto del mundo como baseline de sesión.
     /// Llamada al final de la carga, antes del primer `paso`: sin
     /// baseline, la revisión subiría en el primer paso por el mero
     /// hecho de existir el mundo.
@@ -4731,22 +4731,22 @@ impl Mundo {
         &self.spawn_defs
     }
 
-    /// Registra un def engendrable para el cron/`Engendrar` (Corte
-    /// 8) sin engendrarlo: los `plantillas` del manifiesto viven aquí
+    /// Registra un def engendrable para el cron/`Engendrar` sin
+    /// engendrarlo: los `plantillas` del manifiesto viven aquí
     /// hasta que toca engendrarlos.
     pub(crate) fn registrar_spawn_def(&mut self, nombre: String, mut cuerpo: Cuerpo) {
         ordenar_objetivos_cuerpo(&mut cuerpo);
         self.spawn_defs.insert(nombre, cuerpo);
     }
 
-    /// Adjunta las plantillas de proyectil del manifiesto (Corte 6a).
+    /// Adjunta las plantillas de proyectil del manifiesto.
     pub fn con_proyectiles(mut self, plantillas: Vec<ProyectilDef>) -> Self {
         self.plantillas_proy = plantillas;
         self
     }
 
     /// Adjunta las vars globales del manifiesto (defs y estado
-    /// inicial) y las declaradas en `hud_vars` para el HUD (Corte 7).
+    /// inicial) y las declaradas en `hud_vars` para el HUD.
     pub fn con_vars_globales(mut self, defs: Vec<(String, VarDef)>, hud: Vec<String>) -> Self {
         self.vars_globales_def.clear();
         self.vars.clear();
@@ -4826,7 +4826,7 @@ impl Mundo {
         mapa
     }
 
-    /// Adjunta los stocks por bando (C1): defs + estado inicial.
+    /// Adjunta los stocks por bando: defs + estado inicial.
     pub(crate) fn con_stocks(mut self, defs: HashMap<String, HashMap<String, VarDef>>) -> Self {
         self.stocks = defs
             .iter()
@@ -4843,7 +4843,7 @@ impl Mundo {
         self
     }
 
-    /// Resuelve un camino a un punto (C2/C4): A* si hay mapa,
+    /// Resuelve un camino a un punto: A* si hay mapa,
     /// recta si no. `None` = sin paso. El último waypoint es el punto
     /// exacto para frenar ahí. La pasabilidad usa los dominios del
     /// cuerpo, no el flag ciego del mapa.
@@ -4945,7 +4945,7 @@ impl Mundo {
         &self.entidades
     }
 
-    /// Proyectiles en vuelo (Corte 6a).
+    /// Proyectiles en vuelo.
     pub fn proyectiles(&self) -> &[Proyectil] {
         &self.proyectiles
     }
@@ -5216,7 +5216,7 @@ impl Mundo {
     }
 
     /// Repone el estado crudo del RNG — tras cargar sobre el
-    /// manifiesto (Corte 11) el resto del stream sigue al save.
+    /// manifiesto el resto del stream sigue al save.
     pub(crate) fn restaurar_estado_rng(&mut self, rng_estado: u64) {
         self.rng = Rng::con_estado(rng_estado);
     }

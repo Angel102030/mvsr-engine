@@ -234,7 +234,7 @@ impl Mundo {
         anclados
     }
 
-    /// Borde vertical para un cuerpo (Corte 3): abierto con
+    /// Borde vertical para un cuerpo: abierto con
     /// conector, o sin sellar si el cuerpo cruza capas libremente.
     pub(super) fn borde_para_cuerpo(&self, x: i32, y: i32, z: u16, libre: bool) -> bool {
         self.borde_vertical_abierto(x, y, z) || (libre && self.borde_no_sellado(x, y, z))
@@ -408,7 +408,7 @@ impl Mundo {
             {
                 return Some(vec![hasta]);
             }
-            // C1: si un campo para este destino ya está cacheado,
+            // Si un campo para este destino ya está cacheado,
             // la ruta sale del gradiente sin pagar otra búsqueda. Un
             // ejército con la misma orden comparte campo tras el
             // primero (el poblamiento vive en destino_navegable y en la
@@ -558,8 +558,8 @@ impl Mundo {
     /// ¿El borde vertical entre `z` y `z+1` en `(x, y)` deja cruzar a
     /// un cuerpo terrestre? Sellado si el tile superior es
     /// `superficie` y ningún lado declara `conecta_capa`; abierto solo
-    /// con conector. La capacidad de cruzar sin conector llega en el
-    /// Corte 3 (`cruza_capas`); aquí manda el conector.
+    /// con conector. La capacidad de cruzar sin conector es
+    /// `cruza_capas`; aquí manda el conector.
     fn borde_vertical_abierto(&self, x: i32, y: i32, z: u16) -> bool {
         let Some(mapa) = self.mapa.as_ref() else {
             return false;
@@ -1739,7 +1739,7 @@ impl Mundo {
         self.segmentos_camino_bytes.set(0);
     }
 
-    /// Campo de flujo hacia `hasta` (C1): distancias BFS desde
+    /// Campo de flujo hacia `hasta`: distancias BFS desde
     /// el destino, por (dominios, celda). Se construye una vez y lo
     /// comparten todos los agentes que van al mismo sitio; los campos
     /// vivos se acotan a 8 (con 2, una oleada de 7 destinos
@@ -3460,7 +3460,7 @@ impl Mundo {
             .map(|c| ((c.0 + ox) * 1024 + 512, (c.1 + oy) * 1024 + 512))
     }
 
-    /// Destino efectivo del steering de IA (C1 + escala L2):
+    /// Destino efectivo del steering de IA:
     /// 1) en el mismo bloque, recta o campo local fino al destino
     /// exacto; 2) entre bloques con campo grueso ya construido, paso
     /// por bloques cacheado (sin pagar el DDA de la recta por agente
@@ -3921,10 +3921,10 @@ pub(super) fn celda_solida_en_trayecto_t_en(
     None
 }
 
-/// Vecina de `celda` con menor distancia en el campo de flujo
-/// (C1): el primer paso cuesta abajo hacia el destino que
-/// sembró el campo. Desempate fijo por orden de ejes; `None` si la
-/// celda no alcanza el destino (distancia infinita o ya en él).
+/// Vecina de `celda` con menor distancia en el campo de flujo:
+/// el primer paso cuesta abajo hacia el destino que sembró el campo.
+/// Desempate fijo por orden de ejes; `None` si la celda no alcanza el
+/// destino (distancia infinita o ya en él).
 pub(super) fn paso_por_campo(campo: &[u32], ancho: i32, celda: (i32, i32)) -> Option<(i32, i32)> {
     if ancho <= 0 {
         return None;
@@ -3954,7 +3954,7 @@ pub(super) fn paso_por_campo(campo: &[u32], ancho: i32, celda: (i32, i32)) -> Op
 }
 
 /// Ruta completa desde `desde` hasta `hasta` siguiendo el campo de
-/// flujo (C1): el mismo contrato que `camino_hacia` (centros de
+/// flujo: el mismo contrato que `camino_hacia` (centros de
 /// celda, último waypoint exacto). `None` si no hay descenso.
 fn camino_por_campo(campo: &[u32], ancho: i32, desde: (i32, i32), hasta: Pos) -> Option<Vec<Pos>> {
     let meta = hasta.celda();
@@ -4105,7 +4105,7 @@ fn destino_huida(pos: (i32, i32), objetivo: (i32, i32)) -> (i32, i32) {
 
 /// Destino que pide la IA sin reacciones ni orden: el fijo por
 /// nombre o el lock del `Cercano`. Lo comparten el pre-paso de
-/// navegación (C1) y el steering, para no resolver dos veces.
+/// navegación y el steering, para no resolver dos veces.
 pub(super) fn destino_perseguir(
     entidad: &Entidad,
     pos_de: &TablaIds,

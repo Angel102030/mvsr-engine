@@ -29,7 +29,7 @@ pub struct RespawnDef {
 }
 
 /// Los cuerpos declarados en `objetivo` que mueren pagan `valor` al
-/// contador `var` (Corte 15).
+/// contador `var`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjetivoDef {
     pub defs: Vec<String>,
@@ -37,8 +37,8 @@ pub struct ObjetivoDef {
     pub valor: i64,
 }
 
-/// Condición de fin de partida (Corte 15; gramática compartida desde el
-/// reset): `cuando` es una `Condition` de `vocabulario`. MVS-R solo
+/// Condición de fin de partida: `cuando` es una `Condition` de
+/// `vocabulario`. MVS-R solo
 /// evalúa var/all/any/not; el faro rechaza cualquier otra capability.
 #[derive(Debug, Clone)]
 pub struct FinCondicion {
@@ -46,15 +46,15 @@ pub struct FinCondicion {
     pub mensaje: String,
 }
 
-/// Lo declarado en el manifiesto sobre cómo termina el juego
-/// (Corte 15). Sin bloques, el juego no declara fin.
+/// Lo declarado en el manifiesto sobre cómo termina el juego.
+/// Sin bloques, el juego no declara fin.
 #[derive(Debug, Clone, Default)]
 pub struct FinJuego {
     pub victoria: Option<FinCondicion>,
     pub derrota: Option<FinCondicion>,
 }
 
-/// Metadata de presentación ya extraída del contenido (Reset 5.4):
+/// Metadata de presentación ya extraída del contenido:
 /// el driver no relee `manifest.json` para sprites ni gfx.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Presentacion {
@@ -68,7 +68,7 @@ pub struct Presentacion {
     pub torretas_gfx: HashMap<String, String>,
     /// `gfx` por id de proyectil.
     pub proyectiles: HashMap<String, String>,
-    /// Glifo y color por id de spawn/plantilla (Reset 5.5).
+    /// Glifo y color por id de spawn/plantilla.
     pub glifos: HashMap<String, Glifo>,
     /// Nombre de presentación por id de spawn/plantilla: el panel
     /// y los drivers muestran «Lobo», no `lobo_01`; ausente = el id.
@@ -116,16 +116,16 @@ pub struct Glifo {
 pub struct Manifiesto {
     pub hz: u64,
     pub mundo: Mundo,
-    /// El cuerpo que maneja el humano (Corte 9). El manifiesto lo
+    /// El cuerpo que maneja el humano. El manifiesto lo
     /// declara por nombre (`"jugador": "<spawn-id>"`); sin declaración
     /// el juego no tiene jugador y los drivers no mandan input a nadie.
     pub jugador: Option<Id>,
-    /// Pago por cuerpos muertos del manifiesto (Corte 15).
+    /// Pago por cuerpos muertos del manifiesto.
     pub objetivo: Option<ObjetivoDef>,
     /// Respawns declarados (`"respawns"`): los atiende el servidor,
     /// no el Mundo (ver RespawnDef).
     pub respawns: Vec<RespawnDef>,
-    /// Condiciones de fin de partida declaradas (Corte 15).
+    /// Condiciones de fin de partida declaradas.
     pub fin: Option<FinJuego>,
     /// Texto que el juego enseña al jugador: el cliente lo muestra como
     /// ayuda y el estado lo publica.
@@ -147,7 +147,7 @@ pub struct Manifiesto {
 }
 
 impl Manifiesto {
-    /// El jugador declarado, si sigue vivo en el mundo (Corte 9).
+    /// El jugador declarado, si sigue vivo en el mundo.
     pub fn jugador_vivo(&self) -> Option<Id> {
         let id = self.jugador?;
         self.mundo
@@ -166,14 +166,14 @@ impl Manifiesto {
     }
 }
 
-/// Sector de fuego del punto, relativo al casco (Corte 6c-2).
+/// Sector de fuego del punto, relativo al casco.
 #[derive(Deserialize)]
 struct ArcoJson {
     centro: i32,
     apertura: i32,
 }
 
-/// Definición de var del manifiesto/spawn (Corte 7).
+/// Definición de var del manifiesto/spawn.
 #[derive(Deserialize)]
 struct VarDefJson {
     init: Option<i64>,
@@ -185,7 +185,7 @@ struct VarDefJson {
     al_cero_entidad: Option<crate::mundo::AlCeroEntidad>,
 }
 
-/// El bloque `bandas` del manifiesto (Corte 22): cadencia de think en
+/// El bloque `bandas` del manifiesto: cadencia de think en
 /// ticks, rangos y anclas. Valores por defecto a [4, 2, 16384, 8192, 2048].
 #[derive(Deserialize)]
 struct BandasDefJson {
@@ -234,7 +234,7 @@ struct TorretaJson {
     /// Cadencia de rotación del cañón (0..=1024; 0 = fijo al casco).
     #[serde(default)]
     giro: i32,
-    /// Selector de objetivo del punto (Corte 6c-3); ausente = el
+    /// Selector de objetivo del punto; ausente = el
     /// punto no apunta por sí solo (dispara solo por orden).
     #[serde(default)]
     objetivo: Option<Objetivo>,
@@ -303,7 +303,7 @@ struct Entrada {
     /// del modo (0 en Z, cima en el resto, que resuelve el `Mundo`).
     #[serde(default)]
     capa: Option<u16>,
-    /// Cruza capas por bordes no sellados (Corte 3).
+    /// Cruza capas por bordes no sellados.
     #[serde(default)]
     cruza_capas: bool,
     #[serde(default)]
@@ -370,7 +370,7 @@ struct Entrada {
     /// `"eyectar"` (default) o `"matar"`.
     #[serde(default)]
     transporte_al_morir: Option<crate::mundo::TransporteAlMorir>,
-    /// Camina el camino declarado en el manifiesto (Corte 10).
+    /// Camina el camino declarado en el manifiesto.
     #[serde(default)]
     seguir_ruta: bool,
     /// Anclado: el solape lo empuja al otro cuerpo, no a él (base fija
@@ -395,7 +395,7 @@ struct Entrada {
     /// Rozamiento por tick, fracción 1024.
     #[serde(default)]
     fric: i32,
-    /// Nombre de spawn o whitelist dinámica (Corte 6c-3).
+    /// Nombre de spawn o whitelist dinámica.
     #[serde(default)]
     perseguir: Option<Objetivo>,
     /// Dominios de paso del cuerpo: debe compartir alguno con la
@@ -429,7 +429,7 @@ struct Entrada {
     /// Recetas de la estación.
     #[serde(default)]
     recetas: Option<Vec<crate::mundo::RecetaEstacion>>,
-    /// HP del cuerpo (Corte 6a). Ausente = inmortal.
+    /// HP del cuerpo. Ausente = inmortal.
     #[serde(default)]
     hp: Option<i32>,
     /// Tope de HP; ausente = el `hp` inicial.
@@ -442,21 +442,21 @@ struct Entrada {
     /// explícito se respeta (la poza es terreno, no bloquea).
     #[serde(default = "radio_de_def", deserialize_with = "radio_desde_json")]
     radio: i32,
-    /// Puntos de disparo anclados al casco (Corte 6c-2).
+    /// Puntos de disparo anclados al casco.
     #[serde(default)]
     torretas: Vec<TorretaJson>,
-    /// Vars declaradas del cuerpo con su recorte `min`/`max` (Corte 7).
+    /// Vars declaradas del cuerpo con su recorte `min`/`max`.
     #[serde(default)]
     vars: Option<HashMap<String, VarDefJson>>,
-    /// Ítem declarado en `items` que este spawn representa (Corte 21);
+    /// Ítem declarado en `items` que este spawn representa;
     /// vínculo validado, el motor aún no lo interpreta.
     #[serde(default)]
     item: Option<String>,
-    /// Tags del spawn/def (Corte 22): material crudo para anclas
+    /// Tags del spawn/def: material crudo para anclas
     /// (`#tag`) y elección/señuelo. Deben ser strings no vacíos.
     #[serde(default)]
     tags: Option<Vec<String>>,
-    /// Ítems iniciales de la bolsa `principal` (reset containers). Es el
+    /// Ítems iniciales de la bolsa `principal`. Es el
     /// atajo legacy de `contenedores.principal.contents`; declarar los
     /// dos es error.
     #[serde(default)]
@@ -465,13 +465,13 @@ struct Entrada {
     /// `capacidad`, `equipo` y los ítems iniciales de cada uno.
     #[serde(default)]
     contenedores: Option<HashMap<String, ContenedorJson>>,
-    /// Bando declarado (C1); debe existir en `stocks`.
+    /// Bando declarado; debe existir en `stocks`.
     #[serde(default)]
     bando: Option<String>,
-    /// Recetas de producción (C3): qué puede producir este def.
+    /// Recetas de producción: qué puede producir este def.
     #[serde(default)]
     produce: Option<Vec<RecetaJson>>,
-    /// Glifo de presentación (Reset 5.5); viaja con `color`.
+    /// Glifo de presentación; viaja con `color`.
     #[serde(default)]
     symbol: Option<char>,
     /// Color RGB opaco del glifo; viaja con `symbol`.
@@ -488,7 +488,7 @@ struct Entrada {
     /// `cada` ticks. Validado duro (cantidad/cada > 0).
     #[serde(default)]
     genera: Option<GeneraJson>,
-    /// HP al transformarse en el sitio hacia esta def (morph P1).
+    /// HP al transformarse en el sitio hacia esta def.
     #[serde(default)]
     hp_al_transformar: crate::mundo::HpAlTransformar,
     /// Presentación leída del JSON crudo por `glifos_de`; se aceptan
@@ -682,7 +682,7 @@ struct ProyectilJson {
     #[serde(default)]
     gfx: Option<String>,
     /// Cadencia de viraje hacia el target (rumbo/tick) — guiado; ausente
-    /// = balístico (Corte 6b).
+    /// = balístico.
     #[serde(default)]
     guiado: Option<i32>,
     /// Rozamiento por tick, fracción 1024; ausente = 0.
@@ -695,14 +695,14 @@ struct ProyectilJson {
     /// proyectada sobre el rumbo del disparo; ausente = 0.
     #[serde(default)]
     hereda_velocidad: i32,
-    /// Componente vertical al nacer (Corte 3), unidades 1024 de
+    /// Componente vertical al nacer, unidades 1024 de
     /// altura por tick; ausente = 0 (o la derivada del blanco).
     #[serde(default)]
     vel_z_inicial: Option<i32>,
     /// Aceleración por tick hasta `vel` (opt-in); ausente = 0.
     #[serde(default)]
     acel: i32,
-    /// Colisión declarada (Corte 14): `todo` (default) ·
+    /// Colisión declarada: `todo` (default) ·
     /// `solo_objetivo` · `ninguna`.
     #[serde(default)]
     colision: crate::mundo::Colision,
@@ -721,11 +721,11 @@ struct ProyectilJson {
     /// ausente = sin variar.
     #[serde(default)]
     dispersion_vel: i32,
-    /// Medio-cono angular al nacer (Corte 1 shooter), 1/1024 de
+    /// Medio-cono angular al nacer, 1/1024 de
     /// vuelta; ausente = tiro recto. Incompatible con punto_llegada.
     #[serde(default)]
     dispersion_angulo: i32,
-    /// Var de escala de la puntería (Corte 2): nombre de una var de la
+    /// Var de escala de la puntería: nombre de una var de la
     /// entidad que dispara; ausente = ×1.
     #[serde(default)]
     dispersion_escala_var: Option<String>,
@@ -754,7 +754,7 @@ fn buscar_manifiesto(raiz: &PathBuf, id_juego: &str) -> Option<PathBuf> {
 }
 
 
-/// Huella estable del texto del manifiesto (purga):
+/// Huella estable del texto del manifiesto:
 /// FNV-1a de 64 bits sobre los bytes tal cual están en disco. El
 /// save la viaja y `cargar_sobre` exige que coincida con la del
 /// manifiesto destino (defs nunca dentro del save).
@@ -858,10 +858,10 @@ fn cargar_manifiesto_texto(
 ) -> anyhow::Result<Manifiesto> {
     let manifiesto_hash = huella_manifiesto(texto);
     let mut valor: serde_json::Value = serde_json::from_str(texto)?;
-    // B3 (purga): `_comentario` (convencion de documentacion
+    // `_comentario` (convencion de documentacion
     // en todo el contenido) se retira recursivamente antes de
     // deserializar para que nunca se confunda con una clave; las
-    // claves retiradas por la purga se rechazan abajo con error duro.
+    // claves retiradas se rechazan abajo con error duro.
     fn quitar_comentarios(v: &mut serde_json::Value) {
         match v {
             serde_json::Value::Object(mapa) => {
@@ -890,7 +890,7 @@ fn cargar_manifiesto_texto(
             );
         }
     }
-    // B3 (purga): las claves retiradas por P0/P1/P2 son error
+    // Las claves retiradas son error
     // duro de carga en cualquier seccion (no aviso del pase crudo):
     // el contrato ya no las acepta y fingir que cargan es la deriva
     // que el candado existe para cortar. `_comentario` ya salio
@@ -907,7 +907,7 @@ fn cargar_manifiesto_texto(
                 for clave in RETIRADAS {
                     if mapa.contains_key(*clave) {
                         anyhow::bail!(
-                            "{id_juego}: clave retirada '{clave}' en {ruta} (purga P0/P2)"
+                            "{id_juego}: clave retirada '{clave}' en {ruta}"
                         );
                     }
                 }
@@ -1311,7 +1311,7 @@ fn cargar_manifiesto_texto(
             }
         }
     }
-    // El camino del manifiesto (Corte 10): un solo camino por juego;
+    // El camino del manifiesto: un solo camino por juego;
     // los puntos deben estar dentro del mapa y fuera de las celdas
     // sólidas (el juego no puede querer un camino imposible).
     let ruta: Vec<Pos> = match valor.get("ruta") {
@@ -1342,7 +1342,7 @@ fn cargar_manifiesto_texto(
     };
     let hay_ruta = !ruta.is_empty();
     mundo = mundo.con_ruta(ruta);
-    // Plantillas de proyectil del manifiesto (Corte 6a); los ids
+    // Plantillas de proyectil del manifiesto; los ids
     // quedan a mano para validar el `ataque.proyectil` de las torretas.
     let mut plantillas_ids: HashSet<String> = HashSet::new();
     if let Some(crudo_defs) = valor.pointer("/proyectiles") {
@@ -1383,7 +1383,7 @@ fn cargar_manifiesto_texto(
         .with_context(|| format!("{id_juego}: el manifiesto debe traer 'spawn'"))?;
     let spawn: Spawn = serde_json::from_value(crudo.clone())
         .with_context(|| format!("{id_juego}: 'spawn' inválido"))?;
-    // Plantillas (Corte 8): defs engendrables solo por cron o
+    // Plantillas: defs engendrables solo por cron o
     // `Orden::Engendrar`. Mismo formato que spawn; se registran en el
     // mundo PERO no se engenderan al cargar.
     let plantillas_json: Vec<Entrada> = valor
@@ -1393,7 +1393,7 @@ fn cargar_manifiesto_texto(
         .with_context(|| format!("{id_juego}: 'plantillas' inválido"))?
         .unwrap_or_default();
     let glifos = glifos_de(id_juego, &plantillas_json, &spawn.entities)?;
-    // Tags por def (Corte 22): registro temprano — se fijan antes de
+    // Tags por def: registro temprano — se fijan antes de
     // crear spawns y registrarse queda igual post-clonado.
     let mut tags_spawn: HashMap<String, Vec<String>> = HashMap::new();
     for plantilla_entrada in plantillas_json.iter() {
@@ -1489,7 +1489,7 @@ fn cargar_manifiesto_texto(
         validar_al_cero_entidades(id_juego, &id, &cuerpo, &mundo, &defs_conocidas)?;
         mundo.engendrar_def(Pos::new(px, py), (vx, vy), &id, cuerpo);
     }
-    // El jugador declarado (Corte 9): el manifiesto lo nombra y el
+    // El jugador declarado: el manifiesto lo nombra y el
     // driver no adivina. Un nombre que no existe = error duro de
     // carga; sin declaración el juego no tiene jugador.
     let jugador = match valor.get("jugador") {
@@ -1510,7 +1510,7 @@ fn cargar_manifiesto_texto(
             Some(id)
         }
     };
-    // Bandas por def (Corte 22): distancia viva al ancla decide
+    // Bandas por def: distancia viva al ancla decide
     // cadencia de think; ausente o `false` → sin bandas (think cada tick).
     let jugador_nombre = valor
         .get("jugador")
@@ -1575,7 +1575,7 @@ fn cargar_manifiesto_texto(
         }
     }
     validar_bandos(id_juego, &mundo)?;
-    // El cron/objetivo/fin del manifiesto (Corte 15): acciones por
+    // El cron/objetivo/fin del manifiesto: acciones por
     // tick, muertes que pagan y condiciones de fin — cada entrada se
     // valida duro y las vars nombradas deben estar declaradas.
     let cron = armar_cron(id_juego, &valor, &vars_nombres, &mundo, &spawn_names)?;
@@ -1589,7 +1589,7 @@ fn cargar_manifiesto_texto(
     let respawns = armar_respawns(id_juego, &valor, &spawn_names)?;
     let fin = armar_fin(id_juego, &valor, &vars_nombres, &mundo)?;
     validar_censos(id_juego, &mundo, fin.as_ref(), &defs_conocidas)?;
-    // `dispersion_escala_var` (Corte 2): la plantilla nombra una var
+    // `dispersion_escala_var`: la plantilla nombra una var
     // del tirador; si el cuerpo no la declara, la escala nacería en
     // ×1 en silencio. Error duro por def, como `capas`. El
     // cruce incluye torretas de ítem: cada cuerpo con slot
@@ -1850,7 +1850,7 @@ fn validar_capas(id_juego: &str, contexto: &str, capas: &[CapaDef]) -> anyhow::R
 }
 
 /// Arma el cuerpo de un spawn def (compartido por `spawn` y
-/// `plantillas` — Corte 8): valida `avanza` (exige `giro` y
+/// `plantillas`): valida `avanza` (exige `giro` y
 /// `vel_max > 0`), objetivos de steering y vars; construye el
 /// `Cuerpo` del mundo.
 fn armar_cuerpo(
@@ -2809,7 +2809,7 @@ fn revisar_ataques_proyectil(
     Ok(())
 }
 
-/// Contrato de una plantilla de proyectil (Corte 6a): rango de
+/// Contrato de una plantilla de proyectil: rango de
 /// `guiado`/`fric`, área y canal de celdas; el resto ya lo validó
 /// serde.
 fn armar_proyectil(
@@ -3107,7 +3107,7 @@ fn compilar_dominios_ataque_en(
                     serde_json::Value::from(mascara),
                 );
             }
-            // Resolver único de dominios (P1): el área de este ataque
+            // Resolver único de dominios: el área de este ataque
             // hereda la máscara del ataque al compilar, no en runtime.
             if clave_padre == Some("ataque") {
                 if let Some(mascara) = mascara {
@@ -3477,7 +3477,7 @@ fn validar_al_cero_entidades(
 }
 
 /// Convierte las vars del manifiesto (globales o por cuerpo) al
-/// formato del núcleo (Corte 7): recorte `min <= init <= max` y
+/// formato del núcleo: recorte `min <= init <= max` y
 /// `min <= max` — fuera de rango, la carga es error duro.
 fn armar_vars(
     id_juego: &str,
@@ -3883,7 +3883,7 @@ fn cargar_tiles(
             }
         }
     }
-    // D-r2-2: el puente de autoría se cruza contra el catálogo;
+    // El puente de autoría se cruza contra el catálogo;
     // el compilador ya lo hacía, pero la validación del faro no.
     if let Some(crudo_ids) = valor.get("tile_ids") {
         let ids: std::collections::BTreeMap<String, String> =
@@ -3917,7 +3917,7 @@ fn id_tile_valido(id: &str) -> bool {
 }
 
 /// Carga las vars globales del manifiesto (definiciones + init) y
-/// valida que `hud_vars` solo nombre vars declaradas (Corte 7).
+/// valida que `hud_vars` solo nombre vars declaradas.
 fn cargar_vars_globales(
     id_juego: &str,
     mundo: crate::Mundo,
@@ -3951,7 +3951,7 @@ fn cargar_vars_globales(
     Ok(mundo.con_vars_globales(defs.into_iter().collect(), hud))
 }
 
-/// Carga los stocks por bando (C1): `stocks: {bando: {var: {init,min,max}}}`.
+/// Carga los stocks por bando: `stocks: {bando: {var: {init,min,max}}}`.
 /// Los bandos son los que el contenido puede usar; un `bando` de spawn
 /// que no exista aquí es error duro de carga.
 fn cargar_stocks(
@@ -4028,7 +4028,7 @@ fn cargar_equipos(
     Ok(mundo.con_equipos(por_bando))
 }
 
-/// Recetas de producción (C3): cada def productor declara qué
+/// Recetas de producción: cada def productor declara qué
 /// unidades puede producir, con coste en stocks, ticks y punto de
 /// reunión. Def producida desconocida o coste sin stock = error duro.
 fn armar_recetas(
@@ -4312,7 +4312,7 @@ fn validar_celda_en_mapa(
     Ok(())
 }
 
-/// Arma las reglas periódicas del manifiesto (Corte 15):
+/// Arma las reglas periódicas del manifiesto:
 /// forma corta `{cada_ticks, var, delta}` o regla con `cuando` y
 /// `hacer`. Las vars deben estar declaradas; `damage`/`heal` exigen
 /// `jugador` (el asiento). Capability no soportada = error duro.
@@ -4982,7 +4982,7 @@ fn validar_censos(
     Ok(())
 }
 
-/// Arma el pago por cuerpos muertos del manifiesto (Corte 15):
+/// Arma el pago por cuerpos muertos del manifiesto:
 /// defs conocidas (spawn o plantilla), `var` declarada en `vars` y
 /// `valor >= 0`.
 fn armar_objetivo(
@@ -5048,7 +5048,7 @@ fn armar_respawns(
     Ok(j.into_iter().map(|r| RespawnDef { def: r.id, ticks: r.ticks }).collect())
 }
 
-/// Arma las condiciones de fin de partida del manifiesto (Corte 15):
+/// Arma las condiciones de fin de partida del manifiesto:
 /// cada condición nombra una var declarada en `vars`.
 fn armar_fin(
     id_juego: &str,
@@ -7473,7 +7473,7 @@ mod pruebas {
 
     #[test]
     fn la_escala_de_un_item_con_emisor_exige_la_var_en_el_cuerpo() {
-        // Corte 2 (B2): la torreta materializada por ítem
+        // la torreta materializada por ítem
         // cuyo ataque apunta a una plantilla con escala exige la var
         // en el cuerpo que equipa el slot, no solo en torretas base.
         let ruta = std::env::temp_dir().join("mvsr-dispersion-escala-item");
@@ -7534,7 +7534,7 @@ mod pruebas {
 
     #[test]
     fn la_escala_de_dispersion_exige_la_var_en_el_cuerpo() {
-        // Corte 2 shooter: la plantilla nombra la var de escala del
+        // la plantilla nombra la var de escala del
         // tirador; si el cuerpo no la declara, nacería siempre en ×1
         // en silencio. Error duro en carga.
         let ruta = std::env::temp_dir().join("mvsr-dispersion-escala-sin-var");
@@ -7553,7 +7553,7 @@ mod pruebas {
 
     #[test]
     fn el_faro_valida_la_dispersion_angular() {
-        // Corte 1 shooter: el cono vive en 0..=512 (1/1024 de vuelta)
+        // el cono vive en 0..=512 (1/1024 de vuelta)
         // y muere mezclado con `punto_llegada` (manda el disco).
         use crate::mundo::Colision;
         let base = || ProyectilJson {

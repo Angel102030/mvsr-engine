@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab rayo: instantáneo y línea de visión",
-  "description": "Un tirador con ataque instantáneo `solo_objetivo` y objetivo cercano: el blanco detrás de la columna sólida nunca entra en lock (sin línea de visión) y sale ileso; el blanco visible por el hueco inferior recibe el rayo en el tick. Corte 3 shooter: el rayo cargado consume este mismo resolver. MVS-R.",
+  "description": "Un tirador con ataque instantáneo `solo_objetivo` y objetivo cercano: el blanco detrás de la columna sólida nunca entra en lock (sin línea de visión) y sale ileso; el blanco visible por el hueco inferior recibe el rayo en el tick. El rayo cargado consume este mismo resolver. MVS-R.",
   "tick_hz": 20,
   "seed": 5,
   "jugador": "tirador",

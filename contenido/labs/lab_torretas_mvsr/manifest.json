@@ -2,7 +2,7 @@
   "id": "lab_torretas_mvsr",
   "name": "Lab: torretas (MVS-R)",
   "version": "0.1.0",
-  "description": "Faro del Corte 6c-3: torre fija que apunta con lock a cosos que cazan al jugador + tanque de 3 torretas del caso de calibración (principal 360° + dos traseras 45° asimétricas) + jugador twin-stick (WASD + ratón). El misil perseguidor llegará en 6b.",
+  "description": "Torre fija que apunta con lock a cosos que cazan al jugador + tanque de 3 torretas del caso de calibración (principal 360° + dos traseras 45° asimétricas) + jugador twin-stick (WASD + ratón).",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,

@@ -2,7 +2,7 @@
   "id": "lab_td_mvsr",
   "name": "Lab: tower defense (MVS-R)",
   "version": "0.1.0",
-  "description": "Tower defense: el cristal, al final del camino, no se mueve; las oleadas caminan una ruta declarada (`ruta` en el manifiesto) desde el portal del noroeste hasta el cristal; el jugador (cuerpo `jugador`, twin-stick: WASD mueve y el ratón apunta) construye torres con clic (costo en créditos, Corte 7) que auto-disparan vía targeting del Corte 6c-3; no se construye sobre el camino (el motor lo rechaza). Victoria = limpiar todas las oleadas; derrota = cualquier coso llega al final del camino (toca el cristal).",
+  "description": "Tower defense: el cristal, al final del camino, no se mueve; las oleadas caminan una ruta declarada (`ruta` en el manifiesto) desde el portal del noroeste hasta el cristal; el jugador (cuerpo `jugador`, twin-stick: WASD mueve y el ratón apunta) construye torres con clic (costo en créditos) que auto-disparan con targeting; no se construye sobre el camino (el motor lo rechaza). Victoria = limpiar todas las oleadas; derrota = cualquier coso llega al final del camino (toca el cristal).",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,

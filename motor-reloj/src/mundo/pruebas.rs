@@ -2735,7 +2735,7 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
 
 #[test]
 fn el_auto_no_inventa_carga() {
-    // Purga: el warmup automático salió; la torreta
+    // El warmup automático no existe; la torreta
     // auto con `carga` declarada no acumula sola ni dispara
     // hasta el mínimo sin una orden `Cargar` del cliente.
     let ataque = AtaqueDef {
@@ -2802,7 +2802,7 @@ fn el_auto_no_inventa_carga() {
         .expect("el tirador vive")
         .torretas[0]
         .carga;
-    assert_eq!(carga, 0, "el auto no inventa carga (purga)");
+    assert_eq!(carga, 0, "el auto no inventa carga");
     let hp = mundo
         .entidades()
         .iter()
@@ -2815,8 +2815,8 @@ fn el_auto_no_inventa_carga() {
     );
 }
 #[test]
-fn el_presupuesto_de_area_corta_la_aplicacion_en_curso_c3() {
-    // C3 tras la purga: sin ganchos de muerte ya no hay cadena
+fn el_presupuesto_de_area_corta_la_aplicacion_en_curso() {
+    // Sin ganchos de muerte ya no hay cadena
     // contenido→área→muerte→área que la alimente, pero el
     // invariante queda: con la profundidad al tope,
     // `aplicar_area_bando` no aplica nada.
@@ -5211,7 +5211,7 @@ fn convertir_hereda_el_bando_del_original() {
         },
     );
     mundo.paso(&[]);
-    // Morph único (P1): la misma entidad se transforma en el
+    // Morph único: la misma entidad se transforma en el
     // sitio — conserva identidad y bando; el HP se conserva
     // (la incompleta no tenía hp y sigue sin tenerlo).
     let convertida = mundo
@@ -6158,9 +6158,9 @@ fn transicionar_reinicia_el_acumulador_de_generacion() {
 
 #[test]
 fn la_var_de_absorcion_absorbe_antes_que_el_hp_sin_regen() {
-    // Ruta B (P2): la def declara una capa sobre una var y el saldo
+    // La def declara una capa sobre una var y el saldo
     // vive en la entidad; absorbe primero, sin regen, y el area usa la
-    // misma puerta (absorcion uniforme, V3).
+    // misma puerta (absorcion uniforme).
     let mut mundo = Mundo::nuevo(5);
     let tanque_id = mundo.engendrar_def(
         Pos::new(2048, 2048),
@@ -6263,7 +6263,7 @@ fn la_var_de_absorcion_absorbe_antes_que_el_hp_sin_regen() {
 }
 #[test]
 fn la_absorcion_viaja_en_el_save_como_var() {
-    // Ruta B: el saldo de absorcion es una var ordinaria; viaja
+    // El saldo de absorcion es una var ordinaria; viaja
     // con las vars (v52 ya no escribe escudo/escudo_acum).
     let cuerpo = || Cuerpo {
         hp: Some(100),
@@ -6955,7 +6955,7 @@ fn puede_engendrar_usa_la_mascara_del_cuerpo() {
     assert!(!mundo.puede_engendrar("tierra", Pos::centro_celda(0, 0)));
 }
 
-// ---- Corte 8: spawn por cron + engendrado ----
+// ---- spawn por cron + engendrado ----
 
 #[test]
 fn engenderar_fracasos_y_engenderada_real() {
@@ -7194,7 +7194,7 @@ fn perseguir_cercano_re_elege_cuando_muere_la_presa() {
     );
 }
 
-// ---- Corte 14: proyectiles por ejes (objetivo · trayectoria · colisión) ----
+// ---- proyectiles por ejes (objetivo · trayectoria · colisión) ----
 
 /// Ejecuta un tiro y devuelve el mundo tras el vuelo del proyectil.
 fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>) -> Mundo {
@@ -7362,7 +7362,7 @@ fn solo_objetivo_atraviesa_muros_y_todo_no() {
 #[test]
 fn colision_solo_objetivo_sin_presa_no_choca_con_nada() {
     // `solo_objetivo` sin presa (cercano sin elegibles): el
-    // proyectil vuela transparente a todos (Corte 14).
+    // proyectil vuela transparente a todos.
     let mut mundo = disparo_en_ruta(
         Colision::SoloObjetivo,
         Some(Objetivo::Cercano {
@@ -7395,7 +7395,7 @@ fn colision_solo_objetivo_sin_presa_no_choca_con_nada() {
     );
 }
 
-// ---- Corte 6b: perseguidor (guiado por angular) ----
+// ---- perseguidor (guiado por angular) ----
 
 #[test]
 fn misil_guiado_vira_y_choca_con_su_target() {
@@ -8021,7 +8021,7 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
     mundo.engendrar_def(Pos::desde_celda(8, 10), (0, 0), "jabali", Cuerpo::nuevo());
     mundo.paso(&[]);
     assert_eq!(mundo.entidades()[0].torretas[0].rumbo, 512);
-    // Con la colisión barrida (Corte 15), la piedra llega hasta el
+    // Con la colisión barrida, la piedra llega hasta el
     // jabalí en el mismo tick: el proyectil muere por impacto y
     // el jabalí (sin hp) sobrevive — la evidencia de que disparó.
     assert!(
@@ -10715,7 +10715,7 @@ fn masa_chica_densa_empuja_a_la_grande_ligera() {
 #[test]
 fn el_cuerpo_anclado_no_recibe_empuje() {
     // El anclado no se mueve por el solape; el empuje entero lo
-    // carga el otro cuerpo (base fija del TD, Corte 9.2).
+    // carga el otro cuerpo (base fija del TD).
     let mut mundo = Mundo::nuevo(1);
     let anclado = mundo.engendrar_def(
         Pos::new(2048, 2048),
@@ -12069,7 +12069,7 @@ fn ordenes_de_id_inexistente_se_ignoran() {
     assert_eq!(mundo.entidades()[0].pos, Pos::new(0, 0));
 }
 
-// ── Rumbo/facing (Corte 6c-1) ──────────────────────────────
+// ── Rumbo/facing ──────────────────────────────
 
 #[test]
 fn rumbo_instantaneo_llega_al_deseado() {
@@ -12972,7 +12972,7 @@ fn carro_persegue_y_converge_al_objetivo() {
     );
 }
 
-// ---- Corte 19: el anillo de noticias ----
+// ---- el anillo de noticias ----
 
 #[test]
 fn muerte_por_hp_encola_noticia_y_seq_monotona() {
@@ -13090,7 +13090,7 @@ fn el_anillo_topa_en_64_y_seq_sigue() {
     assert_eq!(mundo.ultima_seq_noticia(), 70);
 }
 
-// ---- Corte 22: bandas de IA con promoción + histéresis ----
+// ---- bandas de IA con promoción + histéresis ----
 
 fn mundo_de_bandas(cristal: (i32, i32), ogro2: (i32, i32)) -> (Mundo, Id, Id) {
     let mut mundo = Mundo::nuevo(7);
@@ -15128,7 +15128,7 @@ fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
 
 #[test]
 fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
-    // Corte 1 shooter: `dispersion_angulo` rota la salida dentro del
+    // `dispersion_angulo` rota la salida dentro del
     // medio-cono declarado, simétrico, y con 0 el tiro es el
     // histórico bit a bit (sin consumir azar del stream).
     let mundo_con = |angulo: i32, disparos: usize, semilla: u64| {
@@ -15234,7 +15234,7 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
 
 #[test]
 fn el_bloom_sube_con_cada_disparo_escala_el_cono_y_decae_solo() {
-    // Corte 2 shooter: la regla de evento `disparo` suma calor a la
+    // la regla de evento `disparo` suma calor a la
     // var `precision` del tirador (scope propio), la escala multiplica
     // el cono al nacer, y la cuenta regresiva la devuelve al piso
     // cuando deja de disparar. Sin driver: todo es contenido.
@@ -15362,7 +15362,7 @@ fn el_bloom_sube_con_cada_disparo_escala_el_cono_y_decae_solo() {
 
 #[test]
 fn el_disparo_manual_con_torreta_tambien_suma_calor() {
-    // B1 Corte 2: la orden manual con torreta se resuelve por
+    // la orden manual con torreta se resuelve por
     // `pendientes`, no por el loop automático — el evento de disparo
     // (y por tanto el bloom) debe salir ahí también. El bloom del
     // jugador es el cliente principal de la regla.
@@ -15482,7 +15482,7 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
 
 #[test]
 fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
-    // B1 Corte 3: la orden manual a una torreta instantánea no busca
+    // la orden manual a una torreta instantánea no busca
     // plantilla en `pendientes` (no hay): el golpe sale por raycast
     // sobre el rumbo de la orden y el evento suma calor. Es el
     // camino del bot externo del shooter, que queda fuera del auto

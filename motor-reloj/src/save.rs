@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 67; // v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53 purga: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 67; // v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -43,7 +43,7 @@ pub struct SaveMvsr {
     pub siguiente_id: u32,
     pub rng_estado: u64,
     pub entidades: Vec<EntidadGuardada>,
-    /// Proyectiles en vuelo (Corte 6a). Ausente en v1/v2.
+    /// Proyectiles en vuelo. Ausente en v1/v2.
     #[serde(default)]
     pub proyectiles: Vec<ProyectilGuardado>,
     /// Plantillas de proyectil del manifiesto; viajan en el save para
@@ -122,7 +122,7 @@ where
 pub struct DropCeldaGuardada {
     pub x: i32,
     pub y: i32,
-    /// Planta del drop (v48+, Corte 2); ausente en v≤47 = cima al
+    /// Planta del drop (v48+); ausente en v≤47 = cima al
     /// cargar sobre el mapa. En 0 no serializa: la ausencia ya es 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capa: Option<u16>,
@@ -280,15 +280,15 @@ pub struct EntidadGuardada {
     /// Acumulador de la generación pasiva (v41+); ausente = 0.
     #[serde(default, skip_serializing_if = "es_cero_u32")]
     pub gen_acum: u32,
-    /// Escudo vigente (v44+); retirado en v52 (purga P2
-    /// ruta B): solo lectura para migrar saves viejos, nunca se
+    /// Escudo vigente (v44+); retirado en v52: solo lectura para
+    /// migrar saves viejos, nunca se
     /// escribe (la absorcion viaja como var de la entidad).
     #[serde(default, skip_serializing)]
     pub escudo: Option<i32>,
     #[serde(default, skip_serializing)]
     pub escudo_acum: i32,
     /// Resto fraccionario de la autorregen de HP (v45+); retirado
-    /// en v50 (purga): solo lectura para migrar saves
+    /// en v50: solo lectura para migrar saves
     /// viejos, nunca se escribe.
     #[serde(default, skip_serializing)]
     pub regen_hp_acum: i32,
@@ -450,7 +450,7 @@ pub struct ProyectilGuardado {
     pub y: i32,
     pub vx: i32,
     pub vy: i32,
-    /// Altura en unidades fijas (v49+, Corte 3): 1024 = una capa.
+    /// Altura en unidades fijas (v49+): 1024 = una capa.
     /// Ausente en v≤48 = centro de la cima al cargar sobre manifiesto.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub z: i32,
@@ -472,7 +472,7 @@ pub struct ProyectilGuardado {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bando_dueño: Option<String>,
     /// Víctima fijada por la IA al disparar (v6+; `None` = disparo por
-    /// orden). El perseguidor (Corte 6b) la usa.
+    /// orden). El perseguidor la usa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<u32>,
     /// Máscara de dominios del arma (v39+); ausente = sin filtro.
@@ -504,11 +504,11 @@ pub struct DefinicionGuardada {
     pub radio: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gfx: Option<String>,
-    /// Cadencia de viraje hacia el target (v8+: guiado — Corte 6b);
+    /// Cadencia de viraje hacia el target (v8+: guiado);
     /// ausente = balístico.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guiado: Option<i32>,
-    /// Colisión del proyectil (v11+, Corte 14): `todo` (default) ·
+    /// Colisión del proyectil (v11+): `todo` (default) ·
     /// `solo_objetivo` · `ninguna`.
     #[serde(default)]
     pub colision: crate::mundo::Colision,
@@ -520,7 +520,7 @@ pub struct DefinicionGuardada {
     /// aceleración por tick hasta `vel`; ausentes = sin rampa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vel_inicial: Option<i32>,
-    /// Componente vertical al nacer (v49+, Corte 3).
+    /// Componente vertical al nacer (v49+).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vel_z_inicial: Option<i32>,
     #[serde(default, skip_serializing_if = "es_cero")]
@@ -537,11 +537,11 @@ pub struct DefinicionGuardada {
     /// Dispersión de velocidad (v46+); ausente = sin variar.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub dispersion_vel: i32,
-    /// Medio-cono angular (Corte 1 shooter); ausente en saves viejos
+    /// Medio-cono angular; ausente en saves viejos
     /// = tiro recto.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub dispersion_angulo: i32,
-    /// Var de escala de la dispersión (Corte 2 shooter); ausente = ×1.
+    /// Var de escala de la dispersión; ausente = ×1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispersion_escala_var: Option<String>,
     /// Daño a la celda del muro que detiene el proyectil (v32).
@@ -1103,7 +1103,7 @@ impl SaveMvsr {
         );
         mundo.restaurar_revision(self.revision);
         mundo.ultimo_fin = self.fin.clone();
-        // C4 (purga): en standalone no hay spawn_defs; una
+        // En standalone no hay spawn_defs; una
         // entidad con estado FSM/genera vivo no puede avanzar sin
         // su def. Error duro nombrándola en vez de inercia silenciosa
         // (las entidades sin ese estado cargan con sus campos
@@ -1122,14 +1122,14 @@ impl SaveMvsr {
         Ok(mundo)
     }
 
-    /// Carga el save **sobre un mundo fresco del manifiesto** (Corte 11):
+    /// Carga el save **sobre un mundo fresco del manifiesto**:
     /// el manifiesto manda en mapa, camino, defs de spawn y
     /// cron; el save manda en estado (tick, rng, entidades). Un `tick`
     /// de cron igual al del save queda pendiente y dispara en el
     /// siguiente paso; uno pasado no se repite (sus spawns ya viajan en
     /// las entidades guardadas).
     pub fn cargar_sobre(&self, manifiesto: Mundo) -> anyhow::Result<Mundo> {
-        // (purga): el save es relativo al manifiesto; si trae
+        // El save es relativo al manifiesto; si trae
         // huella y no coincide con el destino, error duro.
         if !self.manifiesto_hash.is_empty()
             && self.manifiesto_hash != manifiesto.manifiesto_hash
@@ -1181,7 +1181,7 @@ impl SaveMvsr {
         {
             // Drops: pre-v48 no traían planta (vivían en la cima) y en
             // v48+ la capa se recorta a la pila del mapa destino,
-            // fusionando por pila si dos capas convergen (C2).
+            // fusionando por pila si dos capas convergen.
             let cima = mundo.capa_superior();
             let viejos = std::mem::take(&mut mundo.drops);
             let mut recortados: BTreeMap<(i32, i32, u16), Vec<ItemStack>> = BTreeMap::new();
@@ -1214,12 +1214,12 @@ impl SaveMvsr {
             .collect();
         for entidad in &mut mundo.entidades {
             let Some(cuerpo) = entidad.def.as_ref().and_then(|def| spawn_defs.get(def)) else {
-                // C4 (purga): sin la def en el manifiesto, el
+                // Sin la def en el manifiesto, el
                 // estado FSM/genera de la entidad no puede avanzar
                 // (quedaria inerte en silencio). Error duro con el
                 // nombre de la def, no no-op. Sin ese estado, la
                 // carga sigue con los campos serializados, como
-                // antes (el alcance de C4 es FSM/genera, no toda
+                // antes (el alcance es FSM/genera, no toda
                 // politica rehidratable).
                 if let Some(def) = &entidad.def {
                     if entidad.fsm_ticks > 0 || entidad.gen_acum > 0 {
@@ -1329,7 +1329,7 @@ impl SaveMvsr {
             mundo.reconciliar_torretas(id);
         }
         mundo.proyectiles = partes.proyectiles;
-        // Proyectiles (Corte 3): pre-v49 no traían altura —van al
+        // Proyectiles: pre-v49 no traían altura —van al
         // centro de la cima— y toda altura se recorta a la pila destino.
         {
             let cima = mundo.capa_superior();
@@ -2727,8 +2727,8 @@ mod pruebas {
     }
 
     #[test]
-    fn cargar_sobre_con_def_ausente_es_error_duro_c4() {
-        // C4 (purga): una entidad cuya def no existe en el
+    fn cargar_sobre_con_def_ausente_es_error_duro() {
+        // Una entidad cuya def no existe en el
         // manifiesto aborta la carga nombrándola; nada de politicas
         // inertes en silencio.
         let cuerpo_obrero = Cuerpo {
@@ -2763,8 +2763,8 @@ mod pruebas {
     }
 
     #[test]
-    fn cargar_standalone_con_estado_fsm_sin_def_es_error_duro_c4() {
-        // C4 (purga): en standalone, una entidad con fsm_ticks
+    fn cargar_standalone_con_estado_fsm_sin_def_es_error_duro() {
+        // En standalone, una entidad con fsm_ticks
         // vivo y sin spawn_defs no puede avanzar su FSM: error duro
         // nombrando la def, en vez de quedarse inerte.
         let mut mundo = Mundo::nuevo(1);
@@ -2808,7 +2808,7 @@ mod pruebas {
     }
 
     #[test]
-    fn cargar_sobre_con_hash_distinto_es_error_duro_d6() {
+    fn cargar_sobre_con_hash_distinto_es_error_duro() {
         let cuerpo_obrero = || Cuerpo {
             ..Cuerpo::nuevo()
         };
@@ -2828,7 +2828,7 @@ mod pruebas {
     }
 
     #[test]
-    fn cargar_sobre_con_hash_coincidente_carga_d6() {
+    fn cargar_sobre_con_hash_coincidente_carga() {
         let cuerpo_obrero = || Cuerpo {
             ..Cuerpo::nuevo()
         };

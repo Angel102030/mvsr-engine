@@ -42,7 +42,7 @@ struct TileAutor {
     /// Coste de vista por celda (visión atenuada); el binario no lo lleva.
     #[serde(default, rename = "costo_vista")]
     _costo_vista: Option<serde_json::Value>,
-    /// Resistencias por canal (C2); el binario no las lleva.
+    /// Resistencias por canal; el binario no las lleva.
     #[serde(default, rename = "resistencias")]
     _resistencias: Option<serde_json::Value>,
     /// Sprite de presentación de la celda; el binario no lo lleva.

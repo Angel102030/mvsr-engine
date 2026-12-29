@@ -242,7 +242,7 @@ impl Mundo {
     }
 
     /// ¿El borde vertical entre `z` y `z+1` en `(x, y)` deja *mirar*
-    /// a través (Corte 2)? Sellado solo si el tile superior es
+    /// a través? Sellado solo si el tile superior es
     /// `superficie` y ningún lado declara `conecta_capa` — la misma
     /// losa que cierra el paso de cuerpos, leída para la vista.
     pub(super) fn borde_no_sellado(&self, x: i32, y: i32, z: u16) -> bool {
@@ -264,7 +264,7 @@ impl Mundo {
         inf.map(|d| d.conecta_capa).unwrap_or(false) || sup.map(|d| d.conecta_capa).unwrap_or(false)
     }
 
-    /// Línea muestreada entre capas (Corte 2): las celdas XY
+    /// Línea muestreada entre capas: las celdas XY
     /// son el Bresenham de siempre en streaming (sin materializar, es
     /// ruta caliente de percepción/torretas) y la capa interpola
     /// entera por progreso. Cada muestra exige `ve` en su capa (y paga
@@ -471,7 +471,7 @@ impl Mundo {
         true
     }
 
-    /// Línea de visión entre capas (Corte 2): misma regla que
+    /// Línea de visión entre capas: misma regla que
     /// `linea_visible`, muestreando por planta con chequeo de borde.
     pub fn linea_visible_en(
         &self,
@@ -484,7 +484,7 @@ impl Mundo {
         self.linea_en(vista, desde, capa_desde, hasta, capa_hasta, None, false)
     }
 
-    /// Línea de visión entre capas con presupuesto (Corte 2).
+    /// Línea de visión entre capas con presupuesto.
     pub fn linea_visible_en_presupuesto(
         &self,
         vista: u64,
@@ -505,7 +505,7 @@ impl Mundo {
         )
     }
 
-    /// Línea de tiro entre capas (Corte 2): vista por planta y
+    /// Línea de tiro entre capas: vista por planta y
     /// paso físico por planta, como `linea_de_tiro` por la cima.
     pub fn linea_de_tiro_en(
         &self,
@@ -518,7 +518,7 @@ impl Mundo {
         self.linea_en(vista, desde, capa_desde, hasta, capa_hasta, None, true)
     }
 
-    /// Línea de tiro entre capas con presupuesto (Corte 2).
+    /// Línea de tiro entre capas con presupuesto.
     pub fn linea_de_tiro_en_presupuesto(
         &self,
         vista: u64,
@@ -763,8 +763,7 @@ pub(super) fn lado_cubos(entidades: &[Entidad]) -> i32 {
     lado
 }
 
-/// Cubos espaciales por bloque del mundo (C2, bloque
-/// C3): índice → cubo de su bloque. Se reconstruye por tick
+/// Cubos espaciales por bloque del mundo: índice → cubo de su bloque. Se reconstruye por tick
 /// desde las posiciones del paso; con miles de cuerpos, los
 /// escaneos por vecindario salen de aquí en vez de barrer todas
 /// las entidades.
@@ -829,7 +828,7 @@ fn rango_cubos_cercanos(
 }
 
 /// Llena `candidatos` con los índices de los cubos que tocan el disco
-/// del radio (C2) y devuelve `true`; con radio ilimitado o
+/// del radio y devuelve `true`; con radio ilimitado o
 /// astronómico limpia el buffer y devuelve `false` (barrido completo).
 /// El rango de bloques cubre todo centro a distancia ≤ radio del origen
 /// (puede traer vecinos fuera del disco, en los bordes del bloque: los

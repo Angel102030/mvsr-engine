@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab dispersión angular: abanico en tiro directo",
-  "description": "Un tirador con un proyectil de fuego directo (sin `punto_llegada`) cuyo nacimiento rota la dirección dentro de un cono simétrico (`dispersion_angulo`: 48/1024 de vuelta ≈ ±17°). El abanico se ensancha con la distancia: los perdigones que llegan lejos caen más abiertos que los cercanos. Corte 1 de la serie shooter; el disco de `dispersion` sigue siendo solo de tiro a punto. MVS-R.",
+  "description": "Un tirador con un proyectil de fuego directo (sin `punto_llegada`) cuyo nacimiento rota la dirección dentro de un cono simétrico (`dispersion_angulo`: 48/1024 de vuelta ≈ ±17°). El abanico se ensancha con la distancia: los perdigones que llegan lejos caen más abiertos que los cercanos. El disco de `dispersion` sigue siendo solo de tiro a punto. MVS-R.",
   "tick_hz": 20,
   "seed": 11,
   "jugador": "tirador",

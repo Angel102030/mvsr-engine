@@ -2,7 +2,7 @@
   "id": "lab_proyectiles_mvsr",
   "name": "Lab: proyectiles (MVS-R)",
   "version": "0.1.0",
-  "description": "Faro del Corte 6c-2 (jugador twin-stick: WASD mueve, ratón apunta el rumbo — 6c-1, dispara desde su punto de disparo): jugador con una piedra vs cosos con HP (ogro 1 hp, jabalí 1 hp, ogro2 2 hp): impacto cuerpo-cuerpo con dueño, ttl y despawn (engine mvsr, Corte 6a).",
+  "description": "Faro de proyectiles (jugador twin-stick: WASD mueve, ratón apunta el rumbo, dispara desde su punto de disparo): jugador con una piedra vs cosos con HP (ogro 1 hp, jabalí 1 hp, ogro2 2 hp): impacto cuerpo-cuerpo con dueño, ttl y despawn (engine mvsr).",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,
