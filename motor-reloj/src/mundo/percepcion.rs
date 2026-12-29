@@ -5,37 +5,23 @@
 use super::*;
 
 impl Mundo {
-    /// Máscara de dominios de la celda en `pos` y la capa del cuerpo
-    /// (trigger FSM por dominio): la del tile efectivo (con overrides
-    /// de casilla de esa entrada, como `Mundo::pasa`), o legacy (sin
-    /// máscara: todo menos sólido). Sin mapa, 0 (ningún trigger de
-    /// dominio cumple).
-    fn dominio_en(&self, pos: Pos, capa: u16) -> u64 {
+    /// Máscara de dominios de la celda en `pos` (trigger FSM por
+    /// dominio): la del tile efectivo, o legacy (sin máscara: todo
+    /// menos sólido). Sin mapa, 0 (ningún trigger de dominio cumple).
+    fn dominio_en(&self, pos: Pos) -> u64 {
         let Some(mapa) = self.mapa.as_ref() else {
             return 0;
         };
         let (x, y) = pos.celda();
-        if x < 0
-            || y < 0
-            || x >= mapa.ancho()
-            || y >= mapa.alto()
-            || capa as usize >= mapa.estratos()
-        {
+        if x < 0 || y < 0 || x >= mapa.ancho() || y >= mapa.alto() {
             return 0;
         }
-        match self
-            .tile_en_capa(x, y, capa)
-            .and_then(|id| self.tiles.get(&id))
-        {
+        match self.tile_actual(x, y).and_then(|id| self.tiles.get(&id)) {
             Some(def) => def
                 .pasa
-                .unwrap_or(if mapa.es_solida_en(x, y, capa as usize) {
-                    0
-                } else {
-                    u64::MAX
-                }),
+                .unwrap_or(if mapa.es_solida(x, y) { 0 } else { u64::MAX }),
             None => {
-                if mapa.es_solida_en(x, y, capa as usize) {
+                if mapa.es_solida(x, y) {
                     0
                 } else {
                     u64::MAX
@@ -95,7 +81,7 @@ impl Mundo {
                     CuandoFsm::Evento => false,
                     CuandoFsm::Timer(n) => entidad.fsm_ticks >= *n,
                     CuandoFsm::Dominio(mascara) => {
-                        self.dominio_en(entidad.pos, entidad.capa) & *mascara != 0
+                        self.dominio_en(entidad.pos) & *mascara != 0
                     }
                 };
                 if cumple {
@@ -137,7 +123,7 @@ impl Mundo {
             .iter()
             .map(|e| {
                 let (cx, cy) = e.pos.celda();
-                self.tile_en_capa(cx, cy, e.capa)
+                self.tile_actual(cx, cy)
             })
             .collect();
         for (entidad, tile_bajo) in self.entidades.iter_mut().zip(tiles_bajo) {
@@ -200,33 +186,6 @@ impl Mundo {
         .pasa(dominios, x, y)
     }
 
-    /// El mismo predicado de paso, en una capa concreta: fuera
-    /// de modo Z solo la cima tiene física, y esta capa la respeta
-    /// igual que `pasa`.
-    pub(crate) fn pasa_en(&self, dominios: u64, x: i32, y: i32, capa: u16) -> bool {
-        // Fuera del modo Z la única planta con física es la cima: una
-        // consulta pública por otra capa responde como la cima, bit a
-        // bit. El interno por capa sí distingue.
-        if !self.capas_z {
-            return self.pasa(dominios, x, y);
-        }
-        Terreno {
-            mapa: self.mapa.as_ref(),
-            casillas: &self.casillas,
-            tile_pasa: &self.tile_pasa,
-            tile_vista: &self.tile_vista,
-            pasa_densa: None,
-        }
-        .pasa_en(dominios, x, y, capa)
-    }
-
-    /// Tile efectivo en una capa: override de casilla de esa
-    /// entrada o el plano del mapa. Es el `tile_en` leído como
-    /// planta en modo Z.
-    pub fn tile_en_capa(&self, x: i32, y: i32, capa: u16) -> Option<u16> {
-        self.tile_en(x, y, capa)
-    }
-
     /// Único predicado de vista: ¿un cuerpo con esta máscara ve a
     /// través de la celda? Intersección con `vista` del tile; sin máscara
     /// manda `es_solida` (legacy/fallback).
@@ -241,37 +200,9 @@ impl Mundo {
         .ve(vista, x, y)
     }
 
-    /// ¿El borde vertical entre `z` y `z+1` en `(x, y)` deja *mirar*
-    /// a través? Sellado solo si el tile superior es
-    /// `superficie` y ningún lado declara `conecta_capa` — la misma
-    /// losa que cierra el paso de cuerpos, leída para la vista.
-    pub(super) fn borde_no_sellado(&self, x: i32, y: i32, z: u16) -> bool {
-        let Some(mapa) = self.mapa.as_ref() else {
-            return true;
-        };
-        if z as usize + 1 >= mapa.estratos() {
-            return false;
-        }
-        let sup = self
-            .tile_en_capa(x, y, z + 1)
-            .and_then(|id| self.tiles.get(&id));
-        if !sup.map(|d| d.superficie).unwrap_or(false) {
-            return true;
-        }
-        let inf = self
-            .tile_en_capa(x, y, z)
-            .and_then(|id| self.tiles.get(&id));
-        inf.map(|d| d.conecta_capa).unwrap_or(false) || sup.map(|d| d.conecta_capa).unwrap_or(false)
-    }
-
-    /// Línea muestreada entre capas: las celdas XY
-    /// son el Bresenham de siempre en streaming (sin materializar, es
-    /// ruta caliente de percepción/torretas) y la capa interpola
-    /// entera por progreso. Cada muestra exige `ve` en su capa (y paga
-    /// su `costo_vista` si hay presupuesto); al cambiar de capa en una
-    /// celda se exige que el borde vertical ahí no esté sellado.
-    /// Con `fisico`, cada muestra exige además no ser sólida en su capa.
-    fn asegurar_vista_tabla(&self, vista: u64, capa: u16, fisico: bool) {
+    /// Tabla densa de visibilidad por (máscara de vista, física): bits
+    /// por celda, construida una vez y reutilizada por cada LOS del tick.
+    fn asegurar_vista_tabla(&self, vista: u64, fisico: bool) {
         let Some(mapa) = self.mapa.as_ref() else {
             return;
         };
@@ -281,7 +212,7 @@ impl Mundo {
         }
         let (aw, ah) = (ancho as usize, alto as usize);
         let palabras = aw.div_ceil(64);
-        let clave = (vista, capa, fisico);
+        let clave = (vista, fisico);
         if self
             .vistas_tabla
             .borrow()
@@ -298,12 +229,11 @@ impl Mundo {
             pasa_densa: None,
         };
         let mut tabla = vec![0u64; ah * palabras];
-        let capa_usize = capa as usize;
         for y in 0..ah {
             let base = y * palabras;
             for x in 0..aw {
-                if terreno.ve_en(vista, x as i32, y as i32, capa)
-                    && (!fisico || !mapa.es_solida_en(x as i32, y as i32, capa_usize))
+                if terreno.ve(vista, x as i32, y as i32)
+                    && (!fisico || !mapa.es_solida(x as i32, y as i32))
                 {
                     tabla[base + (x >> 6)] |= 1u64 << (x & 63);
                 }
@@ -312,13 +242,11 @@ impl Mundo {
         self.vistas_tabla.borrow_mut().insert(clave, tabla);
     }
 
-    fn linea_en(
+    fn linea(
         &self,
         vista: u64,
         desde: (i32, i32),
-        capa_desde: u16,
         hasta: (i32, i32),
-        capa_hasta: u16,
         presupuesto: Option<i32>,
         fisico: bool,
     ) -> bool {
@@ -332,31 +260,18 @@ impl Mundo {
         let dx_abs = (hasta.0 - desde.0).abs();
         let dy_abs = (hasta.1 - desde.1).abs();
         let total = dx_abs.max(dy_abs);
-        let dz = capa_hasta as i32 - capa_desde as i32;
-        let capa_en = |i: i32| -> u16 {
-            if total == 0 {
-                return capa_desde;
-            }
-            let num = dz * i;
-            let off = if num >= 0 {
-                (num + total / 2) / total
-            } else {
-                -((-num + total / 2) / total)
-            };
-            (capa_desde as i32 + off) as u16
-        };
         let mut restante: Option<i64> = presupuesto.map(|p| p as i64);
-        // Misma capa: una tabla densa por máscara de vista evita resolver
+        // Una tabla densa por máscara de vista evita resolver
         // tile/sólido en cada celda de cada LOS (la mayoría de los ticks).
-        let vista_guard = if dz == 0 && self.mapa.is_some() {
-            self.asegurar_vista_tabla(vista, capa_desde, fisico);
+        let vista_guard = if self.mapa.is_some() {
+            self.asegurar_vista_tabla(vista, fisico);
             Some(self.vistas_tabla.borrow())
         } else {
             None
         };
         let vista_densa: Option<&[u64]> = vista_guard
             .as_ref()
-            .and_then(|g| g.get(&(vista, capa_desde, fisico)))
+            .and_then(|g| g.get(&(vista, fisico)))
             .map(|t| t.as_slice());
         let (ancho_v, alto_v, palabras_v) = self
             .mapa
@@ -366,28 +281,13 @@ impl Mundo {
                 (aw, m.alto() as usize, aw.div_ceil(64))
             })
             .unwrap_or((0, 0, 0));
-        // Vertical pura en la misma (x, y): no hay muestras XY del
-        // medio; se chequean todos los bordes entre ambas capas y
-        // luego ve/coste/físico en la celda destino de su capa.
         if total == 0 {
-            if dz != 0 {
-                let (lo, hi) = if capa_desde < capa_hasta {
-                    (capa_desde, capa_hasta)
-                } else {
-                    (capa_hasta, capa_desde)
-                };
-                for z in lo..hi {
-                    if !self.borde_no_sellado(desde.0, desde.1, z) {
-                        return false;
-                    }
-                }
-            }
-            if !terreno.ve_en(vista, desde.0, desde.1, capa_hasta) {
+            if !terreno.ve(vista, desde.0, desde.1) {
                 return false;
             }
             if let Some(r) = restante.as_mut() {
                 let costo = self
-                    .tile_en_capa(desde.0, desde.1, capa_hasta)
+                    .tile_actual(desde.0, desde.1)
                     .and_then(|id| self.tile_def(id))
                     .and_then(|def| def.costo_vista)
                     .unwrap_or(0) as i64;
@@ -398,7 +298,7 @@ impl Mundo {
             }
             if fisico
                 && let Some(mapa) = self.mapa.as_ref()
-                && mapa.es_solida_en(desde.0, desde.1, capa_hasta as usize)
+                && mapa.es_solida(desde.0, desde.1)
             {
                 return false;
             }
@@ -408,8 +308,7 @@ impl Mundo {
         let sy = if desde.1 < hasta.1 { 1 } else { -1 };
         let mut err = dx_abs - dy_abs;
         let (mut x, mut y) = desde;
-        let mut capa_prev = capa_desde;
-        for i in 1..=total {
+        for _ in 1..=total {
             let e2 = 2 * err;
             if e2 > -dy_abs {
                 err -= dy_abs;
@@ -418,19 +317,6 @@ impl Mundo {
             if e2 < dx_abs {
                 err += dx_abs;
                 y += sy;
-            }
-            let capa = if dz == 0 { capa_desde } else { capa_en(i) };
-            if dz != 0 && capa != capa_prev {
-                let (lo, hi) = if capa_prev < capa {
-                    (capa_prev, capa)
-                } else {
-                    (capa, capa_prev)
-                };
-                for z in lo..hi {
-                    if !self.borde_no_sellado(x, y, z) {
-                        return false;
-                    }
-                }
             }
             let visible = if let Some(tabla) = vista_densa {
                 if x < 0 || y < 0 || (x as usize) >= ancho_v || (y as usize) >= alto_v {
@@ -441,14 +327,14 @@ impl Mundo {
                     (tabla[i] >> (ux & 63)) & 1 != 0
                 }
             } else {
-                terreno.ve_en(vista, x, y, capa)
+                terreno.ve(vista, x, y)
             };
             if !visible {
                 return false;
             }
             if let Some(r) = restante.as_mut() {
                 let costo = self
-                    .tile_en_capa(x, y, capa)
+                    .tile_actual(x, y)
                     .and_then(|id| self.tile_def(id))
                     .and_then(|def| def.costo_vista)
                     .unwrap_or(0) as i64;
@@ -460,91 +346,19 @@ impl Mundo {
             if vista_densa.is_none()
                 && fisico
                 && let Some(mapa) = self.mapa.as_ref()
-                && mapa.es_solida_en(x, y, capa as usize)
+                && mapa.es_solida(x, y)
             {
                 return false;
             }
-            if dz != 0 {
-                capa_prev = capa;
-            }
         }
         true
-    }
-
-    /// Línea de visión entre capas: misma regla que
-    /// `linea_visible`, muestreando por planta con chequeo de borde.
-    pub fn linea_visible_en(
-        &self,
-        vista: u64,
-        desde: (i32, i32),
-        capa_desde: u16,
-        hasta: (i32, i32),
-        capa_hasta: u16,
-    ) -> bool {
-        self.linea_en(vista, desde, capa_desde, hasta, capa_hasta, None, false)
-    }
-
-    /// Línea de visión entre capas con presupuesto.
-    pub fn linea_visible_en_presupuesto(
-        &self,
-        vista: u64,
-        presupuesto: Option<i32>,
-        desde: (i32, i32),
-        capa_desde: u16,
-        hasta: (i32, i32),
-        capa_hasta: u16,
-    ) -> bool {
-        self.linea_en(
-            vista,
-            desde,
-            capa_desde,
-            hasta,
-            capa_hasta,
-            presupuesto,
-            false,
-        )
-    }
-
-    /// Línea de tiro entre capas: vista por planta y
-    /// paso físico por planta, como `linea_de_tiro` por la cima.
-    pub fn linea_de_tiro_en(
-        &self,
-        vista: u64,
-        desde: (i32, i32),
-        capa_desde: u16,
-        hasta: (i32, i32),
-        capa_hasta: u16,
-    ) -> bool {
-        self.linea_en(vista, desde, capa_desde, hasta, capa_hasta, None, true)
-    }
-
-    /// Línea de tiro entre capas con presupuesto.
-    pub fn linea_de_tiro_en_presupuesto(
-        &self,
-        vista: u64,
-        presupuesto: Option<i32>,
-        desde: (i32, i32),
-        capa_desde: u16,
-        hasta: (i32, i32),
-        capa_hasta: u16,
-    ) -> bool {
-        self.linea_en(
-            vista,
-            desde,
-            capa_desde,
-            hasta,
-            capa_hasta,
-            presupuesto,
-            true,
-        )
     }
 
     /// ¿La celda `hasta` es visible desde `desde` con esta máscara? El
     /// origen no es obstáculo; el destino sí. Bresenham de celdas, sin
     /// geometría de radios: lo usan la percepción y la línea de tiro.
     pub fn linea_visible(&self, vista: u64, desde: (i32, i32), hasta: (i32, i32)) -> bool {
-        let cima = self.capa_superior();
-        self.linea_visible_en(vista, desde, cima, hasta, cima)
+        self.linea(vista, desde, hasta, None, false)
     }
 
     /// Línea de visión con presupuesto de atenuación (visión
@@ -560,8 +374,7 @@ impl Mundo {
         desde: (i32, i32),
         hasta: (i32, i32),
     ) -> bool {
-        let cima = self.capa_superior();
-        self.linea_visible_en_presupuesto(vista, presupuesto, desde, cima, hasta, cima)
+        self.linea(vista, desde, hasta, presupuesto, false)
     }
 
     /// Línea de tiro (+): el blanco debe verse (`ve`) y el
@@ -569,7 +382,7 @@ impl Mundo {
     /// puede bloquear vista sin bloquear balas, o al revés; la oferta
     /// exige ambas para no mentir.
     pub fn linea_de_tiro(&self, vista: u64, desde: (i32, i32), hasta: (i32, i32)) -> bool {
-        self.linea_de_tiro_presupuesto(vista, None, desde, hasta)
+        self.linea(vista, desde, hasta, None, true)
     }
 
     /// Línea de tiro con presupuesto de vista del tirador (visión
@@ -581,8 +394,7 @@ impl Mundo {
         desde: (i32, i32),
         hasta: (i32, i32),
     ) -> bool {
-        let cima = self.capa_superior();
-        self.linea_de_tiro_en_presupuesto(vista, presupuesto, desde, cima, hasta, cima)
+        self.linea(vista, desde, hasta, presupuesto, true)
     }
 
     /// Estado para el borde: posiciones cuantizadas a celda (piso),

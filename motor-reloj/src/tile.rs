@@ -107,13 +107,13 @@ pub enum AccionOferta {
         set: Option<i64>,
         #[serde(default)]
         add: Option<i64>,
-        /// Capa de la pila; ausente = cima.
+        /// Entrada de la pila; ausente = cima.
         #[serde(default)]
         entrada: Option<u16>,
     },
     SetTile {
         tile: String,
-        /// Capa de la pila; ausente = cima.
+        /// Entrada de la pila; ausente = cima.
         #[serde(default)]
         entrada: Option<u16>,
     },
@@ -149,19 +149,6 @@ pub struct TileDef {
     /// como `formato_mapa::FLAG_SOLIDO` en el plano de flags.
     #[serde(default)]
     pub blocks: bool,
-    /// Superficie de su capa (modo Z): la celda apoya a un cuerpo
-    /// en esta capa y **cierra el borde vertical con la inferior**
-    /// salvo conector. Es la losa: un solo tile visto desde arriba
-    /// (piso) y desde abajo (techo). `superficie && blocks` es error
-    /// duro de carga; usarla sin `capas_z` también.
-    #[serde(default, skip_serializing_if = "es_falso")]
-    pub superficie: bool,
-    /// Conector de capa (modo Z): abre el borde vertical entre
-    /// esta capa y la adyacente. Concepto general del motor; que el
-    /// contenido lo nombre escalera, hueco o rampa es ficción suya.
-    /// Usarlo sin `capas_z` es error duro de carga.
-    #[serde(default, skip_serializing_if = "es_falso")]
-    pub conecta_capa: bool,
     /// Dominios de paso. Si están, la celda solo pasa a los cuerpos
     /// que comparten alguno; ausente = usa `blocks` (legacy).
     #[serde(default, skip_serializing_if = "Option::is_none")]

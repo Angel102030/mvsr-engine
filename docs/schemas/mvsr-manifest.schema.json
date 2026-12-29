@@ -41,11 +41,6 @@
       "minimum": 0,
       "default": 0
     },
-    "capas_z": {
-      "type": "boolean",
-      "default": false,
-      "description": "Modo capas Z: los estratos del mapa son plantas simultáneas y cada cuerpo vive en su capa (`capa` en el spawn). Exige `mapa` y el catálogo `tiles`/`tile_ids`. Ausente = modo pila legacy: los estratos se apilan en una sola celda y manda la cima."
-    },
     "dominios": {
       "type": "array",
       "minItems": 1,
@@ -88,16 +83,6 @@
             "type": "boolean",
             "default": false,
             "description": "Compila el flag SOLIDO del .map.bin. Fallback legacy: un tile con `dominios` no declara `blocks`."
-          },
-          "superficie": {
-            "type": "boolean",
-            "default": false,
-            "description": "Superficie de su capa (solo con `capas_z`): apoya a un cuerpo en esta capa y cierra el borde vertical con la inferior salvo conector. `superficie` con `blocks` es error de carga."
-          },
-          "conecta_capa": {
-            "type": "boolean",
-            "default": false,
-            "description": "Conector de capa (solo con `capas_z`): abre el borde vertical entre esta capa y la adyacente. El contenido lo nombra escalera/rampa/hueco; el motor solo conoce el borde."
           },
           "dominios": {
             "type": "array",
@@ -534,10 +519,6 @@
             "default": 0,
             "description": "Fracción 0..=1024 de la componente de la velocidad del lanzador sobre el rumbo del disparo que se suma a la magnitud inicial al nacer: 0 = vuelo absoluto (histórico); no cambia la dirección. Se aplica antes de guiado/rampa/rozamiento."
           },
-          "vel_z_inicial": {
-            "type": "integer",
-            "description": "Componente vertical al nacer en unidades 1024 de altura por tick: sin gravedad, la velocidad vertical se conserva hasta fricción/TTL/impacto. Ausente = 0, salvo disparo con blanco en otra capa, que deriva su vz del intercepto."
-          },
           "acel": {
             "type": "integer",
             "minimum": 0,
@@ -677,17 +658,6 @@
                 "minItems": 2,
                 "maxItems": 2
               },
-              "capa": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 15,
-                "description": "Capa de nacimiento (solo con `capas_z`): planta discreta del cuerpo al nacer, dentro de la pila del mapa. Ausente en modo Z = 0 (planta baja)."
-              },
-              "cruza_capas": {
-                "type": "boolean",
-                "default": false,
-                "description": "Puede cruzar capas por bordes no sellados sin conector (solo con `capas_z`); el terrestre solo cruza por conectores."
-              },
               "vel": {
                 "type": "array",
                 "items": {
@@ -765,7 +735,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "default": 1,
-                "description": "Volumen que consume esta unidad al embarcar en un vehículo (superficie de transporte). Un tanque declara más que cualquier camión y nunca cabe."
+                "description": "Volumen que consume esta unidad al embarcar en un vehículo (capacidad de transporte). Un tanque declara más que cualquier camión y nunca cabe."
               },
               "capacidad_volumen": {
                 "type": "integer",
@@ -1393,8 +1363,6 @@
         "properties": {
           "id": { "type": "string" },
           "pos": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
-          "capa": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de nacimiento de la plantilla (solo con `capas_z`); ausente = default del modo al engendrar." },
-          "cruza_capas": { "type": "boolean", "default": false, "description": "Puede cruzar capas por bordes no sellados sin conector (solo con `capas_z`)." },
           "genera": {
             "type": "object",
             "required": ["stock", "cantidad", "cada"],
@@ -1749,7 +1717,7 @@
       "type": "object",
       "required": ["radio", "cada_ticks", "efectos"],
       "additionalProperties": false,
-      "description": "Campo de efecto móvil (v64): cada `cada_ticks` ticks aplica los `efectos` a los cuerpos sin `sin_efectos` dentro de `radio` (unidades 1024) en su misma capa.",
+      "description": "Campo de efecto móvil (v64): cada `cada_ticks` ticks aplica los `efectos` a los cuerpos sin `sin_efectos` dentro de `radio` (unidades 1024) a su alrededor.",
       "properties": {
         "radio": { "type": "integer", "minimum": 1 },
         "cada_ticks": { "type": "integer", "minimum": 1 },
@@ -2050,7 +2018,7 @@
         "var": { "type": "string" },
         "set": { "type": "integer" },
         "add": { "type": "integer" },
-        "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de la pila: índice de estrato del mapa; ausente = cima." }
+        "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Entrada de la pila: índice de estrato del mapa; ausente = cima." }
       },
       "oneOf": [{ "required": ["set"] }, { "required": ["add"] }],
       "not": { "required": ["set", "add"] }
@@ -2065,7 +2033,7 @@
         "x": { "type": "integer" },
         "y": { "type": "integer" },
         "tile": { "type": "string", "description": "Id canónico declarado en `tiles`." },
-        "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de la pila: índice de estrato del mapa; ausente = cima." }
+        "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Entrada de la pila: índice de estrato del mapa; ausente = cima." }
       }
     },
     "accionSetTilesBarrido": {
@@ -2077,7 +2045,7 @@
         "action": { "const": "set_tile" },
         "si_tile": { "type": "string", "description": "Id canónico del tile actual que filtra el barrido." },
         "tile": { "type": "string", "description": "Id canónico destino." },
-        "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de la pila: índice de estrato del mapa; ausente = cima." }
+        "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Entrada de la pila: índice de estrato del mapa; ausente = cima." }
       }
     },
     "accionSpawnEntity": {
@@ -2114,7 +2082,7 @@
             "var": { "type": "string" },
             "set": { "type": "integer" },
             "add": { "type": "integer" },
-            "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de la pila: índice de estrato del mapa; ausente = cima." }
+            "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Entrada de la pila: índice de estrato del mapa; ausente = cima." }
           },
           "oneOf": [{ "required": ["set"] }, { "required": ["add"] }],
           "not": { "required": ["set", "add"] }
@@ -2126,7 +2094,7 @@
           "properties": {
             "action": { "const": "set_tile" },
             "tile": { "type": "string", "description": "Id canónico declarado en `tiles`." },
-            "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de la pila: índice de estrato del mapa; ausente = cima." }
+            "entrada": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Entrada de la pila: índice de estrato del mapa; ausente = cima." }
           }
         }
       ]

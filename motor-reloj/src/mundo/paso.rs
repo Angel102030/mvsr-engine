@@ -124,7 +124,7 @@ impl Mundo {
         }])
     }
 
-    /// Igual que `paso_set_tile`, pero sobre una capa concreta.
+    /// Igual que `paso_set_tile`, pero sobre una entrada de la pila.
     pub fn paso_set_tile_en(
         &mut self,
         x: i32,
@@ -513,7 +513,7 @@ impl Mundo {
                     }
                 }
                 Orden::MoverA { id, destino } => {
-                    let Some((idx, origen, capa_origen, dominios, radio_cuerpo, cruza_libre)) = self
+                    let Some((idx, origen, dominios, radio_cuerpo)) = self
                         .entidades
                         .iter()
                         .enumerate()
@@ -522,38 +522,15 @@ impl Mundo {
                             (
                                 i,
                                 entidad.pos,
-                                entidad.capa,
                                 entidad.dominios,
                                 self.radio_efectiva(entidad),
-                                entidad.cruza_capas,
                             )
                         })
                     else {
                         continue;
                     };
-                    let capa_destino = self.resolver_capa_destino(destino.capa, capa_origen);
-                    // En modo Z el camino es 3D; fuera de él, el
-                    // de siempre envuelto en la capa vigente (la cima).
-                    let camino_resuelto: Option<Vec<PosCapa>> = if self.capas_z {
-                        self.camino_hacia_capa(
-                            origen,
-                            capa_origen,
-                            destino.pos,
-                            capa_destino,
-                            dominios,
-                            radio_cuerpo,
-                            cruza_libre,
-                        )
-                    } else {
-                        self.camino_hacia(origen, destino.pos, dominios, radio_cuerpo)
-                            .map(|camino| {
-                                camino
-                                    .into_iter()
-                                    .map(|pos| PosCapa::new(pos, capa_origen))
-                                    .collect()
-                            })
-                    };
-                    let Some(camino) = camino_resuelto else {
+                    let Some(camino) = self.camino_hacia(origen, *destino, dominios, radio_cuerpo)
+                    else {
                         continue;
                     };
                     // Sin poblar el campo fino por orden: en mapas
@@ -701,7 +678,6 @@ impl Mundo {
                                     }
                                 }
                                 candidatos.sort();
-                                let z_nac = self.z_de_capa(origen.capa);
                                 let mut golpe_objetivo = None;
                                 for (_, objetivo) in candidatos {
                                     let libre = match self.mapa.as_ref() {
@@ -712,12 +688,7 @@ impl Mundo {
                                                 .find(|e| e.id == objetivo)
                                                 .expect("candidato vivo");
                                             celda_solida_en_trayecto_en(
-                                                mapa,
-                                                &nac,
-                                                &ent.pos,
-                                                256,
-                                                z_nac,
-                                                self.z_de_capa(ent.capa),
+                                                mapa, &nac, &ent.pos, 256,
                                             )
                                             .is_none()
                                         }
@@ -891,8 +862,6 @@ impl Mundo {
                                 pos: origen.pos,
                                 origen: Some(origen.pos),
                                 vel,
-                                z: self.z_de_capa(origen.capa),
-                                vz: plantilla.vel_z_inicial.unwrap_or(0),
                                 danio: plantilla.danio,
                                 canal: plantilla.canal.clone(),
                                 ttl: plantilla.ttl,
@@ -977,12 +946,7 @@ impl Mundo {
                 Orden::UsarItem { id, item } => {
                     self.usar_item(*id, item);
                 }
-                Orden::Engendrar {
-                    def,
-                    pos,
-                    bando,
-                    capa,
-                } => {
+                Orden::Engendrar { def, pos, bando } => {
                     // Lo construido por el jugador no puede nacer sobre el
                     // camino: el juego decide qué es ganar, no
                     // el motor — pero el camino es datos y la orden no lo
@@ -994,10 +958,7 @@ impl Mundo {
                     {
                         continue;
                     }
-                    let engendrado = match capa {
-                        Some(capa) => self.engendrar_en_capa(def, *pos, *capa),
-                        None => self.engendrar_por_def(def, *pos),
-                    };
+                    let engendrado = self.engendrar_por_def(def, *pos);
                     if let Some(id) = engendrado {
                         if let Some(bando) = bando
                             && let Some(entidad) = self.entidades.iter_mut().find(|e| e.id == id)
@@ -1055,7 +1016,6 @@ impl Mundo {
             let vista = self.entidades[i].vista;
             let presupuesto_vista = self.entidades[i].vista_presupuesto;
             let origen_celda = (origen.0.div_euclid(1024), origen.1.div_euclid(1024));
-            let capa_origen = self.entidades[i].capa;
             // Con `radio`, el lock se suelta al salir del alcance; sin
             // radio se retiene hasta la muerte (comportamiento previo).
             // Un cuerpo con máscara además exige LOS, con la
@@ -1079,28 +1039,13 @@ impl Mundo {
                     let dy = *y as i64 - origen.1 as i64;
                     let dist2 = dx * dx + dy * dy;
                     let en_radio = radio.is_none_or(|r| dist2 <= (r as i64) * (r as i64));
-                    let capa_lock = if self.capas_z {
-                        self.entidades[i].memoria.objetivo.and_then(|lock| {
-                            self.indice_por_id(lock)
-                                .and_then(|idx| self.entidades.get(idx))
-                                .map(|e| e.capa)
-                        })
-                    } else {
-                        Some(self.capa_superior())
-                    };
-                    let visible = (vista == 0
-                        && presupuesto_vista.is_none()
-                        && (!self.capas_z || capa_lock == Some(capa_origen)))
-                        || capa_lock.is_some_and(|capa_lock| {
-                            self.linea_visible_en_presupuesto(
-                                vista,
-                                presupuesto_vista,
-                                origen_celda,
-                                capa_origen,
-                                ((*x).div_euclid(1024), (*y).div_euclid(1024)),
-                                capa_lock,
-                            )
-                        });
+                    let visible = (vista == 0 && presupuesto_vista.is_none())
+                        || self.linea_visible_presupuesto(
+                            vista,
+                            presupuesto_vista,
+                            origen_celda,
+                            ((*x).div_euclid(1024), (*y).div_euclid(1024)),
+                        );
                     (en_radio, visible)
                 }
                 None => (false, false),
@@ -1134,16 +1079,12 @@ impl Mundo {
                 // evita una asignación por cuerpo y tick.
                 let excluido: [Id; 0] = [];
                 let visible = |entidad: &Entidad| {
-                    (vista == 0
-                        && presupuesto_vista.is_none()
-                        && (!self.capas_z || entidad.capa == capa_origen))
-                        || self.linea_visible_en_presupuesto(
+                    (vista == 0 && presupuesto_vista.is_none())
+                        || self.linea_visible_presupuesto(
                             vista,
                             presupuesto_vista,
                             origen_celda,
-                            capa_origen,
                             entidad.pos.celda(),
-                            entidad.capa,
                         )
                 };
                 elegir_cercano(
@@ -1187,7 +1128,6 @@ impl Mundo {
             };
             let vista = self.entidades[i].vista;
             let presupuesto_vista = self.entidades[i].vista_presupuesto;
-            let capa_origen = self.entidades[i].capa;
             let origen = pos_de[&self_id];
             let origen_celda = (origen.0.div_euclid(1024), origen.1.div_euclid(1024));
             // Un blanco que mutó a `sin_blanco` deja de serlo al instante:
@@ -1211,28 +1151,13 @@ impl Mundo {
                     let dist2 = dx * dx + dy * dy;
                     let en_radio = radio_percibe
                         .is_none_or(|radio| dist2 <= (radio as i64) * (radio as i64));
-                    let capa_lock = if self.capas_z {
-                        self.entidades[i].memoria.objetivo.and_then(|lock| {
-                            self.indice_por_id(lock)
-                                .and_then(|idx| self.entidades.get(idx))
-                                .map(|e| e.capa)
-                        })
-                    } else {
-                        Some(self.capa_superior())
-                    };
-                    let visible = (vista == 0
-                        && presupuesto_vista.is_none()
-                        && (!self.capas_z || capa_lock == Some(capa_origen)))
-                        || capa_lock.is_some_and(|capa_lock| {
-                            self.linea_visible_en_presupuesto(
-                                vista,
-                                presupuesto_vista,
-                                origen_celda,
-                                capa_origen,
-                                (x.div_euclid(1024), y.div_euclid(1024)),
-                                capa_lock,
-                            )
-                        });
+                    let visible = (vista == 0 && presupuesto_vista.is_none())
+                        || self.linea_visible_presupuesto(
+                            vista,
+                            presupuesto_vista,
+                            origen_celda,
+                            (x.div_euclid(1024), y.div_euclid(1024)),
+                        );
                     (en_radio, visible)
                 }
                 None => (false, false),
@@ -1266,19 +1191,12 @@ impl Mundo {
                 // evita una asignación por cuerpo y tick.
                 let excluido: [Id; 0] = [];
                 let visible = |entidad: &Entidad| {
-                    (vista == 0
-                        && presupuesto_vista.is_none()
-                        && (!self.capas_z || entidad.capa == capa_origen))
-                        || self.linea_visible_en_presupuesto(
+                    (vista == 0 && presupuesto_vista.is_none())
+                        || self.linea_visible_presupuesto(
                             vista,
                             presupuesto_vista,
                             origen_celda,
-                            capa_origen,
-                            (
-                                entidad.pos.x.div_euclid(1024),
-                                entidad.pos.y.div_euclid(1024),
-                            ),
-                            entidad.capa,
+                            entidad.pos.celda(),
                         )
                 };
                 elegir_cercano(
@@ -1417,8 +1335,8 @@ impl Mundo {
                 };
                 let ultimo = indice + 1 == self.entidades[i].camino.len();
                 let umbral = radio + if ultimo { 0 } else { 512 };
-                let dx = punto.pos.x as i64 - self.entidades[i].pos.x as i64;
-                let dy = punto.pos.y as i64 - self.entidades[i].pos.y as i64;
+                let dx = punto.x as i64 - self.entidades[i].pos.x as i64;
+                let dy = punto.y as i64 - self.entidades[i].pos.y as i64;
                 let dist_actual = isqrt(dx * dx + dy * dy);
                 // Pasada (combate aéreo Z0): un cuerpo con piso no
                 // puede detenerse en el waypoint — a velocidad de
@@ -1437,28 +1355,6 @@ impl Mundo {
                         && dist_actual <= radio + 2 * mag
                 };
                 if dist_actual <= umbral || pasado {
-                    // Waypoint alcanzado: si el camino cambia de
-                    // capa aquí —un conector, por construcción del A*—
-                    // el cuerpo cambia de planta en el acto y sigue. La
-                    // celda destino se re-chequea en su planta: un
-                    // override pudo volverla sólida desde que el camino
-                    // se trazó, y cruzar ahí sería atravesar un muro.
-                    if punto.capa != CAPA_ACTUAL && punto.capa != self.entidades[i].capa {
-                        let capa_destino = self.capa_acotada(punto.capa);
-                        let (dcx, dcy) = punto.pos.celda();
-                        if !self.pasa_en(self.entidades[i].dominios, dcx, dcy, capa_destino)
-                            || !self.borde_para_cuerpo(
-                                dcx,
-                                dcy,
-                                capa_destino.min(self.entidades[i].capa),
-                                self.entidades[i].cruza_capas,
-                            )
-                        {
-                            indice = self.entidades[i].camino.len();
-                            break;
-                        }
-                        self.entidades[i].capa = capa_destino;
-                    }
                     indice += 1;
                     continue;
                 }
@@ -1475,17 +1371,11 @@ impl Mundo {
                 // por tick salía más cara que el camino.
                 while destino_idx < limite && dist_actual <= 4 * 1024 {
                     let siguiente = self.entidades[i].camino[destino_idx + 1];
-                    // El suavizado nunca salta de planta: la
-                    // recta solo vale dentro de la capa vigente.
-                    if siguiente.capa != self.entidades[i].capa {
-                        break;
-                    }
                     if self.recta_pasa_con(
                         self.entidades[i].pos,
-                        siguiente.pos,
+                        siguiente,
                         self.entidades[i].dominios,
                         radio as i32,
-                        self.entidades[i].capa,
                         &anclados_nav,
                     ) {
                         destino_idx += 1;
@@ -1497,7 +1387,7 @@ impl Mundo {
                 // Un `MoverA` explícito manda sobre el steering autónomo:
                 // la reacción `quieto` solo deja sin destino a la IA que
                 // decide por su cuenta, no congela un camino ordenado.
-                scratch.destino_camino[i] = Some((elegido.pos.x, elegido.pos.y));
+                scratch.destino_camino[i] = Some((elegido.x, elegido.y));
                 indice = destino_idx;
                 break;
             }
@@ -1577,10 +1467,7 @@ impl Mundo {
                         Intencion::Perseguir { .. } | Intencion::Volver
                     )
                 };
-                // En modo Z el campo sembrado es el de la cima (2D): no se
-                // siembra nada; la navegación entre plantas en
-                // aquí el camino `MoverA` ya está resuelto.
-                if navegar && !self.capas_z {
+                if navegar {
                     scratch.trabajos_campo.push((
                         i,
                         entidad.pos,
@@ -1620,12 +1507,11 @@ impl Mundo {
         }
                 let mapa = self.mapa.as_ref();
         let mut anclado_movido = false;
-        let pasa_guard_loop = if !self.capas_z && mapa.is_some() {
+        let pasa_guard_loop = if mapa.is_some() {
             Some(self.pasa_tablas.borrow())
         } else {
             None
         };
-        let cima_loop = mapa.map(|m| m.estratos().saturating_sub(1) as u16);
         let mut dom_cache_loop: Option<u64> = None;
         let mut pasa_cache_loop: Option<&[bool]> = None;
         for i in 0..self.entidades.len() {
@@ -2246,45 +2132,25 @@ impl Mundo {
                             let vista = self.entidades[i].vista;
                             let presupuesto_vista = self.entidades[i].vista_presupuesto;
                             let origen_vista = self.entidades[i].pos.celda();
-                            let capa_origen = self.entidades[i].capa;
                             let visible = |entidad: &Entidad| {
-                                (vista == 0
-                                    && presupuesto_vista.is_none()
-                                    && (!self.capas_z || entidad.capa == capa_origen))
-                                    || self.linea_de_tiro_en_presupuesto(
+                                (vista == 0 && presupuesto_vista.is_none())
+                                    || self.linea_de_tiro_presupuesto(
                                         vista,
                                         presupuesto_vista,
                                         origen_vista,
-                                        capa_origen,
                                         entidad.pos.celda(),
-                                        entidad.capa,
                                     )
                             };
                             let visible_id = |id: Id| -> bool {
-                                let capa_objetivo = if self.capas_z {
-                                    pos_de
-                                        .indice(&id)
-                                        .and_then(|idx| self.entidades.get(idx))
-                                        .filter(|e| e.id == id)
-                                        .map(|e| e.capa)
-                                } else {
-                                    Some(self.capa_superior())
-                                };
-                                (vista == 0
-                                    && presupuesto_vista.is_none()
-                                    && (!self.capas_z || capa_objetivo == Some(capa_origen)))
-                                    || (capa_objetivo.is_some_and(|capa_objetivo| {
-                                        pos_de.get(&id).is_some_and(|(x, y)| {
-                                            self.linea_de_tiro_en_presupuesto(
-                                                vista,
-                                                presupuesto_vista,
-                                                origen_vista,
-                                                capa_origen,
-                                                ((*x).div_euclid(1024), (*y).div_euclid(1024)),
-                                                capa_objetivo,
-                                            )
-                                        })
-                                    }))
+                                (vista == 0 && presupuesto_vista.is_none())
+                                    || pos_de.get(&id).is_some_and(|(x, y)| {
+                                        self.linea_de_tiro_presupuesto(
+                                            vista,
+                                            presupuesto_vista,
+                                            origen_vista,
+                                            ((*x).div_euclid(1024), (*y).div_euclid(1024)),
+                                        )
+                                    })
                             };
                             // 1) Lock vigente: existe, está en rango de tiro,
                             //    dentro del radio de percepción y visible.
@@ -2720,8 +2586,8 @@ impl Mundo {
             // pila se usa la tabla densa por dominios si ya está lista;
             // un cuerpo quieto no consulta colisión este tick.
             let pasa_densa = if vel != (0, 0) {
-                match (&pasa_guard_loop, cima_loop) {
-                    (Some(g), Some(cima)) if self.entidades[i].capa == cima => {
+                match &pasa_guard_loop {
+                    Some(g) => {
                         let dominios = self.entidades[i].dominios;
                         if dom_cache_loop != Some(dominios) {
                             dom_cache_loop = Some(dominios);
@@ -2729,7 +2595,7 @@ impl Mundo {
                         }
                         pasa_cache_loop
                     }
-                    _ => None,
+                    None => None,
                 }
             } else {
                 None
@@ -2749,7 +2615,6 @@ impl Mundo {
                 match cruce_bloqueado(
                     &terreno,
                     self.entidades[i].dominios,
-                    self.entidades[i].capa,
                     y_fija,
                     desde_x,
                     hasta_x,
@@ -2773,7 +2638,6 @@ impl Mundo {
                 match cruce_bloqueado(
                     &terreno,
                     self.entidades[i].dominios,
-                    self.entidades[i].capa,
                     x_fija,
                     desde_y,
                     hasta_y,
@@ -2836,7 +2700,6 @@ impl Mundo {
                 y: e.pos.y,
                 vx: e.vel.0,
                 vy: e.vel.1,
-                capa: e.capa,
                 anclado: e.anclado,
                 activo,
                 masa: e.masa,
@@ -2988,12 +2851,11 @@ impl Mundo {
         }
         let mut anclado_confinado = false;
         {
-            let pasa_guard = if !self.capas_z && mapa.is_some() {
+            let pasa_guard = if mapa.is_some() {
                 Some(self.pasa_tablas.borrow())
             } else {
                 None
             };
-            let cima_mapa = mapa.map(|m| m.estratos().saturating_sub(1) as u16);
             let mut dom_cache: Option<u64> = None;
             let mut pasa_cache: Option<&[bool]> = None;
             let max_x_mapa = mapa.map(|m| m.ancho() as i64 * 1024 - 1);
@@ -3002,16 +2864,15 @@ impl Mundo {
                 let (ex, ey) = scratch.sep_empuje[i];
                 if ex != 0 || ey != 0 {
                     let dominios = self.entidades[i].dominios;
-                    let capa = self.entidades[i].capa;
-                    let pasa_densa = match (&pasa_guard, cima_mapa) {
-                        (Some(g), Some(cima)) if capa == cima => {
+                    let pasa_densa = match &pasa_guard {
+                        Some(g) => {
                             if dom_cache != Some(dominios) {
                                 dom_cache = Some(dominios);
                                 pasa_cache = g.get(&dominios).map(|t| t.pasa.as_slice());
                             }
                             pasa_cache
                         }
-                        _ => None,
+                        None => None,
                     };
                     let terreno = Terreno {
                         mapa,
@@ -3029,7 +2890,6 @@ impl Mundo {
                             self.entidades[i].pos.x = match cruce_bloqueado(
                                 &terreno,
                                 dominios,
-                                capa,
                                 y_fija,
                                 desde_x,
                                 hasta_x,
@@ -3052,7 +2912,6 @@ impl Mundo {
                             self.entidades[i].pos.y = match cruce_bloqueado(
                                 &terreno,
                                 dominios,
-                                capa,
                                 x_fija,
                                 desde_y,
                                 hasta_y,
@@ -3258,47 +3117,17 @@ impl Mundo {
             } else {
                 ini
             };
-            let z_nac = self.z_de_capa(origen.capa);
-            // Paridad sin-Z: la XY sale SIEMPRE del
-            // rumbo del cañón, como antes. La `vz` solo se
-            // deriva del blanco cuando su planta difiere de la del
-            // tirador (componente vertical del intercepto 3D); en el
-            // mismo plano es 0 y el vuelo es el histórico, bit a bit.
-            // La dirección sale del rumbo deseado de la torreta (ya
-            // predicho al intercepto); el punto disperso solo mueve
-            // el centro de la explosión, no re-apunta el tiro fuera
-            // del arco ya aprobado.
-
+            // La XY sale siempre del rumbo del cañón.
             let vel = (
                 ((cx as i64 * ini) / 1024) as i32,
                 ((cy as i64 * ini) / 1024) as i32,
             );
-            let vz_nac = target
-                .and_then(|tid| self.indice_por_id(tid))
-                .and_then(|idx| self.entidades.get(idx))
-                .filter(|objetivo| objetivo.capa != origen.capa)
-                .map(|objetivo| {
-                    let (dx, dy, dz) = (
-                        objetivo.pos.x as i64 - pos.x as i64,
-                        objetivo.pos.y as i64 - pos.y as i64,
-                        self.z_de_capa(objetivo.capa) as i64 - z_nac as i64,
-                    );
-                    let mag3 = isqrt(dx * dx + dy * dy + dz * dz);
-                    if mag3 > 0 {
-                        ((dz * ini as i64) / mag3) as i32
-                    } else {
-                        plantilla.vel_z_inicial.unwrap_or(0)
-                    }
-                })
-                .unwrap_or_else(|| plantilla.vel_z_inicial.unwrap_or(0));
             let bando_dueño = origen.bando.clone();
             self.proyectiles.push(Proyectil {
                 def_id: def,
                 pos,
                 origen: Some(pos),
                 vel,
-                z: z_nac,
-                vz: vz_nac,
                 danio,
                 canal: tipo,
                 ttl: plantilla.ttl,
@@ -3358,7 +3187,7 @@ impl Mundo {
         // distancia/vel_tope) al ritmo de la def (conservación de
         // magnitud, girar del rumbo). El target ausente (muerto)
         // vuelve al balístico: sigue inercial.
-        let guias: Vec<(usize, i32, (i64, i64, i64))> = self
+        let guias: Vec<(usize, i32, (i64, i64))> = self
             .proyectiles
             .iter()
             .enumerate()
@@ -3383,96 +3212,37 @@ impl Mundo {
                     objetivo.pos.x as i64 - proyectil.pos.x as i64,
                     objetivo.pos.y as i64 - proyectil.pos.y as i64,
                 );
-                // El blanco no tiene velocidad vertical (los cuerpos
-                // son discretos por capa): su `z` destino es el centro
-                // de su planta, fijo.
-                let destino_z = self.z_de_capa(objetivo.capa) as i64;
                 let destino = if plantilla.vel > 0 {
                     let dist = isqrt(dx * dx + dy * dy);
                     (
                         objetivo.pos.x as i64 + objetivo.vel.0 as i64 * dist / plantilla.vel as i64,
                         objetivo.pos.y as i64 + objetivo.vel.1 as i64 * dist / plantilla.vel as i64,
-                        destino_z,
                     )
                 } else {
-                    (objetivo.pos.x as i64, objetivo.pos.y as i64, destino_z)
+                    (objetivo.pos.x as i64, objetivo.pos.y as i64)
                 };
                 Some((idx, guiado, destino))
             })
             .collect();
         for (idx, guiado, destino) in guias {
             let proyectil = &mut self.proyectiles[idx];
-            let (vx, vy, vz) = (
-                proyectil.vel.0 as i64,
-                proyectil.vel.1 as i64,
-                proyectil.vz as i64,
-            );
-            let mag3 = isqrt(vx * vx + vy * vy + vz * vz);
-            if mag3 == 0 {
+            let (vx, vy) = (proyectil.vel.0 as i64, proyectil.vel.1 as i64);
+            let mag_xy = isqrt(vx * vx + vy * vy);
+            if mag_xy == 0 {
                 continue;
             }
-            let (dx, dy, dz) = (
+            let (dx, dy) = (
                 destino.0 - proyectil.pos.x as i64,
                 destino.1 - proyectil.pos.y as i64,
-                destino.2 - proyectil.z as i64,
             );
-            // Plano (sin altura que corregir): fórmula histórica exacta
-            // —giro XY conservando magnitud XY, sin reescalar— para
-            // que el vuelo sin-Z sea bit a bit el de antes.
-            if vz == 0 && dz == 0 {
-                let mag_xy = isqrt(vx * vx + vy * vy);
-                if mag_xy == 0 {
-                    continue;
-                }
-                let vel_dir = rumbo::angulo(vx, vy);
-                let deseado = rumbo::angulo(dx, dy);
-                let nuevo = rumbo::girar(vel_dir, deseado, guiado);
-                let (cos, sin) = rumbo::vector(nuevo);
-                proyectil.vel = (
-                    sat_i32(cos as i64 * mag_xy / 1024),
-                    sat_i32(sin as i64 * mag_xy / 1024),
-                );
-                continue;
-            }
-            let dist3 = isqrt(dx * dx + dy * dy + dz * dz);
-            if dist3 == 0 {
-                continue;
-            }
-            // XY: el giro de siempre, conservando la magnitud XY.
-            let mag_xy = isqrt(vx * vx + vy * vy);
-            let (nuevo_vx, nuevo_vy) = if mag_xy > 0 {
-                let vel_dir = rumbo::angulo(vx, vy);
-                let deseado = rumbo::angulo(dx, dy);
-                let nuevo = rumbo::girar(vel_dir, deseado, guiado);
-                let (cos, sin) = rumbo::vector(nuevo);
-                (
-                    sat_i32(cos as i64 * mag_xy / 1024) as i64,
-                    sat_i32(sin as i64 * mag_xy / 1024) as i64,
-                )
-            } else {
-                (dx * mag3 / dist3, dy * mag3 / dist3)
-            };
-            // Z: paso hacia la componente vertical deseada, a cadencia
-            // `guiado` (misma corrección asintótica que el steering).
-            let deseado_vz = dz * mag3 / dist3;
-            let diff = deseado_vz - vz;
-            let mut paso = diff * guiado as i64 / 1024;
-            if diff != 0 && paso == 0 {
-                paso = diff.signum();
-            }
-            let nuevo_vz = vz + paso;
-            // Magnitud total conservada: el vector 3D se reescala a mag3.
-            let mag_nueva = isqrt(nuevo_vx * nuevo_vx + nuevo_vy * nuevo_vy + nuevo_vz * nuevo_vz);
-            if mag_nueva > 0 {
-                proyectil.vel = (
-                    sat_i32(nuevo_vx * mag3 / mag_nueva),
-                    sat_i32(nuevo_vy * mag3 / mag_nueva),
-                );
-                proyectil.vz = sat_i32(nuevo_vz * mag3 / mag_nueva);
-            } else {
-                proyectil.vel = (sat_i32(nuevo_vx), sat_i32(nuevo_vy));
-                proyectil.vz = sat_i32(nuevo_vz);
-            }
+            let vel_dir = rumbo::angulo(vx, vy);
+            let deseado = rumbo::angulo(dx, dy);
+            let nuevo = rumbo::girar(vel_dir, deseado, guiado);
+            let (cos, sin) = rumbo::vector(nuevo);
+            proyectil.vel = (
+                sat_i32(cos as i64 * mag_xy / 1024),
+                sat_i32(sin as i64 * mag_xy / 1024),
+            );
         }
         // Rampa (opt-in por def): la magnitud crece `acel` por
         // tick hasta topar en `vel`, en la dirección ya girada por
@@ -3501,8 +3271,7 @@ impl Mundo {
             }
             let mag = isqrt(
                 proyectil.vel.0 as i64 * proyectil.vel.0 as i64
-                    + proyectil.vel.1 as i64 * proyectil.vel.1 as i64
-                    + proyectil.vz as i64 * proyectil.vz as i64,
+                    + proyectil.vel.1 as i64 * proyectil.vel.1 as i64,
             );
             if mag > 0 && mag < tope as i64 {
                 let nueva = (mag + acel as i64).min(tope as i64);
@@ -3510,7 +3279,6 @@ impl Mundo {
                     sat_i32(proyectil.vel.0 as i64 * nueva / mag),
                     sat_i32(proyectil.vel.1 as i64 * nueva / mag),
                 );
-                proyectil.vz = sat_i32(proyectil.vz as i64 * nueva / mag);
             }
         }
         // Inercia: la def del proyectil declara `fric` y el
@@ -3522,7 +3290,6 @@ impl Mundo {
                 .map(|&i| self.plantillas_proy[i].fric)
                 .unwrap_or(0);
             proyectil.vel = aplicar_friccion(proyectil.vel, fric);
-            proyectil.vz = aplicar_friccion((proyectil.vz, 0), fric).0;
         }
         // Trayectoria previa para la colisión barrida:
         // el paso del proyectil este tick contra el círculo de cada
@@ -3533,12 +3300,8 @@ impl Mundo {
             .iter()
             .map(|p| (p.pos.x, p.pos.y))
             .collect();
-        let zs_previas: Vec<i32> = self.proyectiles.iter().map(|p| p.z).collect();
         for proyectil in &mut self.proyectiles {
             proyectil.pos.desplazar(proyectil.vel.0, proyectil.vel.1);
-            // Sin gravedad: `z` avanza a `vz` constante; nada
-            // acelera la caída porque no hay caída que acelerar.
-            proyectil.z = proyectil.z.saturating_add(proyectil.vz);
             proyectil.ttl -= 1;
         }
 
@@ -3627,39 +3390,6 @@ impl Mundo {
                     if !admite_dominio_ataque(proyectil.dominios_ataque, entidad.dominios) {
                         continue;
                     }
-                    // Ni otras plantas: manda la capa en
-                    // el punto de impacto del segmento, no la final del
-                    // tick —cruzar de capa a mitad de trayecto no teletransporta el golpe—.
-                    // Sin `capas_z` todos los cuerpos y proyectiles viven en la
-                    // cima legacy, así que el cálculo por entidad no descarta a nadie
-                    // y era O(proyectiles × entidades) con división i128.
-                    if self.capas_z {
-                        let (spx, spy) = poses_previas[p_idx];
-                        let seg_dx = proyectil.pos.x as i64 - spx as i64;
-                        let seg_dy = proyectil.pos.y as i64 - spy as i64;
-                        let len2 = seg_dx * seg_dx + seg_dy * seg_dy;
-                        let proy = if len2 > 0 {
-                            (((entidad.pos.x as i64 - spx as i64) * seg_dx
-                                + (entidad.pos.y as i64 - spy as i64) * seg_dy)
-                                .clamp(0, len2)) as i128
-                        } else {
-                            0
-                        };
-                        let z0 = zs_previas[p_idx] as i128;
-                        let z_at = if len2 > 0 {
-                            (z0 * len2 as i128 + (proyectil.z as i128 - z0) * proy)
-                                .div_euclid(len2 as i128)
-                        } else {
-                            z0
-                        };
-                        if entidad.capa
-                            != self.capa_efectiva_z(sat_i32(
-                                z_at.clamp(i32::MIN as i128, i32::MAX as i128) as i64,
-                            ))
-                        {
-                            continue;
-                        }
-                    }
                     let (px, py) = poses_previas[p_idx];
                     let radio_total =
                         proyectil.radio as i64 + self.radio_efectiva(entidad) as i64;
@@ -3709,7 +3439,7 @@ impl Mundo {
         // se calculan antes de aplicar daño para que un muro delante
         // del cuerpo tape el tiro (sin quitar balas del vector
         // todavía: los índices siguen alineados).
-        let mut choques: Vec<(usize, (i32, i32), u16, i64)> = Vec::new();
+        let mut choques: Vec<(usize, (i32, i32), i64)> = Vec::new();
         if let Some(mapa) = self.mapa.as_ref() {
             for (i, p) in self.proyectiles.iter().enumerate() {
                 let colision = plantillas_idx
@@ -3722,81 +3452,11 @@ impl Mundo {
                     continue;
                 }
                 let (px, py) = poses_previas[i];
-                let z0 = zs_previas[i];
-                // Borde del mundo en altura: salir de la
-                // pila es salir del mundo, como salir por un lateral,
-                // en la fracción real del salto donde se cruza el borde.
-                if self.capas_z && (p.z < 0 || p.z >= mapa.estratos() as i32 * 1024) {
-                    let borde = if p.z < 0 {
-                        0i64
-                    } else {
-                        mapa.estratos() as i64 * 1024
-                    };
-                    let denom = p.z as i64 - z0 as i64;
-                    let t = if denom == 0 {
-                        0
-                    } else {
-                        ((borde - z0 as i64) * 1024 / denom).clamp(0, 1024)
-                    };
-                    choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z), t));
-                    continue;
-                }
-                // Losa al cruzar de capa: cada borde
-                // entre franjas se chequea en la (x,y) del cruce; si
-                // está sellado, la bala impacta la losa superior.
-                let mut choque_losa: Option<((i32, i32), u16, i64)> = None;
-                if self.capas_z && p.vz != 0 {
-                    let (c0, c1) = (z0.div_euclid(1024), p.z.div_euclid(1024));
-                    let (lo, hi) = if c0 <= c1 { (c0, c1) } else { (c1, c0) };
-                    let denom = (p.z - z0) as i64;
-                    for z_edge in lo..hi {
-                        if z_edge < 0 || z_edge + 1 >= mapa.estratos() as i32 {
-                            continue;
-                        }
-                        let borde_z = (z_edge + 1) * 1024;
-                        let t_num = borde_z as i64 - z0 as i64;
-                        // Celda del cruce con división de piso exacta
-                        // sobre el racional completo: truncar el
-                        // incremento hacia cero desplaza la celda en
-                        // los cruces descendentes y puede saltarse
-                        // una losa sellada.
-                        let celda = |desde_v: i32, hasta_v: i32| -> i32 {
-                            let (mut num, mut den) = (
-                                desde_v as i128 * denom as i128
-                                    + (hasta_v as i128 - desde_v as i128) * t_num as i128,
-                                denom as i128,
-                            );
-                            if den < 0 {
-                                num = -num;
-                                den = -den;
-                            }
-                            num.div_euclid(den * 1024) as i32
-                        };
-                        let celda = (celda(px, p.pos.x), celda(py, p.pos.y));
-                        if !self.borde_no_sellado(celda.0, celda.1, z_edge as u16) {
-                            let (mut num, mut den) = (t_num * 1024, denom);
-                            if den < 0 {
-                                num = -num;
-                                den = -den;
-                            }
-                            let t = (num / den).clamp(0, 1024);
-                            // Si el salto cruza varias losas en el mismo
-                            // tick, la primera en la trayectoria manda.
-                            if choque_losa.is_none_or(|(_, _, mejor)| t < mejor) {
-                                choque_losa = Some((celda, (z_edge + 1) as u16, t));
-                            }
-                        }
-                    }
-                }
-                if let Some((celda, capa_sup, t)) = choque_losa {
-                    choques.push((i, celda, capa_sup, t));
-                    continue;
-                }
                 let desde = Pos::new(px, py);
-                if let Some((celda, capa_hit, t)) =
-                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio, z0, p.z)
+                if let Some((celda, t)) =
+                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio)
                 {
-                    choques.push((i, celda, capa_hit, t));
+                    choques.push((i, celda, t));
                 }
             }
         }
@@ -3806,9 +3466,9 @@ impl Mundo {
         impactos.retain(|(p_idx, _, entrada)| {
             !choques
                 .iter()
-                .any(|(i, _, _, t)| i == p_idx && t < entrada)
+                .any(|(i, _, t)| i == p_idx && t < entrada)
         });
-        choques.retain(|(i, _, _, t)| {
+        choques.retain(|(i, _, t)| {
             !impactos
                 .iter()
                 .any(|(p_idx, _, entrada)| p_idx == i && entrada <= t)
@@ -3855,7 +3515,6 @@ impl Mundo {
         let mut indices_explosion: Vec<usize> = Vec::new();
         let mut explosiones: Vec<(
             Pos,
-            u16,
             Option<Id>,
             Option<String>,
             ImpactoArea,
@@ -3895,8 +3554,6 @@ impl Mundo {
                     proyectil.pos
                 };
                 indices_explosion.push(idx);
-                // La capa del área es la efectiva del proyectil:
-                // el fuse revienta en la planta del disparo.
                 let admite_mismo_bando = area
                     .admite_mismo_bando
                     .unwrap_or(proyectil.admite_mismo_bando);
@@ -3909,7 +3566,6 @@ impl Mundo {
                 });
                 explosiones.push((
                     centro,
-                    self.capa_efectiva_z(proyectil.z),
                     proyectil.dueño,
                     bando_dueño,
                     area,
@@ -3924,7 +3580,7 @@ impl Mundo {
         let mut victimas: Vec<usize> = danio.keys().copied().collect();
         victimas.sort_unstable();
         let mut entidades_destruidas: Vec<usize> = Vec::new();
-        let mut botines: Vec<(Pos, u16, Vec<Drop>)> = Vec::new();
+        let mut botines: Vec<(Pos, Vec<Drop>)> = Vec::new();
         // Explosiones al morir del barrido (mismo primitivo que
         // `daniar_por`): se capturan aquí y aplican tras remover.
         for e_idx in victimas {
@@ -3939,7 +3595,6 @@ impl Mundo {
                     });
                     botines.push((
                         self.entidades[e_idx].pos,
-                        self.entidades[e_idx].capa,
                         self.entidades[e_idx].drops.clone(),
                     ));
                     entidades_destruidas.push(e_idx);
@@ -3958,11 +3613,10 @@ impl Mundo {
         );
         proyectiles_destruidos.extend(indices_explosion);
 
-        // `al_impactar` daña la celda que detuvo la bala, en la
-        // capa donde paró (la losa superior si fue losa). El impacto
+        // `al_impactar` daña la celda que detuvo la bala. El impacto
         // de cuerpo y el fuse del mismo tick ganan: la bala ya tiene
         // su desenlace y no se duplica sobre la celda.
-        for (i, (cx, cy), capa_hit, _) in &choques {
+        for (i, (cx, cy), _) in &choques {
             if proyectiles_destruidos.contains(i) || self.proyectiles[*i].ttl == 0 {
                 continue;
             }
@@ -3970,10 +3624,10 @@ impl Mundo {
                 .get(self.proyectiles[*i].def_id.as_str())
                 .and_then(|&idx| self.plantillas_proy[idx].al_impactar.clone());
             if let Some(danio_celda) = danio_celda {
-                self.danar_celda_en(*cx, *cy, *capa_hit, &danio_celda);
+                self.danar_celda(*cx, *cy, &danio_celda);
             }
         }
-        proyectiles_destruidos.extend(choques.into_iter().map(|(i, _, _, _)| i));
+        proyectiles_destruidos.extend(choques.into_iter().map(|(i, _, _)| i));
 
         entidades_destruidas.sort_unstable_by(|a, b| b.cmp(a));
         for idx in entidades_destruidas {
@@ -3983,13 +3637,13 @@ impl Mundo {
             let idx = self.resolver_pasajeros_al_retirar(idx);
             self.entidades.remove(idx);
         }
-        for (pos, capa, drops) in botines {
-            self.soltar_drops(pos, capa, &drops);
+        for (pos, drops) in botines {
+            self.soltar_drops(pos, &drops);
         }
 
         // después de los impactos para no mezclar índices de muertos.
         let mut rejilla_area: Option<RejillaArea> = None;
-        for (centro, capa_centro, dueño, bando_dueño, area, tipo, admite_mismo_bando) in explosiones {
+        for (centro, dueño, bando_dueño, area, tipo, admite_mismo_bando) in explosiones {
             let rehacer = rejilla_area.as_ref().is_none_or(|r| {
                 r.entidades_len != self.entidades.len() || r.siguiente_id != self.siguiente_id
             });
@@ -3998,7 +3652,6 @@ impl Mundo {
             }
             self.aplicar_area_con_rejilla(
                 centro,
-                capa_centro,
                 area.radio,
                 area.danio,
                 tipo.as_deref(),

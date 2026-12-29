@@ -472,10 +472,10 @@ fn lab_casillas_mvsr_ciclo_de_vida_y_save() {
     assert!(!recargado.mapa().unwrap().es_solida(1, 1));
 }
 
-/// Cada capa de la pila tiene su ficha; `al_cero` de la base no
+/// Cada entrada de la pila tiene su ficha; `al_cero` de la base no
 /// colapsa la cima y el save v32 conserva la entrada.
 #[test]
-fn lab_pilas_mvsr_estado_por_capa_y_save() {
+fn lab_pilas_mvsr_estado_por_entrada_y_save() {
     let raiz = raiz_repo().join("contenido");
     let manifiesto = motor_reloj::faro::cargar(&raiz, "lab_pilas_mvsr").expect("carga el lab");
     let jugador = manifiesto.jugador_vivo().expect("el lab declara jugador");

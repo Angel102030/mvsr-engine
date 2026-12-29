@@ -25,7 +25,7 @@ fn mapas(dir: &Path, salida: &mut Vec<PathBuf>) -> Result<()> {
 fn los_mapas_mvsr_compilados_conservan_geometria_y_solidos() -> Result<()> {
     let raiz = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../contenido");
     let escritos = mapa_mvsr::compilar_directorio(&raiz)?;
-    assert_eq!(escritos.len(), 34, "el inventario de mapas del corpus no cambió sin avisar");
+    assert_eq!(escritos.len(), 31, "el inventario de mapas del corpus no cambió sin avisar");
 
     let mut rutas = Vec::new();
     mapas(&raiz, &mut rutas)?;

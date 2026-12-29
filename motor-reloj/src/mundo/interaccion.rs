@@ -24,14 +24,13 @@ impl Mundo {
             .sum()
     }
 
-    /// ¿Cabe un cuerpo con ese radio/dominios en `pos` de `capa`?
-    /// Espejo de `puede_engendrar_en` sin registro de def: sirve al
+    /// ¿Cabe un cuerpo con ese radio/dominios en `pos`?
+    /// Espejo de `puede_engendrar` sin registro de def: sirve al
     /// desembarque, donde la unidad ya existe y conserva identidad.
     fn sitio_libre_para(
         &self,
         excluir: Id,
         pos: Pos,
-        capa: u16,
         radio: i32,
         dominios: u64,
     ) -> bool {
@@ -41,17 +40,16 @@ impl Mundo {
             if pos.x < 0 || pos.y < 0 || pos.x as i64 >= max_x || pos.y as i64 >= max_y {
                 return false;
             }
-            if !self.pasa_en(
+            if !self.pasa(
                 dominios,
                 pos.x.div_euclid(1024),
                 pos.y.div_euclid(1024),
-                capa,
             ) {
                 return false;
             }
         }
         for e in &self.entidades {
-            if e.id == excluir || e.capa != capa || matches!(e.ubicacion, Ubicacion::DentroDe(_)) {
+            if e.id == excluir || matches!(e.ubicacion, Ubicacion::DentroDe(_)) {
                 continue;
             }
             let radio_efectivo = self.radio_efectiva(e) as i64;
@@ -73,7 +71,6 @@ impl Mundo {
     fn sitio_desembarque(
         &self,
         origen: Pos,
-        capa: u16,
         radio: i32,
         dominios: u64,
         excluir: Id,
@@ -88,7 +85,7 @@ impl Mundo {
         offsets.sort_by_key(|&(dx, dy)| (dx.abs().max(dy.abs()), dy, dx));
         for (dx, dy) in offsets {
             let pos = Pos::new((cx + dx) * 1024 + 512, (cy + dy) * 1024 + 512);
-            if self.sitio_libre_para(excluir, pos, capa, radio, dominios) {
+            if self.sitio_libre_para(excluir, pos, radio, dominios) {
                 return Some(pos);
             }
         }
@@ -103,13 +100,13 @@ impl Mundo {
                 Ubicacion::DentroDe(v) => Some(v),
                 Ubicacion::Libre => None,
             };
-            let (pos, capa, drops) = {
+            let (pos, drops) = {
                 let e = &self.entidades[idx];
-                (e.pos, e.capa, e.drops.clone())
+                (e.pos, e.drops.clone())
             };
             self.entidades.remove(idx);
             self.nombres.retain(|_, v| *v != pid);
-            self.soltar_drops(pos, capa, &drops);
+            self.soltar_drops(pos, &drops);
             self.hechos.push(Hecho::Muerte {
                 victima: pid,
                 agresor: None,
@@ -134,20 +131,19 @@ impl Mundo {
             Some(_) => return,
             None => self.entidades[vidx].pasajeros.clone(),
         };
-        let (vpos, vcapa, politica) = {
+        let (vpos, politica) = {
             let v = &self.entidades[vidx];
-            (v.pos, v.capa, v.transporte_al_morir)
+            (v.pos, v.transporte_al_morir)
         };
         for pid in &objetivos {
             let Some(pidx) = self.entidades.iter().position(|e| e.id == *pid) else {
                 continue;
             };
             let (radio, dominios) = (self.entidades[pidx].radio, self.entidades[pidx].dominios);
-            match self.sitio_desembarque(vpos, vcapa, radio, dominios, *pid) {
+            match self.sitio_desembarque(vpos, radio, dominios, *pid) {
                 Some(pos) => {
                     let e = &mut self.entidades[pidx];
                     e.pos = pos;
-                    e.capa = vcapa;
                     e.ubicacion = Ubicacion::Libre;
                     e.vel = (0, 0);
                     e.camino.clear();
@@ -197,9 +193,9 @@ impl Mundo {
         if pasajeros.is_empty() {
             return idx;
         }
-        let (politica, vpos, vcapa) = {
+        let (politica, vpos) = {
             let v = &self.entidades[idx];
-            (v.transporte_al_morir, v.pos, v.capa)
+            (v.transporte_al_morir, v.pos)
         };
         for pid in pasajeros {
             match politica {
@@ -210,11 +206,10 @@ impl Mundo {
                     };
                     let (radio, dominios) =
                         (self.entidades[pidx].radio, self.entidades[pidx].dominios);
-                    match self.sitio_desembarque(vpos, vcapa, radio, dominios, pid) {
+                    match self.sitio_desembarque(vpos, radio, dominios, pid) {
                         Some(pos) => {
                             let e = &mut self.entidades[pidx];
                             e.pos = pos;
-                            e.capa = vcapa;
                             e.ubicacion = Ubicacion::Libre;
                             e.vel = (0, 0);
                             e.camino.clear();
@@ -247,13 +242,12 @@ impl Mundo {
             pos_de
                 .indice(&vehiculo)
                 .and_then(|idx| self.entidades.get(idx))
-                .map(|e| (x, y, e.capa))
+                .map(|_| (x, y))
         });
         match destino {
-            Some((x, y, capa)) => {
+            Some((x, y)) => {
                 let e = &mut self.entidades[i];
                 e.pos = Pos::new(x, y);
-                e.capa = capa;
                 e.vel = (0, 0);
                 true
             }
@@ -716,13 +710,8 @@ impl Mundo {
         let Some(origen) = self.entidades.iter().find(|entidad| entidad.id == desde) else {
             return Err("sin_entidad");
         };
-        let Some(destino) = self.entidades.iter().find(|entidad| entidad.id == hacia) else {
+        if !self.entidades.iter().any(|entidad| entidad.id == hacia) {
             return Err("sin_entidad");
-        };
-        // Trasladar ítems entre plantas no existe: el
-        // mismo XY en otra planta es otro sitio.
-        if self.capas_z && destino.capa != origen.capa {
-            return Err("sin_progreso");
         }
         if desde == hacia && desde_contenedor == hacia_contenedor {
             return Err("mismo_contenedor");
@@ -851,15 +840,8 @@ impl Mundo {
             match efecto {
                 EfectoUso::SetTile { tile } => {
                     let id = self.tile_id(tile).ok_or("no_registrado")?;
-                    // En modo Z el uso apunta a la planta del actor.
-                    let (tile_ahi, validacion) = if self.capas_z {
-                        (
-                            self.tile_en_capa(x, y, origen.capa),
-                            self.validar_set_tile_en(x, y, origen.capa, id),
-                        )
-                    } else {
-                        (self.tile_actual(x, y), self.validar_set_tile(x, y, id))
-                    };
+                    let tile_ahi = self.tile_actual(x, y);
+                    let validacion = self.validar_set_tile(x, y, id);
                     if tile_ahi == Some(id) {
                         return Err("sin_progreso");
                     }
@@ -919,18 +901,13 @@ impl Mundo {
         let Some(entidad) = self.entidades.iter_mut().find(|entidad| entidad.id == id) else {
             return Err("no_registrado");
         };
-        let capa_actor = entidad.capa;
         consumir_en_bolsas(&mut entidad.contenedores, total.iter());
         self.reconciliar_torretas(id);
         for efecto in &uso.efectos {
             match efecto {
                 EfectoUso::SetTile { tile } => {
                     let tile_id = self.tile_id(tile).ok_or("no_registrado")?;
-                    if self.capas_z {
-                        self.set_tile_en(x, y, capa_actor, tile_id)?;
-                    } else {
-                        self.set_tile(x, y, tile_id)?;
-                    }
+                    self.set_tile(x, y, tile_id)?;
                 }
                 EfectoUso::Engendrar { def } => {
                     if self
@@ -1202,8 +1179,8 @@ impl Mundo {
 
     /// Escribe un contador de una entrada y resuelve su `al_cero` sobre
     /// esa misma entrada. El destino solo acepta vars declaradas
-    /// por el tile de la entrada; una capa inferior no espera a que la
-    /// celda se desocupe, porque no es la superficie pisada.
+    /// por el tile de la entrada; una entrada inferior no espera a que
+    /// la celda se desocupe, porque no es la cima pisada.
     pub(crate) fn fijar_var_casilla_en(
         &mut self,
         x: i32,
@@ -1276,14 +1253,6 @@ impl Mundo {
             // El tile cambió por la transición: todos los derivados
             // del terreno (incluidas tablas de bloques y bordes) fuera.
             self.invalidar_campos();
-            // El botín cae a la superficie que se pisa: en modo Z es la
-            // planta de la casilla; en modo pila es siempre la cima,
-            // aunque la casilla que expiró viva abajo.
-            let capa_drops = if self.capas_z {
-                entrada
-            } else {
-                self.capa_superior()
-            };
             // La casilla declara drops con la gramática compartida
             // (DropSpec); el suelo suelta conteos concretos: un
             // rango se resuelve aquí con el dado del mundo.
@@ -1299,7 +1268,7 @@ impl Mundo {
                     },
                 })
                 .collect();
-            self.soltar_drops(Pos::centro_celda(x, y), capa_drops, &drops_suelo);
+            self.soltar_drops(Pos::centro_celda(x, y), &drops_suelo);
         }
         true
     }
@@ -1319,8 +1288,8 @@ impl Mundo {
     }
 
     /// Valida una sustitución en una entrada concreta. La
-    /// ocupación y la ruta solo protegen la cima: son la superficie que
-    /// se pisa; una capa inferior no cambia la física. Los drops del
+    /// ocupación y la ruta solo protegen la cima: son la cima que se
+    /// pisa; una entrada inferior no cambia la física. Los drops del
     /// mapa no ocupan.
     pub fn validar_set_tile_en(
         &self,
@@ -1389,7 +1358,7 @@ impl Mundo {
 
     /// Aplica una acción de celda ya compilada. Devuelve cuántas
     /// celdas aceptaron la acción (una escritura no-op también cuenta).
-    /// `entrada` elige la capa de la pila; ausente = cima. El
+    /// `entrada` elige la entrada de la pila; ausente = cima. El
     /// barrido recorre solo el registro sparse, en orden de coordenada;
     /// una celda ocupada o con la var ausente se salta sin error (la
     /// forma ya la validó el faro).
@@ -1558,25 +1527,20 @@ impl Mundo {
         Ok(())
     }
 
-    /// Drops de una celda en la cima; vacío si no hay.
+    /// Drops de una celda; vacío si no hay.
     pub fn drops_en(&self, x: i32, y: i32) -> &[ItemStack] {
-        self.drops_en_capa(x, y, self.capa_superior())
-    }
-
-    /// Drops de una celda en una planta.
-    pub fn drops_en_capa(&self, x: i32, y: i32, capa: u16) -> &[ItemStack] {
         self.drops
-            .get(&(x, y, capa))
+            .get(&(x, y))
             .map(Vec::as_slice)
             .unwrap_or(&[])
     }
 
     /// Drops por celda en orden de coordenada (BTreeMap), para drivers
     /// y lectores que no quieren recorrer el mapa entero.
-    pub fn drops(&self) -> impl Iterator<Item = ((i32, i32, u16), &[ItemStack])> {
+    pub fn drops(&self) -> impl Iterator<Item = ((i32, i32), &[ItemStack])> {
         self.drops
             .iter()
-            .map(|((x, y, capa), pila)| ((*x, *y, *capa), pila.as_slice()))
+            .map(|((x, y), pila)| ((*x, *y), pila.as_slice()))
     }
 
     /// Toma un stack del mapa de drops de la celda y lo suma a la bolsa
@@ -1584,18 +1548,10 @@ impl Mundo {
     /// por eso el stack queda entero en el suelo si no cabe. El `paso`
     /// que lo ordena cobra la revisión y re-ancla la foto.
     pub(crate) fn tomar_drop(&mut self, actor: Id, x: i32, y: i32, item: &str) -> bool {
-        // La planta manda: el drop vive en la capa en
-        // que cayó; desde otra planta es otro suelo, aunque sea la
-        // misma (x, y).
-        let Some(capa_actor) = self
-            .entidades
-            .iter()
-            .find(|entidad| entidad.id == actor)
-            .map(|entidad| entidad.capa)
-        else {
+        if !self.entidades.iter().any(|entidad| entidad.id == actor) {
             return false;
-        };
-        let Some((indice, cantidad)) = self.drops.get(&(x, y, capa_actor)).and_then(|pila| {
+        }
+        let Some((indice, cantidad)) = self.drops.get(&(x, y)).and_then(|pila| {
             pila.iter()
                 .position(|stack| stack.item == item)
                 .map(|indice| (indice, pila[indice].count))
@@ -1610,12 +1566,12 @@ impl Mundo {
         {
             return false;
         }
-        let Some(pila) = self.drops.get_mut(&(x, y, capa_actor)) else {
+        let Some(pila) = self.drops.get_mut(&(x, y)) else {
             return false;
         };
         let stack = pila.remove(indice);
         if pila.is_empty() {
-            self.drops.remove(&(x, y, capa_actor));
+            self.drops.remove(&(x, y));
         }
         let entidad = self
             .entidades
@@ -1632,7 +1588,7 @@ impl Mundo {
     }
 
     /// Rehidrata el mapa sparse de drops en una carga.
-    pub(crate) fn restaurar_drops(&mut self, drops: BTreeMap<(i32, i32, u16), Vec<ItemStack>>) {
+    pub(crate) fn restaurar_drops(&mut self, drops: BTreeMap<(i32, i32), Vec<ItemStack>>) {
         self.drops = drops;
     }
 
@@ -1641,16 +1597,6 @@ impl Mundo {
     /// la ruta: el spawn del cron nace sobre ella; la construcción la valida
     /// aparte.
     pub fn puede_engendrar(&self, def: &str, pos: Pos) -> bool {
-        let Some(cuerpo) = self.spawn_defs.get(def) else {
-            return false;
-        };
-        let capa = self.resolver_capa_nacimiento(cuerpo.capa);
-        self.puede_engendrar_en(def, pos, capa)
-    }
-
-    /// Igual que `puede_engendrar` pero en una planta concreta
-    /// (la orden `Engendrar` puede declararla).
-    pub(crate) fn puede_engendrar_en(&self, def: &str, pos: Pos, capa: u16) -> bool {
         let Some(cuerpo) = self.spawn_defs.get(def) else {
             return false;
         };
@@ -1664,14 +1610,13 @@ impl Mundo {
             }
             let cell_x = pos.x.div_euclid(1024);
             let cell_y = pos.y.div_euclid(1024);
-            if !self.pasa_en(cuerpo.dominios, cell_x, cell_y, capa) {
+            if !self.pasa(cuerpo.dominios, cell_x, cell_y) {
                 return false;
             }
         }
         for e in &self.entidades {
-            // Otra planta no colisiona con el nacimiento; un
-            // cuerpo traspasable tampoco ocupa espacio físico.
-            if e.capa != capa || e.traspasable {
+            // Un cuerpo traspasable tampoco ocupa espacio físico.
+            if e.traspasable {
                 continue;
             }
             let radio_efectivo = self.radio_efectiva(e) as i64;
@@ -1732,28 +1677,6 @@ impl Mundo {
         Some(self.engendrar_interior(pos, (0, 0), "", Some(def.to_string()), cuerpo, false))
     }
 
-    /// Engendra en una planta concreta: valida y nace
-    /// ahí aunque la plantilla declare otra.
-    pub(crate) fn engendrar_en_capa(&mut self, def: &str, pos: Pos, capa: u16) -> Option<Id> {
-        let capa = self.capa_acotada(capa);
-        if !self.puede_engendrar_en(def, pos, capa) {
-            return None;
-        }
-        let cuerpo = self.spawn_defs.get(def)?.clone();
-        let id = self.engendrar_interior(
-            pos,
-            (0, 0),
-            "",
-            Some(def.to_string()),
-            cuerpo,
-            false,
-        );
-        if let Some(entidad) = self.entidades.iter_mut().find(|e| e.id == id) {
-            entidad.capa = capa;
-        }
-        Some(id)
-    }
-
     fn engendrar_interior(
         &mut self,
         pos: Pos,
@@ -1785,8 +1708,6 @@ impl Mundo {
         self.entidades.push(Entidad {
             id,
             pos,
-            capa: self.resolver_capa_nacimiento(cuerpo.capa),
-            cruza_capas: cuerpo.cruza_capas,
             vel,
             banda: Banda::Dormido,
             vel_max: cuerpo.vel_max.max(0),

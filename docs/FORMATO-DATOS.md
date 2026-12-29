@@ -46,12 +46,12 @@ MVS-R.
   disco tras una caché acotada de chunks (256 por defecto con
   chunk 32, ~512 KB; la capacidad baja con chunks grandes para
   conservar el presupuesto), con desalojo de reloj (segunda
-  oportunidad) y fast-path de solo lectura para hits concurrentes. Los sólidos por capa derivados guardan
-  `blocks` por ID (64 KB fijos), no un plano por capa, y las
+  oportunidad) y fast-path de solo lectura para hits concurrentes. La caché de sólidos guarda `blocks` por ID (64 KB fijos), no un
+  plano por celda, y las
   ediciones runtime son un overlay disperso sobre el chunk.
   La caché nunca cambia resultados, solo memoria y tiempo. Números:
-  5000x5000 con 4 estratos pasaba de ~225 MB en RAM (~325 MB con
-  sólidos derivados) a ~1,6 MB (índice ~1 MB + caché + tabla de
+  5000x5000 con 4 estratos pasaba de ~225 MB en RAM (~325 MB con tabla de
+  sólidos) a ~1,6 MB (índice ~1 MB + caché + tabla de
   `blocks`). El único costo denso al abrir es el índice de offsets
   (8 bytes por bloque), con presupuesto de 128 MB: 100 000 de lado
   con 4 estratos se rechaza con chunk 32 (~390 MB de índice) y cabe
@@ -60,8 +60,8 @@ MVS-R.
   disperso/perezoso o generación procedural. Las validaciones de
   carga del faro que por semántica ven cada celda recorren por
   chunks (memoria acotada, tiempo O(celdas)). Lo que sí sigue denso
-  es navegación: la tabla de paso por dominios (~28 MB a 5000x5000,
-  solo modo pila), el campo de flujo (4 bytes/celda) y las máscaras
+  es navegación: la tabla de paso por dominios (~28 MB a 5000x5000),
+  el campo de flujo (4 bytes/celda) y las máscaras
   de disco/burbuja (1 byte/celda); en mapas gigantes esas rutas
   necesitan su propia estructura dispersa.
 
@@ -74,11 +74,13 @@ MVS-R.
   total); si el manifiesto declara `mapa`, `mapa_bin` es obligatorio.
   `Manifiesto.dir` queda vacío en esa carga.
 
-  **Estratos.** El `.map` puede apilar capas separadas por una
-  línea `---`, de abajo arriba. Todas las capas deben tener el mismo
-  ancho y alto; el flag `SOLIDO` y la física salen de la capa superior.
-  Sin separador el mapa sigue siendo una sola capa, igual que antes. El
-  formato admite hasta 16 estratos.
+  **Estratos.** El `.map` puede apilar estratos separados por una
+  línea `---`, de abajo arriba. Todos los estratos deben tener el mismo
+  ancho y alto; el flag `SOLIDO` y la física salen de la cima (estrato
+  superior). Sin separador el mapa sigue siendo un solo estrato, igual
+  que antes. El formato admite hasta 16 estratos; son una pila de celdas
+  (el mismo `(x, y)` con distinto tile por entrada), no alturas
+  simultáneas.
 
   **Tiles por juego.** `tiles` es un catálogo
   `{ "<id>": { "blocks" } }`; `blocks` default `false`.
@@ -104,43 +106,6 @@ MVS-R.
   de `mover`/`MoverA`, la colisión por ejes y `puede_engendrar` usan el
   mismo predicado del cuerpo (`Mundo::pasa`). La máscara es contenido
   por def: no viaja en el save y se rehidrata al cargar.
-
-  **Capas Z.** `"capas_z": true` en el manifiesto activa el modo
-  de plantas: los estratos del mapa dejan de ser una pila y pasan a ser
-  plantas simultáneas, cada una con su propio tile por celda. Exige
-  `mapa` y el catálogo `tiles`/`tile_ids` (los sólidos por planta se
-  derivan de `blocks` del catálogo). Sin la clave, todo sigue como
-  antes (manda la cima). En
-  modo Z: un tile puede declarar `superficie: true` (apoya en su capa y
-  cierra el borde vertical con la inferior; con `blocks` es error de
-  carga) y `conecta_capa: true` (abre el borde vertical con la capa
-  adyacente; el conector nunca puede aterrizar sobre un sólido
-  `blocks`). Ambos campos sin `capas_z` son error de carga. Un cuerpo
-  declara `capa` en su spawn/plantilla (0 = planta baja): ausente
-  nace en la 0 en modo Z y en la cima en modo pila; fuera de la pila o
-  sin `capas_z` es error de carga. `entrada` en casillas/ofertas es la
-  capa en modo Z. El paso, el camino `MoverA`, la vista/LOS (muestreo
-  por planta con chequeo del borde vertical en `Mundo::linea_visible_en`
-  y `linea_de_tiro_en`), el área y los drops se resuelven por planta:
-  nada atraviesa una losa sellada ni baja de piso. Un cuerpo puede
-  declarar `cruza_capas: true` para cruzar bordes no sellados sin
-  conector (el terrestre solo cruza por conectores). Los proyectiles
-  llevan altura continua `z` (1024 = una capa) y velocidad vertical
-  `vz` **sin gravedad**: se conserva hasta fricción, TTL o impacto;
-  una plantilla puede declarar `vel_z_inicial` y un disparo con blanco
-  en otra capa deriva su `vz` del intercepto 3D (la torreta sigue
-  apuntando en XY: no hay pitch). Al cruzar un borde sellado la bala
-  impacta la losa; `al_expirar` y la colisión resuelven en la capa
-  efectiva de su altura. Save v47: `capa` por entidad y
-  camino `[x, y, capa]` (ausente en v≤46 = cima al cargar); v48 añade
-  `capa` a cada drop por celda (ausente en v≤47 = cima al cargar sobre
-  manifiesto; la carga cruda lo deja en 0); v49 añade `z`/`vz` al
-  proyectil en vuelo y `vel_z_inicial` a las plantillas (ausente en
-  v≤48 = centro de la cima, `vz` 0). El estado publica `capa` por entidad (y `mirar cuerpo`) y la lista
-  `proyectiles` con `z`/`vz` solo en este modo; `mirar celda` lee la
-  planta del jugador. En este
-  modo no hay caída de cuerpos ni daño por caída: la capa de un cuerpo
-  persiste aunque pierda apoyo (reserva con trigger en el plan).
 
   **Vista y LOS.** Un tile puede declarar `vista` (dominios que
   ven a través); ausente, hereda `dominios`, y sin máscara manda `blocks`
@@ -179,12 +144,12 @@ MVS-R.
   sustituye también la cima, recalcula `SOLIDO` y reinicia las vars del
   tile destino; rechaza celda fuera de mapa, tile desconocido, ocupación
   y bloquear la ruta. La orden `set_tile <x> <y> <tile-id> [entrada]`
-  es su atajo de driver. `entrada` elige la capa de la pila
-  (índice de estrato; ausente = cima); en una capa inferior no toca
-  `SOLIDO` ni espera a que se desocupe la celda, porque no es la
-  superficie que se pisa. En mapas multi-estrato, `SOLIDO` sigue a la
-  cima: se recalcula con el tile que queda visible, no con “cualquier
-  estrato sólido”.
+  es su atajo de driver. `entrada` elige la entrada de la pila
+  (índice de estrato; ausente = cima); en una entrada inferior no toca
+  `SOLIDO` ni espera a que se desocupe la celda, porque no es la cima
+  que se pisa. En mapas multi-estrato, `SOLIDO` sigue a la cima: se
+  recalcula con el tile que queda visible, no con “cualquier estrato
+  sólido”.
 
   **Acciones de celda desde contenido.** `cron.hacer` y
   `eventos.hacer` aceptan `var_celda` y `set_tile` con el **id
@@ -192,8 +157,8 @@ MVS-R.
   `{"action":"var_celda","x":1,"y":1,"var":"vida","add":-1}` (exactamente
   uno de `set`/`add`), `{"action":"set_tile","x":4,"y":1,"tile":"muro"}`
   y el barrido `{"action":"set_tile","si_tile":"tocon","tile":"arbol"}`.
-  Los tres aceptan `entrada` opcional para operar una capa
-  concreta; ausente = cima, y una entrada fuera de la pila es error
+  Los tres aceptan `entrada` opcional para operar una entrada
+  concreta de la pila; ausente = cima, y una entrada fuera de la pila es error
   duro de carga.
   El barrido recorre solo las casillas tocadas, en orden de coordenada,
   y salta celdas con cuerpos; los drops del mapa no cuentan
@@ -230,7 +195,7 @@ MVS-R.
   (`{item: cantidad}`). La acción es `var_celda` (sin `x`/`y`) o
   `set_tile` (sin `x`/`y`) sobre esa celda; una sola acción por oferta
   mantiene el cobro y el efecto atómicos. `entrada` opcional
-  elige la capa destino; ausente = cima. La herramienta es requisito
+  elige la entrada destino; ausente = cima. La herramienta es requisito
   y no se consume; los materiales de `consume` sí. El estado publica
   `ofertas celda <x> <y>` y el id ejecutable es
   `celda:<x>:<y>:<oferta>`; el panel muestra la sección de la celda
@@ -836,7 +801,7 @@ La pizarra de vars se extiende con esqueleto de spawn dinámico:
 - **`campo`** (opcional, v64) — `{"radio": R, "cada_ticks": N,
   "efectos": [...]}`: campo de efecto móvil pegado al cuerpo. Cada `N`
   ticks (`tick % N == 0`, determinista) aplica cada `EfectoDef` de
-  `efectos` a los cuerpos sin `sin_efectos` de su capa dentro de `radio`
+  `efectos` a los cuerpos sin `sin_efectos` dentro de `radio`
   (unidades 1024), excluido él mismo; el dueño del efecto es el cuerpo
   del campo. Reutiliza la gramática de `efectos` de área (ops
   `dano`/`cura`/`add_var` y `modificadores`); `radio > 0`,
@@ -1241,7 +1206,7 @@ máscara. El mismo predicado gobierna
 el targeting con lock, la oferta `Atacar` (nunca promete un blanco
 que el arma no puede dañar) y el filtro del área. Sin el campo, el
 ataque daña cualquier dominio, como siempre. No hay `canAttack*`
-booleans ni dimensión Z: aire/mar son dominios, no alturas. El área
+booleans ni eje de altura: aire/mar son dominios, no alturas. El área
 instantánea sin máscara propia hereda la del arma; la bala lleva la
 del arma al nacer y su colisión salta los cuerpos fuera de dominio
 (los atraviesa sin dañarlos). Al cargar un save sobre un manifiesto
@@ -1337,7 +1302,7 @@ compartida `{"action":"affect_area","dx":D,"dy":D,"radius":R,
 `eventos` como un pulso de daño centrado en el asiento (`jugador`) más
 `(dx,dy)`. `dx`/`dy`/`radius` vienen en celdas del vocabulario
 compartido y el faro los pasa a unidades 1024; `effects` debe ser
-exactamente un `damage` positivo (estímulos/otras capas quedan fuera).
+exactamente un `damage` positivo (estímulos/otras fuentes quedan fuera).
 Sin `jugador` es error de carga; el asiento no se daña a sí mismo ni a
 su equipo y el driver recibe `Effect::Explosion`. Es el mismo primitivo
 que `al_expirar` y `AtaqueDef.area`, no un sistema aparte.
@@ -1374,7 +1339,7 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 | `colision_proyectiles` | bool | true | los proyectiles chocan con el cuerpo; false = lo atraviesan |
 | `sin_blanco` | bool | false | no es elegible como objetivo (búsquedas, ofertas, `Fijo`, persecución, designación) |
 | `sin_efectos` | bool | false | no recibe efectos temporales (`EfectoDef`); el daño lo decide `hp` |
-| `campo` | object | — | campo de efecto móvil `{radio, cada_ticks, efectos}`; aplica a cuerpos sin `sin_efectos` de su capa dentro del radio |
+| `campo` | object | — | campo de efecto móvil `{radio, cada_ticks, efectos}`; aplica a cuerpos sin `sin_efectos` dentro del radio |
 | `hp_al_transformar` | `conservar` \| `lleno` | `conservar` | HP que toma el cuerpo al transformarse en el sitio a esta def: `conservar` clampa el HP actual al nuevo tope; `lleno` restaura el 100 % del `hp_max` destino. Ausente = conservar; sin `hp` (inmortal) sigue inmortal |
 | `transporte_al_morir` | `eyectar` \| `matar` | `eyectar` | suerte de los pasajeros al morir el vehículo: salen vivos junto al casco o mueren adentro |
 | `fric` | int 0..1024 | 0 | fricción por tick, fracción 1024 |
@@ -1459,7 +1424,7 @@ bloquea exactamente en el borde.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v68)
+### Save MVS-R (v1–v69)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1470,7 +1435,7 @@ en las áreas guardadas, lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1); aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47 = `capa` por entidad y camino `[x,y,capa]`; aditivo, ausente en v≤46 = cima; v48 = `capa` en drops por celda; aditivo, ausente en v≤47 = cima al cargar sobre manifiesto; v49 = `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo, ausente en v≤48 = centro de la cima; v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila. El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1527,8 +1492,8 @@ entidad se retira del censo). **v30**: `origen`
 (`{contenedor, item}`) en las torretas de arma; ausente = torreta base.
 **v31**: `casillas` gana `entrada` (índice de estrato de la
 pila; 0 = fondo); `entrada` ausente en v≤30 se migra a la cima. Cada
-capa tiene su ficha y sus contadores; `set_tile`/`al_cero` de la cima
-siguen mandando en `SOLIDO`, y una capa inferior no espera a que la
+entrada tiene su ficha y sus contadores; `set_tile`/`al_cero` de la cima
+siguen mandando en `SOLIDO`, y una entrada inferior no espera a que la
 celda se desocupe. **v32**: `al_impactar` en las plantillas de
 proyectil y `celdas` dentro de los payloads de área (`al_expirar` y
 `AtaqueDef.area`); ambos opcionales y aditivos. **v33**: `carga`
@@ -1542,12 +1507,9 @@ en ataques/áreas; aditivo. **v39**: la máscara viaja en
 proyectiles en vuelo; aditivo. **v40**: `fsm_ticks`; aditivo.
 **v41**: `gen_acum`; aditivo. **v42**: `spawn_al_morir`;
 aditivo. **v43**: `al_morir_proyectiles`; aditivo. **v44**:
-`escudo`/`escudo_acum`; aditivo. **v45**: `capa` por
-entidad y camino `[x,y,capa]`; aditivo. **v46**: `capa`
-en drops por celda; aditivo. **v47**: `z`/`vz` en
-proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo.
-**v48–v52**: `capa` en drops por celda, `z`/`vz`/`vel_z_inicial`
-en proyectiles y ajustes aditivos del save. **v53–v55**: `manifiesto_hash`,
+`escudo`/`escudo_acum`; aditivo. **v45–v49**: campos verticales de entidad, camino, drops,
+proyectiles y plantillas; retirados en v69 (los saves viejos con esos
+campos cargan aplanados a 2D). **v53–v55**: `manifiesto_hash`,
 transporte y rumbo manual; aditivos. **v56–v67**: filtros de bando,
 `lock_origen`/`designacion`, `origen` de proyectil, `descanso`,
 `efectos`/`solo_mismo_bando`, `cuesta_item`, `traspasable`/`campo`,
@@ -1555,8 +1517,11 @@ transporte y rumbo manual; aditivos. **v56–v67**: filtros de bando,
 `bando_dueño` del tirador; todos
 aditivos con defaults al leer saves viejos (detalle completo en
 `motor-reloj/src/save.rs` y en `docs/schemas/mvsr-save.schema.json`).
-**v68**: sale el orden HUD del escritor; aditivo al leer saves viejos.
-`cargar()` acepta 1–68 (con defaults; lo no declarado es inmortal/
+**v69**: se retiran los campos verticales (entidad, camino, drops,
+proyectiles y plantillas); los saves viejos con esos campos cargan
+aplanados a 2D y conservan `casillas.entrada` de la pila. **v68**: sale
+el orden HUD del escritor; aditivo al leer saves viejos.
+`cargar()` acepta 1–69 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
 versión es error duro — nada migra en silencio.
 

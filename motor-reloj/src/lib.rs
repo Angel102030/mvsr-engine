@@ -26,11 +26,11 @@ pub use marco::{Celda, Marco};
 pub use efectos::{Effect, FinEstado};
 pub use agencia::{Audiencia, Oferta, TargetRef, digest as digest_foto};
 pub use mundo::{
-    AplicaGlobal, AtaqueDef, Banda, BandasConfig, CAPA_ACTUAL, CapaDef, CasillaRuntime, Colision,
+    AplicaGlobal, AtaqueDef, Banda, BandasConfig, CapaDef, CasillaRuntime, Colision,
     CondicionReaccion, ContenedorDef, ModificadorGlobal,
     Cuerpo, Entidad, Estadisticas, HpAlTransformar, Id,
     Intencion, Memoria,
-    Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, PosCapa, Proyectil, ProyectilDef,
+    Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, Proyectil, ProyectilDef,
     Ranura, Reaccion, RecetaEstacion, TipoAtaque, Torreta, TransporteAlMorir, Ubicacion,
     Utilidad, VarDestino,
     VarOp, VarDef,

@@ -113,7 +113,6 @@ fn el_senuelo_cercano_roba_el_lock_del_aa() {
             def: "señuelo_azul".into(),
             pos: pos_sen,
             bando: Some("azul".into()),
-            capa: None,
         },
     ]);
     let sen = buscar(&mundo, "señuelo_azul").id;
@@ -138,7 +137,6 @@ fn el_senuelo_expira_solo_a_su_vida() {
         def: "señuelo_rojo".into(),
         pos,
         bando: Some("rojo".into()),
-        capa: None,
     }]);
     assert!(buscar(&mundo, "señuelo_rojo").id.0 > 0);
     // vida=80 ticks de cuenta regresiva: a los 90 ya desapareció,
@@ -203,7 +201,6 @@ fn el_misil_revienta_en_el_senuelo_puesto_en_su_trayectoria() {
                         def: "señuelo_rojo".into(),
                         pos: Pos::new(px as i32, py as i32),
                         bando: Some("rojo".into()),
-                        capa: None,
                     }]);
                     solto = true;
                 }

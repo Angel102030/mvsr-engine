@@ -234,12 +234,6 @@ impl Mundo {
         anclados
     }
 
-    /// Borde vertical para un cuerpo: abierto con
-    /// conector, o sin sellar si el cuerpo cruza capas libremente.
-    pub(super) fn borde_para_cuerpo(&self, x: i32, y: i32, z: u16, libre: bool) -> bool {
-        self.borde_vertical_abierto(x, y, z) || (libre && self.borde_no_sellado(x, y, z))
-    }
-
     /// ¿La recta `desde`→`hasta` pisa solo terreno que no frena más
     /// que el neutro (coste ≤ 1024)? El atajo de orden no debe
     /// comerse la preferencia del A* ponderado por sendero rápido
@@ -401,7 +395,6 @@ impl Mundo {
                     hasta,
                     dominios,
                     radio,
-                    self.capa_superior(),
                     &anclados,
                 )
                 && self.recta_sin_coste_lento(&terreno, dominios, desde, hasta, self.costos_tiles())
@@ -555,32 +548,6 @@ impl Mundo {
         Some(camino)
     }
 
-    /// ¿El borde vertical entre `z` y `z+1` en `(x, y)` deja cruzar a
-    /// un cuerpo terrestre? Sellado si el tile superior es
-    /// `superficie` y ningún lado declara `conecta_capa`; abierto solo
-    /// con conector. La capacidad de cruzar sin conector es
-    /// `cruza_capas`; aquí manda el conector.
-    fn borde_vertical_abierto(&self, x: i32, y: i32, z: u16) -> bool {
-        let Some(mapa) = self.mapa.as_ref() else {
-            return false;
-        };
-        if z as usize + 1 >= mapa.estratos() {
-            return false;
-        }
-        let inf = self
-            .tile_en_capa(x, y, z)
-            .and_then(|id| self.tiles.get(&id));
-        let sup = self
-            .tile_en_capa(x, y, z + 1)
-            .and_then(|id| self.tiles.get(&id));
-        let conecta = inf.map(|d| d.conecta_capa).unwrap_or(false)
-            || sup.map(|d| d.conecta_capa).unwrap_or(false);
-        if sup.map(|d| d.superficie).unwrap_or(false) && !conecta {
-            return false;
-        }
-        conecta
-    }
-
     /// Ruta local ponderada en la ventana del bloque destino (±1
     /// bloque): Dijkstra con `costo_celda` (el terreno que frena
     /// cuesta) y anclados —inflados por radio— como obstaculo. Es el
@@ -666,7 +633,6 @@ impl Mundo {
             hasta,
             dominios,
             radio,
-            self.capa_superior(),
             anclados,
         ) {
             return Some(vec![hasta]);
@@ -695,7 +661,6 @@ impl Mundo {
                         seg[i],
                         dominios,
                         radio,
-                        self.capa_superior(),
                         anclados,
                     ) {
                         let mut resto: Vec<Pos> = seg[i..].to_vec();
@@ -835,7 +800,7 @@ impl Mundo {
         }
         let mut usa_tabla_costos = false;
         let inicio_p = idx_p(cc.0, cc.1);
-        if self.casillas.is_empty() && mapa.capa_superior().is_some() {
+        if self.casillas.is_empty() && mapa.plano_cima().is_some() {
             let total_mapa = (ancho as usize) * (alto as usize);
             self.asegurar_pasa_tabla(dominios, ancho, alto);
             let tablas = self.pasa_tablas.borrow();
@@ -1129,130 +1094,6 @@ impl Mundo {
         None
     }
 
-    /// Camino 3D entre capas: A* de rejilla `(x, y, z)` con el
-    /// predicado de paso por capa y los bordes verticales de
-    /// `borde_vertical_abierto`. Los anclados bloquean solo su planta
-    /// y su burbuja inflada solo ahí. Sin mapa, recta a la capa
-    /// destino (los juegos Z exigen mapa en el faro).
-    pub(super) fn camino_hacia_capa(
-        &self,
-        desde: Pos,
-        capa_desde: u16,
-        hasta: Pos,
-        capa_hasta: u16,
-        dominios: u64,
-        radio: i32,
-        libre: bool,
-    ) -> Option<Vec<PosCapa>> {
-        let Some(mapa) = self.mapa.as_ref() else {
-            return Some(vec![PosCapa::new(hasta, capa_hasta)]);
-        };
-        let terreno = Terreno {
-            mapa: Some(mapa),
-            casillas: &self.casillas,
-            tile_pasa: &self.tile_pasa,
-            tile_vista: &self.tile_vista,
-            pasa_densa: None,
-        };
-        let anclados: HashSet<(i32, i32, u16)> = self
-            .entidades
-            .iter()
-            .filter(|entidad| entidad.anclado && entidad.radio > 0)
-            .map(|entidad| {
-                let (cx, cy) = entidad.pos.celda();
-                (cx, cy, entidad.capa)
-            })
-            .collect();
-        let anclados_con_radio: Vec<(Pos, u16, i32)> = self
-            .entidades
-            .iter()
-            .filter(|entidad| entidad.anclado && entidad.radio > 0)
-            .map(|entidad| (entidad.pos, entidad.capa, entidad.radio))
-            .collect();
-        let burbujas_origen: Vec<(Pos, i32)> = anclados_con_radio
-            .iter()
-            .filter(|(_, capa, _)| *capa == capa_desde)
-            .filter(|(pos_anclado, _, radio_anclado)| {
-                let dx = desde.x as i64 - pos_anclado.x as i64;
-                let dy = desde.y as i64 - pos_anclado.y as i64;
-                let rr = *radio_anclado as i64 + radio as i64;
-                dx * dx + dy * dy < rr * rr
-            })
-            .map(|(pos, _, r)| (*pos, *r))
-            .collect();
-        let (ancho_mapa, alto_mapa) = (mapa.ancho(), mapa.alto());
-        let cabe_en_capa = |x: i32, y: i32, capa: u16| -> bool {
-            let (cx, cy) = (x as i64 * 1024 + 512, y as i64 * 1024 + 512);
-            let r = radio as i64;
-            let min_cx = (cx - r).div_euclid(1024);
-            let max_cx = (cx + r).div_euclid(1024);
-            let min_cy = (cy - r).div_euclid(1024);
-            let max_cy = (cy + r).div_euclid(1024);
-            for cyy in min_cy..=max_cy {
-                for cxx in min_cx..=max_cx {
-                    if cxx < 0 || cyy < 0 || cxx >= ancho_mapa as i64 || cyy >= alto_mapa as i64 {
-                        continue;
-                    }
-                    if terreno.pasa_en(dominios, cxx as i32, cyy as i32, capa) {
-                        continue;
-                    }
-                    let px = cx.clamp(cxx * 1024, (cxx + 1) * 1024 - 1);
-                    let py = cy.clamp(cyy * 1024, (cyy + 1) * 1024 - 1);
-                    let dx = cx - px;
-                    let dy = cy - py;
-                    if dx * dx + dy * dy < r * r {
-                        return false;
-                    }
-                }
-            }
-            true
-        };
-        let desde_nodo = (desde.celda().0, desde.celda().1, capa_desde as i32);
-        let nodos = mapa.camino_astar_3d(
-            desde_nodo,
-            (hasta.celda().0, hasta.celda().1, capa_hasta as i32),
-            |x, y, z| {
-                let z16 = z as u16;
-                if (x, y, z) == desde_nodo {
-                    return true;
-                }
-                if anclados.contains(&(x, y, z16)) {
-                    return false;
-                }
-                let centro = Pos::new(x * 1024 + 512, y * 1024 + 512);
-                let dentro_de_burbuja = |pos_anclado: &Pos, radio_anclado: i32| {
-                    let dx = centro.x as i64 - pos_anclado.x as i64;
-                    let dy = centro.y as i64 - pos_anclado.y as i64;
-                    let rr = radio_anclado as i64 + radio as i64;
-                    dx * dx + dy * dy < rr * rr
-                };
-                let libre = anclados_con_radio
-                    .iter()
-                    .filter(|(_, capa, _)| *capa == z16)
-                    .all(|(pos_anclado, _, radio_anclado)| {
-                        !dentro_de_burbuja(pos_anclado, *radio_anclado)
-                    });
-                let escape = burbujas_origen.iter().any(|(pos_anclado, radio_anclado)| {
-                    dentro_de_burbuja(pos_anclado, *radio_anclado)
-                });
-                (libre || escape)
-                    && terreno.pasa_en(dominios, x, y, z16)
-                    && (radio <= 512 || cabe_en_capa(x, y, z16))
-            },
-            |x, y, z| self.borde_para_cuerpo(x, y, z as u16, libre),
-        )?;
-        let mut camino: Vec<PosCapa> = nodos
-            .iter()
-            .skip(1)
-            .map(|&(x, y, z)| PosCapa::desde_celda(x, y, z as u16))
-            .collect();
-        match camino.last_mut() {
-            Some(ultimo) => *ultimo = PosCapa::new(hasta, capa_hasta),
-            None => camino.push(PosCapa::new(hasta, capa_hasta)),
-        }
-        Some(camino)
-    }
-
     /// ¿El disco del cuerpo puede viajar en recta de `desde` a
     /// `hasta`? Recorre las celdas que el segmento toca
     /// (supercover), no el Bresenham de visibilidad: aquel
@@ -1266,9 +1107,9 @@ impl Mundo {
     /// mayor la recta nunca se aprueba y manda el A* paso a paso.
     #[cfg(test)]
     #[inline]
-    pub(super) fn recta_pasa(&self, desde: Pos, hasta: Pos, dominios: u64, radio: i32, capa: u16) -> bool {
+    pub(super) fn recta_pasa(&self, desde: Pos, hasta: Pos, dominios: u64, radio: i32) -> bool {
         let anclados = self.snapshot_anclados_nav();
-        self.recta_pasa_con(desde, hasta, dominios, radio, capa, &anclados)
+        self.recta_pasa_con(desde, hasta, dominios, radio, &anclados)
     }
 
     /// `recta_pasa` con el snapshot de anclados ya resuelto: los
@@ -1282,7 +1123,6 @@ impl Mundo {
         hasta: Pos,
         dominios: u64,
         radio: i32,
-        capa: u16,
         anclados: &AncladosNav,
     ) -> bool {
         self.stats_recta_llamadas.set(self.stats_recta_llamadas.get() + 1);
@@ -1291,16 +1131,6 @@ impl Mundo {
             return true;
         };
         if radio > 512 {
-            return false;
-        }
-        // En modo pila la única planta con física es la cima, igual que
-        // `Mundo::pasa_en`: una capa inferior no cambia el veredicto.
-        let capa = if self.capas_z {
-            capa
-        } else {
-            self.capa_superior()
-        };
-        if capa as usize >= mapa.estratos() {
             return false;
         }
         let meta = hasta.celda();
@@ -1318,24 +1148,20 @@ impl Mundo {
                 || y >= alto
                 || anclados.celda_libre_en(x as i32, y as i32, radio)
         };
-        // En modo pila la tabla densa por dominios resume el paso de la
-        // cima (tiles + casillas): evita resolver el tile en cada una de
-        // las 9 vecinas por celda (los límites sí se filtran en el bucle).
-        let pasa_guard = if self.capas_z {
-            None
-        } else {
-            let total = (ancho_i32 as usize) * (alto_i32 as usize);
-            let listo = self
-                .pasa_tablas
-                .borrow()
-                .get(&dominios)
-                .is_some_and(|t| t.pasa.len() == total);
-            if !listo {
-                self.asegurar_pasa_tabla(dominios, ancho_i32, alto_i32);
-            }
-            Some(self.pasa_tablas.borrow())
-        };
-        let tabla_paso = pasa_guard.as_ref().and_then(|g| g.get(&dominios));
+        // La tabla densa por dominios resume el paso de la cima (tiles +
+        // casillas): evita resolver el tile en cada una de las 9 vecinas
+        // por celda (los límites sí se filtran en el bucle).
+        let total = (ancho_i32 as usize) * (alto_i32 as usize);
+        let listo = self
+            .pasa_tablas
+            .borrow()
+            .get(&dominios)
+            .is_some_and(|t| t.pasa.len() == total);
+        if !listo {
+            self.asegurar_pasa_tabla(dominios, ancho_i32, alto_i32);
+        }
+        let pasa_guard = self.pasa_tablas.borrow();
+        let tabla_paso = pasa_guard.get(&dominios);
         let pasa_mask: Option<&[bool]> = tabla_paso.map(|t| t.pasa.as_slice());
         let clara_mask: Option<&[u64]> = tabla_paso.map(|t| t.clara.as_slice());
         let terreno = Terreno {
@@ -1343,7 +1169,7 @@ impl Mundo {
             casillas: &self.casillas,
             tile_pasa: &self.tile_pasa,
             tile_vista: &self.tile_vista,
-            pasa_densa: if self.capas_z { None } else { pasa_mask },
+            pasa_densa: pasa_mask,
         };
         let palabras_clara = (ancho as usize).div_ceil(64);
         let clara = |x: i64, y: i64| -> bool {
@@ -1366,7 +1192,7 @@ impl Mundo {
                     let dentro = if let Some(tabla) = pasa_mask {
                         tabla[(ny * ancho + nx) as usize]
                     } else {
-                        terreno.pasa_en_dentro(dominios, nx as i32, ny as i32, capa)
+                        terreno.pasa_dentro(dominios, nx as i32, ny as i32)
                     };
                     if !dentro {
                         return false;
@@ -1482,7 +1308,7 @@ impl Mundo {
             let inc_y = 1024 * adx;
             if let Some(tabla) = clara_rapida {
                 // Con `clara` (ventana 3x3) el bit ya garantiza que las
-                // celdas ortogonales pasan: no hace falta `pasa_en` en
+                // celdas ortogonales pasan: no hace falta `pasa` en
                 // el avance diagonal. El índice de palabra se calcula
                 // desde `x`/`y` (ya validados y con tabla de largo
                 // exacto `alto * palabras_clara`): sin cursor `x_bits`
@@ -1536,8 +1362,8 @@ impl Mundo {
                 if avanza_x && avanza_y {
                     if !anclados_libres(x + paso_x, y)
                         || !anclados_libres(x, y + paso_y)
-                        || !terreno.pasa_en(dominios, (x + paso_x) as i32, y as i32, capa)
-                        || !terreno.pasa_en(dominios, x as i32, (y + paso_y) as i32, capa)
+                        || !terreno.pasa(dominios, (x + paso_x) as i32, y as i32)
+                        || !terreno.pasa(dominios, x as i32, (y + paso_y) as i32)
                     {
                         return false;
                     }
@@ -1599,8 +1425,8 @@ impl Mundo {
             if avanza_x && avanza_y {
                 if !anclados_libres(x + paso_x, y)
                     || !anclados_libres(x, y + paso_y)
-                    || !terreno.pasa_en(dominios, (x + paso_x) as i32, y as i32, capa)
-                    || !terreno.pasa_en(dominios, x as i32, (y + paso_y) as i32, capa)
+                    || !terreno.pasa(dominios, (x + paso_x) as i32, y as i32)
+                    || !terreno.pasa(dominios, x as i32, (y + paso_y) as i32)
                 {
                     return false;
                 }
@@ -2009,7 +1835,7 @@ impl Mundo {
         } else {
             Vec::new()
         };
-        let cima = mapa.capa_superior();
+        let cima = mapa.plano_cima();
         let solidos = mapa.solidos();
         if let Some(plano) = cima.filter(|plano| plano.len() == total) {
             let tile_pasa = self.tile_pasa.as_slice();
@@ -2166,9 +1992,9 @@ impl Mundo {
                     if construir_costos {
                         if v {
                             let id_eff = terreno
-                                .tile_en_capa(mapa, *x, *y, entrada_cima)
+                                .tile_en_cima(mapa, *x, *y)
                                 .unwrap_or_else(|| {
-                                    mapa.tile_id_en_capa_por_indice(entrada_cima as usize, i)
+                                    mapa.tile_id_en_entrada_por_indice(entrada_cima as usize, i)
                                 });
                             let c = self
                                 .tile_costos
@@ -2710,7 +2536,7 @@ impl Mundo {
             } else {
                 None
             };
-            let cima = self.mapa.as_ref().and_then(|m| m.capa_superior());
+            let cima = self.mapa.as_ref().and_then(|m| m.plano_cima());
             let b = Self::BLOQUE_NAV;
             let mut tabla = vec![false; (bw * bh) as usize];
             let mut costos = vec![u32::MAX; (bw * bh) as usize];
@@ -3127,7 +2953,6 @@ impl Mundo {
             destino_portal,
             dominios,
             radio,
-            self.capa_superior(),
             anclados,
         ) {
             return Some(portal_pos);
@@ -3356,7 +3181,6 @@ impl Mundo {
         let b = Self::BLOQUE_NAV;
         let dc = hasta.celda();
         let clave = (dominios, dc.0, dc.1, self.campos_epoch, radio);
-        let capa = self.capa_superior();
         let hay_anclados = !anclados.esta_vacio();
         let burbujas_origen: Vec<usize> = if hay_anclados {
             anclados.burbujas_en_punto(desde, radio)
@@ -3398,7 +3222,7 @@ impl Mundo {
         let h = (oy + 48).min(alto) - oy;
         let idx = |x: i32, y: i32| ((y - oy) * w + (x - ox)) as usize;
         let libre = |x: i32, y: i32| -> bool {
-            if !self.pasa_en(dominios, x, y, capa) {
+            if !self.pasa(dominios, x, y) {
                 return false;
             }
             if !hay_anclados {
@@ -3506,14 +3330,7 @@ impl Mundo {
         let bo = (desde.celda().0 >> b_shift, desde.celda().1 >> b_shift);
         let bd = (destino.celda().0 >> b_shift, destino.celda().1 >> b_shift);
         if bo == bd {
-            if self.recta_pasa_con(
-                desde,
-                destino,
-                dominios,
-                radio,
-                self.capa_superior(),
-                anclados,
-            ) {
+            if self.recta_pasa_con(desde, destino, dominios, radio, anclados) {
                 return hasta;
             }
             return self
@@ -3537,14 +3354,7 @@ impl Mundo {
             // Cacheado pero sin paso (inalcanzable en grueso): la
             // recta puede estar abierta aunque el bloque destino
             // quedo sellado en el grafo grueso.
-            if self.recta_pasa_con(
-                desde,
-                destino,
-                dominios,
-                radio,
-                self.capa_superior(),
-                anclados,
-            ) {
+            if self.recta_pasa_con(desde, destino, dominios, radio, anclados) {
                 return hasta;
             }
             return hasta;
@@ -3554,7 +3364,6 @@ impl Mundo {
             destino,
             dominios,
             radio,
-            self.capa_superior(),
             anclados,
         ) {
             return hasta;
@@ -3581,7 +3390,7 @@ impl Mundo {
 
     /// Valida una orden `MoverA` sin mutar: el protocolo responde el
     /// motivo en vez de aceptar un movimiento que no se ejecuta.
-    pub fn puede_mover_a(&self, id: Id, destino: PosCapa) -> Result<(), &'static str> {
+    pub fn puede_mover_a(&self, id: Id, destino: Pos) -> Result<(), &'static str> {
         let entidad = self
             .entidades
             .iter()
@@ -3590,26 +3399,12 @@ impl Mundo {
         if entidad.vel_max <= 0 {
             return Err("la unidad no es móvil");
         }
-        let capa_destino = self.resolver_capa_destino(destino.capa, entidad.capa);
-        let camino = if self.capas_z {
-            self.camino_hacia_capa(
-                entidad.pos,
-                entidad.capa,
-                destino.pos,
-                capa_destino,
-                entidad.dominios,
-                self.radio_efectiva(entidad),
-                entidad.cruza_capas,
-            )
-        } else {
-            self.camino_hacia(
-                entidad.pos,
-                destino.pos,
-                entidad.dominios,
-                self.radio_efectiva(entidad),
-            )
-            .map(|camino| camino.into_iter().map(PosCapa::from).collect())
-        };
+        let camino = self.camino_hacia(
+            entidad.pos,
+            destino,
+            entidad.dominios,
+            self.radio_efectiva(entidad),
+        );
         if camino.is_none() {
             return Err("no hay camino al destino");
         }
@@ -3689,7 +3484,6 @@ pub(super) fn aplicar_empuje(mundo: &mut Mundo, id: Id, dir: i32, empuje: i32) {
 pub(super) fn cruce_bloqueado(
     terreno: &Terreno,
     dominios: u64,
-    capa: u16,
     fijo: i32,
     desde: i32,
     hasta: i32,
@@ -3773,7 +3567,7 @@ pub(super) fn cruce_bloqueado(
                         && cy < alto_m
                         && tabla[(cy * ancho_m + cx) as usize]
                 } else {
-                    terreno.pasa_en(dominios, cx as i32, cy as i32, capa)
+                    terreno.pasa(dominios, cx as i32, cy as i32)
                 };
                 // La fila/columna central manda como siempre (muro de
                 // frente); las laterales deciden por distancia exacta al
@@ -3834,7 +3628,6 @@ pub(super) fn cruce_bloqueado(
 fn celda_solida_bajo_circulo_en(
     mapa: &Mapa,
     pos: &Pos,
-    capa: usize,
     extens: i32,
 ) -> Option<(i32, i32)> {
     let r = extens as i64;
@@ -3845,7 +3638,7 @@ fn celda_solida_bajo_circulo_en(
     let mut mejor: Option<((i32, i32), i64)> = None;
     for cy in min_y..=max_y {
         for cx in min_x..=max_x {
-            if !mapa.es_solida_en(cx as i32, cy as i32, capa) {
+            if !mapa.es_solida(cx as i32, cy as i32) {
                 continue;
             }
             let (cx0, cy0, cx1, cy1) = (cx * 1024, cy * 1024, (cx + 1) * 1024, (cy + 1) * 1024);
@@ -3863,11 +3656,9 @@ fn celda_solida_bajo_circulo_en(
     mejor.map(|(celda, _)| celda)
 }
 
-/// Atajo legacy de la cima (tests de arena): la capa de siempre.
 #[cfg(test)]
 pub(super) fn celda_solida_bajo_circulo(mapa: &Mapa, pos: &Pos, extens: i32) -> Option<(i32, i32)> {
-    let cima = mapa.estratos().saturating_sub(1);
-    celda_solida_bajo_circulo_en(mapa, pos, cima, extens)
+    celda_solida_bajo_circulo_en(mapa, pos, extens)
 }
 
 /// La primera celda sólida que toca el círculo del proyectil a lo largo
@@ -3880,11 +3671,9 @@ pub(super) fn celda_solida_en_trayecto_en(
     desde: &Pos,
     hasta: &Pos,
     extens: i32,
-    z_desde: i32,
-    z_hasta: i32,
 ) -> Option<((i32, i32), u16)> {
-    celda_solida_en_trayecto_t_en(mapa, desde, hasta, extens, z_desde, z_hasta)
-        .map(|(celda, capa, _)| (celda, capa))
+    let cima = mapa.estratos().saturating_sub(1) as u16;
+    celda_solida_en_trayecto_t_en(mapa, desde, hasta, extens).map(|(celda, _)| (celda, cima))
 }
 
 /// Igual, con la fracción del paso [0, 1024] donde el círculo toca
@@ -3896,9 +3685,7 @@ pub(super) fn celda_solida_en_trayecto_t_en(
     desde: &Pos,
     hasta: &Pos,
     extens: i32,
-    z_desde: i32,
-    z_hasta: i32,
-) -> Option<((i32, i32), u16, i64)> {
+) -> Option<((i32, i32), i64)> {
     let dx = hasta.x as i64 - desde.x as i64;
     let dy = hasta.y as i64 - desde.y as i64;
     let distancia = isqrt(dx * dx + dy * dy);
@@ -3911,11 +3698,8 @@ pub(super) fn celda_solida_en_trayecto_t_en(
             sat_i32(desde.x as i64 + dx * i / pasos),
             sat_i32(desde.y as i64 + dy * i / pasos),
         );
-        let z_muestra = z_desde as i64 + (z_hasta as i64 - z_desde as i64) * i / pasos;
-        let capa = (z_muestra.div_euclid(1024) as i32)
-            .clamp(0, mapa.estratos().saturating_sub(1) as i32) as u16;
-        if let Some(celda) = celda_solida_bajo_circulo_en(mapa, &muestra, capa as usize, extens) {
-            return Some((celda, capa, i * 1024 / pasos));
+        if let Some(celda) = celda_solida_bajo_circulo_en(mapa, &muestra, extens) {
+            return Some((celda, i * 1024 / pasos));
         }
     }
     None
@@ -4011,7 +3795,6 @@ pub(super) struct CuerpoSep {
     pub y: i32,
     pub vx: i32,
     pub vy: i32,
-    pub capa: u16,
     pub anclado: bool,
     /// `false` = pasajero dentro de un vehículo (no entra a la malla).
     pub activo: bool,
@@ -4029,11 +3812,6 @@ pub(super) fn empujar_solape_sep(
     empuje_i: &mut (i64, i64),
     empuje_j: &mut (i64, i64),
 ) {
-    // Plantas distintas no se tocan: el solape XY entre pisos
-    // es coincidencia de coordenadas, no contacto.
-    if ci.capa != cj.capa {
-        return;
-    }
     let dx = cj.x as i64 - ci.x as i64;
     let dy = cj.y as i64 - ci.y as i64;
     let min_dist = ci.radio + cj.radio;

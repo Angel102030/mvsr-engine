@@ -3,7 +3,7 @@
   "engine": "mvsr",
   "version": "0.1.0",
   "name": "Lab: combate aéreo Z0 (pilotos bot contra bot)",
-  "description": "Dogfight top-down en una sola capa: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en dos capas (pre-lock por whitelist e intercepto físico en vuelo). MVS-R.",
+  "description": "Dogfight top-down en un solo plano: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en el mismo plano (pre-lock por whitelist e intercepto físico en vuelo). MVS-R.",
   "tick_hz": 20,
   "seed": 7,
   "jugador": "humano_azul",

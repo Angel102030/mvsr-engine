@@ -58,7 +58,7 @@ cuerpo/cinemática compartida (pos, vel, fric, agilidad, rumbo, giro)
 
 El proyectil es un **cuerpo con vida útil y colisión**, no un caso especial:
 comparte cinemática con el actor; el actor añade controlador/HP/bolsas. La
-inercia, la rotación y el 3D/2.5D son ejes del cuerpo, no verbos de juego. La
+inercia y la rotación son ejes del cuerpo, no verbos de juego. La
 inercia se comparte por la **misma función** (`fric` del proyectil pasa por la
 fricción del cuerpo); la agilidad del proyectil es su `guiado`.
 
