@@ -21289,3 +21289,93 @@ fn sin_los_habilita_oferta_y_disparo_manual_instantaneo() {
         "sin sin_los la oferta no atraviesa el muro"
     );
 }
+
+#[test]
+fn anti_atasco_desvia_y_converge_en_destino_lejano() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            vel_max: 205,
+            agilidad: 1024,
+            radio: 220,
+            perseguir: Some(Objetivo::Fijo("presa".into())),
+            ..Cuerpo::nuevo()
+        },
+    );
+    // Un anclado en la recta exacta al destino lejano: sin mapa no hay
+    // ruta de campo que lo rodee y el steering empuja de frente.
+    mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "bloqueo",
+        Cuerpo {
+            anclado: true,
+            radio: 300,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let presa = mundo.engendrar_def(
+        Pos::centro_celda(20, 1),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            anclado: true,
+            radio: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut desvio_perpendicular = false;
+    let mut desvio_activo_en_perpendicular = false;
+    let mut intentos = 0;
+    for _ in 0..600 {
+        mundo.paso(&[]);
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == cazador)
+            .expect("cazador vivo");
+        intentos = intentos.max(e.memoria.atasco.intentos);
+        if e.memoria.atasco.desvio_ticks > 0 && e.vel.1.abs() >= 50 {
+            desvio_activo_en_perpendicular = true;
+        }
+        if (e.pos.celda().1 - 1).abs() >= 2 {
+            desvio_perpendicular = true;
+        }
+    }
+    let caz = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo");
+    let presa_pos = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == presa)
+        .expect("presa viva")
+        .pos;
+    let dx = (caz.pos.x - presa_pos.x) as i64;
+    let dy = (caz.pos.y - presa_pos.y) as i64;
+    let dist = isqrt(dx * dx + dy * dy);
+    assert!(
+        intentos >= 1,
+        "el atasco en destino lejano dispara el anti-atasco"
+    );
+    assert!(
+        desvio_activo_en_perpendicular,
+        "durante el desvío la velocidad sale en perpendicular al destino: {:?}",
+        caz.vel
+    );
+    assert!(
+        desvio_perpendicular,
+        "el desvío saca al cazador de la fila del bloqueo: {:?}",
+        caz.pos
+    );
+    assert!(
+        dist <= 2 * 1024,
+        "tras el desvío vuelve a converger al destino lejano: dist={dist} pos={:?}",
+        caz.pos
+    );
+}

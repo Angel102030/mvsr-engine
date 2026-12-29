@@ -1751,12 +1751,26 @@ impl Mundo {
             } else {
                 0
             };
+            // Anti-atasco de navegación (runtime, no viaja en save):
+            // estado propio en vez de reutilizar Pos. El cálculo se
+            // hace mientras se conoce el destino del tick y se persiste
+            // al final del steering.
+            let mut atasco_nuevo = entidad.memoria.atasco;
+            let anti_atasco_aplica = destino_ia && !entidad.avanza;
+            if !anti_atasco_aplica {
+                atasco_nuevo.distancia_ancla = None;
+                atasco_nuevo.ticks_sin_progreso = 0;
+                atasco_nuevo.desvio_ticks = 0;
+            }
             if let Some((tx, ty)) = destino {
                 objetivo_steering = true;
                 let dx = tx as i64 - entidad.pos.x as i64;
                 let dy = ty as i64 - entidad.pos.y as i64;
                 let dist = isqrt(dx * dx + dy * dy);
                 if dist == 0 {
+                    atasco_nuevo.distancia_ancla = None;
+                    atasco_nuevo.ticks_sin_progreso = 0;
+                    atasco_nuevo.desvio_ticks = 0;
                     if piso > 0 {
                         let (rx, ry) = rumbo::vector(rumbo_actual);
                         deseada = (
@@ -1906,6 +1920,74 @@ impl Mundo {
                     } else {
                         deseada = (eje(dx), eje(dy));
                     }
+                    // Anti-atasco: destino de IA lejano y el cuerpo no
+                    // progresa (muro, esquina, multitud). Tras
+                    // `ATASCO_TICKS_SIN_PROGRESO` ticks sin acercarse
+                    // `ATASCO_UMBRAL_PROGRESO`, desvía en perpendicular
+                    // `ATASCO_TICKS_DESVIO` ticks, alternando el lado
+                    // por intento y conservando un tercio de avance.
+                    // No aplica a `avanza` (su rumbo manda) ni a
+                    // destino cercano (puede estar atacando parado).
+                    if anti_atasco_aplica && dist > ATASCO_DISTANCIA_MINIMA {
+                        // Progreso = acercarse al destino, no solo
+                        // moverse: oscilar contra un muro también es
+                        // atasco. La distancia ancla vive en `Atasco`,
+                        // no en un `Pos` sobrecargado.
+                        match atasco_nuevo.distancia_ancla {
+                            None => {
+                                atasco_nuevo.distancia_ancla = Some(dist);
+                                atasco_nuevo.ticks_sin_progreso = 0;
+                            }
+                            Some(ancla)
+                                if dist <= ancla.saturating_sub(ATASCO_UMBRAL_PROGRESO) =>
+                            {
+                                atasco_nuevo.distancia_ancla = Some(dist);
+                                atasco_nuevo.ticks_sin_progreso = 0;
+                            }
+                            Some(_) => {
+                                atasco_nuevo.ticks_sin_progreso = atasco_nuevo
+                                    .ticks_sin_progreso
+                                    .saturating_add(1);
+                            }
+                        }
+                        if atasco_nuevo.desvio_ticks == 0
+                            && atasco_nuevo.ticks_sin_progreso
+                                >= ATASCO_TICKS_SIN_PROGRESO
+                        {
+                            atasco_nuevo.desvio_ticks = ATASCO_TICKS_DESVIO;
+                            atasco_nuevo.intentos =
+                                atasco_nuevo.intentos.saturating_add(1);
+                            atasco_nuevo.lado = if entidad
+                                .id
+                                .0
+                                .wrapping_add(atasco_nuevo.intentos)
+                                % 2
+                                == 0
+                            {
+                                1
+                            } else {
+                                -1
+                            };
+                            atasco_nuevo.ticks_sin_progreso = 0;
+                            atasco_nuevo.distancia_ancla = Some(dist);
+                        }
+                        if atasco_nuevo.desvio_ticks > 0 {
+                            atasco_nuevo.desvio_ticks -= 1;
+                            let lado = atasco_nuevo.lado as i64;
+                            // Perpendicular (-dy, dx)/dist * lado +
+                            // avance/3, a la velocidad objetivo.
+                            deseada = (
+                                ((-dy * lado + dx / 3) * vel_objetivo / dist)
+                                    as i32,
+                                ((dx * lado + dy / 3) * vel_objetivo / dist)
+                                    as i32,
+                            );
+                        }
+                    } else {
+                        atasco_nuevo.distancia_ancla = None;
+                        atasco_nuevo.ticks_sin_progreso = 0;
+                        atasco_nuevo.desvio_ticks = 0;
+                    }
                 }
             } else if let Some(nivel) = acelera {
                 objetivo_steering = true;
@@ -2009,6 +2091,7 @@ impl Mundo {
                 }
             });
             self.entidades[i].rumbo_deseado = rumbo_deseado_nuevo;
+            self.entidades[i].memoria.atasco = atasco_nuevo;
             self.entidades[i].vel = vel;
             let cuerpo_id = self.entidades[i].id;
             // La designación vive en el actor mientras su blanco exista:
