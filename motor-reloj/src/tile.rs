@@ -145,8 +145,6 @@ pub struct TileDef {
     /// la def JSON, pero permite resolver acciones sin adivinar el ID.
     #[serde(skip)]
     pub id: String,
-    #[serde(default)]
-    pub name: Option<String>,
     /// La celda bloquea movimiento/colisión. El compilador lo materializa
     /// como `formato_mapa::FLAG_SOLIDO` en el plano de flags.
     #[serde(default)]
@@ -209,16 +207,6 @@ pub struct TileDef {
     /// alcance. Vacío = la celda no ofrece nada.
     #[serde(default)]
     pub ofertas: Vec<OfertaCeldaDef>,
-    /// Sprite de presentación del tile (ruta relativa al manifiesto);
-    /// el driver lo pinta por celda y cae al color/glifo si falta.
-    /// Es metadato de presentación: el motor no lo interpreta.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gfx: Option<String>,
-    /// Sprites de transición por clase vecina (autotiling del
-    /// driver): `vecino -> ruta`. Metadato de presentación, igual
-    /// que `gfx`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gfx_trans: Option<std::collections::HashMap<String, String>>,
 }
 
 fn efecto_sin_null<'de, D>(deserializer: D) -> Result<Option<TileEfecto>, D::Error>

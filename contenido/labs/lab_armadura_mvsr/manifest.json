@@ -10,7 +10,6 @@
   "items": {
     "coraza": {
       "name": "Coraza",
-      "symbol": "]",
       "description": "Coraza de placas: capa de blindaje que absorbe la mitad del perforante y deja pasar la otra mitad.",
       "tags": ["armadura"],
       "capas": [
@@ -28,9 +27,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [220, 220, 220],
         "pos": [1024, 1024],
         "vel": [0, 0],
         "hp": 30,

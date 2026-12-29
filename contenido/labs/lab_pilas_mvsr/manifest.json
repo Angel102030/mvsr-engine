@@ -10,10 +10,9 @@
   "jugador": "jugador",
   "tiles": {
     "tierra": {
-      "name": "Tierra"
+
     },
     "arbol": {
-      "name": "Árbol",
       "blocks": true,
       "casilla": {
         "vars": {
@@ -26,13 +25,12 @@
       }
     },
     "tocon": {
-      "name": "Tocón"
+
     },
     "piso": {
-      "name": "Piso"
+
     },
     "mirador": {
-      "name": "Mirador",
       "ofertas": [
         {
           "id": "podar",
@@ -66,9 +64,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [220, 220, 220],
         "pos": [2560, 2560],
         "vel": [0, 0],
         "vel_max": 1024,

@@ -9,15 +9,12 @@
   "mapa": "maps/casillas.map",
   "tiles": {
     "floor": {
-      "name": "Piso",
       "blocks": false
     },
     "stump": {
-      "name": "Tocón",
       "blocks": false
     },
     "tree": {
-      "name": "Árbol",
       "blocks": true,
       "casilla": {
         "vars": {
@@ -33,7 +30,6 @@
       }
     },
     "wall": {
-      "name": "Pared",
       "blocks": true
     }
   },

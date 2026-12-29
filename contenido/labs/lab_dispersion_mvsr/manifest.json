@@ -24,13 +24,6 @@
     "entities": [
       {
         "id": "tirador",
-        "name": "Tirador",
-        "symbol": "@",
-        "color": [
-          120,
-          200,
-          140
-        ],
         "pos": [
           1536,
           1536
@@ -57,13 +50,6 @@
       },
       {
         "id": "blanco_lejos",
-        "name": "Blanco lejos",
-        "symbol": "b",
-        "color": [
-          90,
-          140,
-          220
-        ],
         "pos": [
           7680,
           1536
@@ -73,13 +59,6 @@
       },
       {
         "id": "blanco_lejos_b",
-        "name": "Blanco lejos B",
-        "symbol": "b",
-        "color": [
-          90,
-          140,
-          220
-        ],
         "pos": [
           7680,
           2560

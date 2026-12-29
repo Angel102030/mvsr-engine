@@ -2929,7 +2929,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -2976,7 +2975,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3161,7 +3159,6 @@ mod tests {
                 danio: 1,
                 canal: None,
                 radio: 128,
-                gfx: None,
                 guiado: None,
                 fric: 0,
                 colision: Colision::Todo,
@@ -3249,7 +3246,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 200,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3444,7 +3440,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3490,7 +3485,6 @@ mod tests {
                 danio: 0,
                 canal: None,
                 radio: 128,
-                gfx: None,
                 guiado: None,
                 fric: 0,
                 colision: Colision::Ninguna,
@@ -3592,7 +3586,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3672,7 +3665,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3730,7 +3722,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3784,7 +3775,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -3906,7 +3896,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -4133,8 +4122,7 @@ mod tests {
             },
         );
         let mut mundo = mundo
-            .con_vars_globales(
-                vec![(
+            .con_vars_globales(vec![(
                     "energia".to_string(),
                     crate::mundo::VarDef {
                         cuenta_regresiva: false,
@@ -4143,9 +4131,7 @@ mod tests {
                         min: Some(0),
                         max: Some(100),
                     },
-                )],
-                vec![],
-            )
+                )])
             .con_asiento(Some(jugador))
             .con_foto_inicial();
         let ofertas = catalogo_de_actor(&mundo, jugador);
@@ -4890,8 +4876,7 @@ mod tests {
     fn engendrar_no_cobra_si_el_cron_ocupa_la_celda() {
         use crate::mundo::{CadenciaCron, CronAccion, CronEntry, Engendrable, VarDef};
         let mut mundo = Mundo::nuevo(7)
-            .con_vars_globales(
-                vec![(
+            .con_vars_globales(vec![(
                     "creditos".into(),
                     VarDef {
                         cuenta_regresiva: false,
@@ -4900,9 +4885,7 @@ mod tests {
                         min: Some(0),
                         max: None,
                     },
-                )],
-                Vec::new(),
-            )
+                )])
             .con_cron(vec![CronEntry {
                 cadencia: CadenciaCron::Tick(0),
                 cuando: None,
@@ -5133,13 +5116,10 @@ mod tests {
     #[test]
     fn el_catalogo_explica_la_guarda_de_fuego() {
         use crate::mundo::{AtaqueDef, Torreta, TipoAtaque, VarDef};
-        let mut mundo = Mundo::nuevo(7).con_vars_globales(
-            vec![(
+        let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![(
                 "energia".to_string(),
                 VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 0, min: None, max: None },
-            )],
-            Vec::new(),
-        );
+            )]);
         let jugador = mundo.engendrar_def(
             Pos::desde_celda(0, 0),
             (0, 0),
@@ -5617,13 +5597,10 @@ mod tests {
     #[test]
     fn la_guarda_no_suprime_el_fuera_de_alcance() {
         use crate::mundo::{AtaqueDef, Torreta, TipoAtaque, VarDef};
-        let mut mundo = Mundo::nuevo(7).con_vars_globales(
-            vec![(
+        let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![(
                 "energia".to_string(),
                 VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 0, min: None, max: None },
-            )],
-            Vec::new(),
-        );
+            )]);
         let jugador = mundo.engendrar_def(
             Pos::desde_celda(0, 0),
             (0, 0),
@@ -5771,13 +5748,10 @@ mod tests {
 
     #[test]
     fn usar_al_tope_no_se_ofrece() {
-        let mut mundo = Mundo::nuevo(7).con_vars_globales(
-            vec![(
+        let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![(
                 "energia".to_string(),
                 crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 100, min: Some(0), max: Some(100) },
-            )],
-            vec![],
-        );
+            )]);
         mundo.items.insert(
             "racion".into(),
             crate::mundo::ItemRuntime {
@@ -5915,13 +5889,10 @@ mod tests {
     }
 
     fn mundo_construir(saldo: i64) -> (Mundo, Id) {
-        let mut mundo = Mundo::nuevo(1).con_vars_globales(
-            vec![(
+        let mut mundo = Mundo::nuevo(1).con_vars_globales(vec![(
                 "creditos".to_string(),
                 crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: saldo, min: Some(0), max: Some(999) },
-            )],
-            vec!["creditos".to_string()],
-        );
+            )]);
         mundo.spawn_defs.insert(
             "bloque".to_string(),
             crate::Cuerpo { hp: Some(5), radio: 300, ..crate::Cuerpo::nuevo() },
@@ -5944,13 +5915,10 @@ mod tests {
     }
 
     fn mundo_guarda(energia: i64) -> (Mundo, Id, Id) {
-        let mut mundo = Mundo::nuevo(1).con_vars_globales(
-            vec![(
+        let mut mundo = Mundo::nuevo(1).con_vars_globales(vec![(
                 "energia".to_string(),
                 crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: energia, min: Some(0), max: Some(10) },
-            )],
-            vec!["energia".to_string()],
-        );
+            )]);
         let torre = mundo.engendrar_def(
             Pos::desde_celda(1, 1),
             (0, 0),
@@ -6636,7 +6604,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -6811,8 +6778,7 @@ mod tests {
     #[test]
     fn la_paridad_cubre_item_obra_forma_y_elaborar() {
         use crate::mundo::{FsmDef, ItemRuntime, RecetaEstacion, TransicionFsm};
-        let mut mundo = Mundo::nuevo(1).con_vars_globales(
-            vec![(
+        let mut mundo = Mundo::nuevo(1).con_vars_globales(vec![(
                 "creditos".to_string(),
                 crate::mundo::VarDef {
                     cuenta_regresiva: false,
@@ -6821,9 +6787,7 @@ mod tests {
                     min: Some(0),
                     max: Some(999),
                 },
-            )],
-            vec!["creditos".to_string()],
-        );
+            )]);
         mundo.spawn_defs.insert(
             "bloque".to_string(),
             crate::Cuerpo {
@@ -7008,7 +6972,6 @@ mod tests {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -7367,7 +7330,6 @@ mod tests_debug {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: crate::Colision::Todo,
@@ -7427,7 +7389,6 @@ mod tests_ejes_bloqueo {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,

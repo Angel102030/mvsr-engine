@@ -14,33 +14,28 @@
   ],
   "tiles": {
     "suelo": {
-      "name": "Suelo",
       "dominios": [
         "tierra"
       ]
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     },
     "losa": {
-      "name": "Losa",
       "dominios": [
         "tierra"
       ],
       "superficie": true
     },
     "hueco": {
-      "name": "Hueco",
       "dominios": [
         "tierra"
       ]
     },
     "ventana": {
-      "name": "Ventana"
+
     },
     "sillon": {
-      "name": "Sillón",
       "blocks": true
     }
   },
@@ -58,7 +53,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
         "pos": [
           8704,
           6656
@@ -72,7 +66,6 @@
       },
       {
         "id": "vigilante",
-        "name": "Vigilante aéreo",
         "pos": [
           4608,
           6656

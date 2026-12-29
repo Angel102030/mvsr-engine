@@ -8,8 +8,8 @@
   "seed": 11,
   "mapa": "maps/genera.map",
   "tiles": {
-    "prado": { "name": "Prado" },
-    "muro": { "name": "Muro", "blocks": true }
+    "prado": {  },
+    "muro": { "blocks": true }
   },
   "tile_ids": {
     "#": "muro",
@@ -20,7 +20,6 @@
     "entities": [
       {
         "id": "molino",
-        "name": "Molino azul",
         "pos": [1536, 1536],
         "hp": 10,
         "radio": 200,
@@ -30,7 +29,6 @@
       },
       {
         "id": "huerfano",
-        "name": "Molino sin bando",
         "pos": [3584, 1536],
         "hp": 10,
         "radio": 200,
@@ -39,7 +37,6 @@
       },
       {
         "id": "vecino",
-        "name": "Vecino rojo",
         "pos": [5632, 1536],
         "hp": 10,
         "radio": 200,

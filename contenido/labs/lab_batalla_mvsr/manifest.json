@@ -9,10 +9,9 @@
   "mapa": "maps/batalla.map",
   "tiles": {
     "floor": {
-      "name": "Piso"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },
@@ -35,13 +34,6 @@
     {
       "id": "soldado_azul",
       "bando": "azul",
-      "name": "Soldado azul",
-      "symbol": "s",
-      "color": [
-        90,
-        170,
-        255
-      ],
       "pos": [
         0,
         0
@@ -109,13 +101,6 @@
     {
       "id": "soldado_rojo",
       "bando": "rojo",
-      "name": "Soldado rojo",
-      "symbol": "s",
-      "color": [
-        210,
-        90,
-        90
-      ],
       "pos": [
         0,
         0
@@ -203,13 +188,6 @@
       {
         "id": "jugador",
         "bando": "azul",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [
-          255,
-          220,
-          120
-        ],
         "pos": [
           2560,
           1536
@@ -244,13 +222,6 @@
       {
         "id": "foco_azul",
         "bando": "azul",
-        "name": "Foco azul",
-        "symbol": "F",
-        "color": [
-          90,
-          170,
-          255
-        ],
         "pos": [
           154112,
           512512
@@ -265,13 +236,6 @@
       {
         "id": "foco_rojo",
         "bando": "rojo",
-        "name": "Foco rojo",
-        "symbol": "F",
-        "color": [
-          210,
-          90,
-          90
-        ],
         "pos": [
           870912,
           512512

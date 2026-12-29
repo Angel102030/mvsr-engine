@@ -10,10 +10,9 @@
   "mapa": "maps/destruccion.map",
   "tiles": {
     "floor": {
-      "name": "Piso"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true,
       "casilla": {
         "vars": {
@@ -29,7 +28,7 @@
       }
     },
     "escombro": {
-      "name": "Escombro"
+
     }
   },
   "tile_ids": {
@@ -60,13 +59,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [
-          233,
-          207,
-          110
-        ],
         "pos": [
           3584,
           3584

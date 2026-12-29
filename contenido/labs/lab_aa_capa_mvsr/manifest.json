@@ -11,15 +11,12 @@
   "dominios": ["tierra", "vuelo"],
   "tiles": {
     "suelo": {
-      "name": "Suelo",
       "dominios": ["tierra", "vuelo"]
     },
     "aire": {
-      "name": "Aire",
       "dominios": ["tierra", "vuelo"]
     },
     "losa": {
-      "name": "Losa",
       "dominios": ["tierra", "vuelo"],
       "superficie": true
     }
@@ -46,7 +43,6 @@
     "entities": [
       {
         "id": "aa",
-        "name": "Cañón AA",
         "pos": [1536, 2560],
         "capa": 0,
         "radio": 200,
@@ -69,7 +65,6 @@
       },
       {
         "id": "volador",
-        "name": "Volador",
         "pos": [7680, 2560],
         "capa": 1,
         "hp": 3,

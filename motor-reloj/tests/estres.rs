@@ -173,7 +173,6 @@ fn mundo_aleatorio(semilla: u64, cuerpos: usize) -> Mundo {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,

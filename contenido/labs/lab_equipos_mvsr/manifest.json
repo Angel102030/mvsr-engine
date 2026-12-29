@@ -27,31 +27,23 @@
       {
         "id": "jugador",
         "bando": "azul",
-        "symbol": "@",
-        "color": [120, 190, 255],
         "pos": [1024, 1024],
         "vel": [0, 0]
       },
       {
         "id": "aliado",
         "bando": "azul-2",
-        "symbol": "a",
-        "color": [110, 220, 190],
         "pos": [2048, 1024],
         "vel": [0, 0]
       },
       {
         "id": "enemigo",
         "bando": "rojo",
-        "symbol": "e",
-        "color": [230, 120, 110],
         "pos": [7168, 1024],
         "vel": [0, 0]
       },
       {
         "id": "neutral",
-        "symbol": "n",
-        "color": [190, 190, 190],
         "pos": [4096, 2048],
         "vel": [0, 0]
       }

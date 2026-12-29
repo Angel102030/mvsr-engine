@@ -11,25 +11,20 @@
   "dominios": ["tierra"],
   "tiles": {
     "suelo": {
-      "name": "Suelo",
       "dominios": ["tierra"]
     },
     "losa": {
-      "name": "Losa",
       "dominios": ["tierra"],
       "superficie": true
     },
     "escalera": {
-      "name": "Escalera",
       "dominios": ["tierra"],
       "conecta_capa": true
     },
     "hueco": {
-      "name": "Hueco",
       "dominios": ["tierra"]
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },
@@ -50,7 +45,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
         "pos": [1536, 3584],
         "capa": 0,
         "vel_max": 1024,
@@ -76,7 +70,6 @@
       },
       {
         "id": "abajo",
-        "name": "Blanco planta baja",
         "pos": [5632, 3584],
         "capa": 0,
         "hp": 10,
@@ -85,7 +78,6 @@
       },
       {
         "id": "meta_arriba",
-        "name": "Meta planta 1",
         "pos": [5632, 3584],
         "capa": 1,
         "hp": 10,

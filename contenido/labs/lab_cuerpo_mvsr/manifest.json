@@ -32,12 +32,6 @@
     "entities": [
       {
         "id": "tirador_recto",
-        "symbol": "T",
-        "color": [
-          120,
-          180,
-          255
-        ],
         "pos": [
           2560,
           2560
@@ -69,12 +63,6 @@
       },
       {
         "id": "blanco_recto",
-        "symbol": "B",
-        "color": [
-          220,
-          120,
-          120
-        ],
         "pos": [
           12800,
           2560
@@ -89,12 +77,6 @@
       },
       {
         "id": "tirador_freno",
-        "symbol": "F",
-        "color": [
-          255,
-          190,
-          120
-        ],
         "pos": [
           2560,
           6656
@@ -126,12 +108,6 @@
       },
       {
         "id": "blanco_freno",
-        "symbol": "B",
-        "color": [
-          220,
-          120,
-          120
-        ],
         "pos": [
           12800,
           6656

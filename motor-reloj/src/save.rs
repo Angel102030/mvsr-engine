@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 67; // v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 68; // v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -60,9 +60,6 @@ pub struct SaveMvsr {
     /// Estado de las vars globales (v7+).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub vars: HashMap<String, i64>,
-    /// Vars que el HUD pinta y en qué orden (v7+).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hud_vars: Vec<String>,
     /// Defs de los stocks por bando (v13+).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub stocks_def: HashMap<String, HashMap<String, VarDef>>,
@@ -502,8 +499,6 @@ pub struct DefinicionGuardada {
     pub canal: Option<String>,
     #[serde(default = "radio_proyectil_por_defecto")]
     pub radio: i32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gfx: Option<String>,
     /// Cadencia de viraje hacia el target (v8+: guiado);
     /// ausente = balístico.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -593,7 +588,7 @@ struct Partes {
 impl SaveMvsr {
     pub fn guardar(mundo: &Mundo) -> Self {
         let (semilla, rng_estado, tick, siguiente_id) = mundo.vientre();
-        let (vars_globales_def, vars, hud_vars) = mundo.vars_globales_guardados();
+        let (vars_globales_def, vars) = mundo.vars_globales_guardados();
         let (stocks_def, stocks) = mundo.stocks_guardados();
         let nombres = mundo
             .nombres()
@@ -742,7 +737,6 @@ impl SaveMvsr {
             nombres,
             vars_globales_def,
             vars,
-            hud_vars,
             stocks_def,
             stocks,
             casillas: mundo
@@ -828,7 +822,6 @@ impl SaveMvsr {
                 danio: plantilla.danio,
                 canal: plantilla.canal.clone(),
                 radio: plantilla.radio,
-                gfx: plantilla.gfx.clone(),
                 guiado: plantilla.guiado,
                 colision: plantilla.colision,
                 fric: plantilla.fric,
@@ -1080,7 +1073,6 @@ impl SaveMvsr {
             partes.plantillas_proy,
             self.vars_globales_def.clone(),
             self.vars.clone(),
-            self.hud_vars.clone(),
             self.stocks_def.clone(),
             self.stocks.clone(),
         );
@@ -1359,9 +1351,6 @@ impl SaveMvsr {
         if !self.stocks.is_empty() {
             mundo.stocks = self.stocks.clone();
         }
-        if !self.hud_vars.is_empty() {
-            mundo.hud_vars = self.hud_vars.clone();
-        }
         // El cron es del manifiesto y no viaja; el save solo fija el
         // tick. Un `tick` igual al del save queda pendiente y dispara
         // en el siguiente paso; uno pasado no se repite.
@@ -1613,7 +1602,6 @@ mod pruebas {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -1627,13 +1615,10 @@ mod pruebas {
         }];
         let mut mundo = mundo
             .con_proyectiles(plantillas)
-            .con_vars_globales(
-                vec![(
+            .con_vars_globales(vec![(
                     "creditos".to_string(),
                     crate::mundo::VarDef { cuenta_regresiva: false, al_cero_entidad: None, init: 20, min: Some(0), max: Some(99) },
-                )],
-                vec!["creditos".to_string()],
-            )
+                )])
             .con_stocks(HashMap::from([(
                 "azul".to_string(),
                 HashMap::from([(
@@ -1764,7 +1749,6 @@ mod pruebas {
         assert_eq!(cargado.nombres, mundo.nombres);
         assert_eq!(cargado.vars_globales_def, mundo.vars_globales_def);
         assert_eq!(cargado.vars, mundo.vars);
-        assert_eq!(cargado.hud_vars, mundo.hud_vars);
         assert_eq!(cargado.stocks_def, mundo.stocks_def);
         assert_eq!(cargado.stocks, mundo.stocks);
         assert_eq!(
@@ -1922,7 +1906,6 @@ mod pruebas {
             1,
             crate::TileDef {
                 id: "piso".into(),
-                name: Some("Piso".into()),
                 blocks: false,
                 casilla: None,
                 efecto: None,
@@ -2016,7 +1999,6 @@ mod pruebas {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: crate::mundo::Colision::Todo,

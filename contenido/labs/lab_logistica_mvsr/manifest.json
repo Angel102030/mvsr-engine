@@ -9,10 +9,9 @@
   "mapa": "maps/logistica.map",
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "camino": {
-      "name": "Camino",
       "efecto": {
         "vel_max": 1536,
         "agilidad": 1024,
@@ -20,7 +19,6 @@
       }
     },
     "bosque": {
-      "name": "Bosque",
       "costo_vista": 3,
       "efecto": {
         "vel_max": 768,
@@ -28,7 +26,6 @@
       }
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },
@@ -69,13 +66,6 @@
     {
       "id": "soldado_azul",
       "bando": "azul",
-      "name": "Soldado",
-      "symbol": "s",
-      "color": [
-        90,
-        170,
-        255
-      ],
       "pos": [
         0,
         0
@@ -152,13 +142,6 @@
     {
       "id": "blanco",
       "bando": "rojo",
-      "name": "Blanco",
-      "symbol": "B",
-      "color": [
-        210,
-        90,
-        90
-      ],
       "pos": [
         0,
         0
@@ -178,13 +161,6 @@
       {
         "id": "jugador",
         "bando": "azul",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [
-          255,
-          220,
-          120
-        ],
         "pos": [
           31232,
           102912
@@ -228,13 +204,6 @@
       {
         "id": "deposito",
         "bando": "azul",
-        "name": "Deposito",
-        "symbol": "D",
-        "color": [
-          250,
-          204,
-          21
-        ],
         "pos": [
           20992,
           102912
@@ -250,13 +219,6 @@
       {
         "id": "camion",
         "bando": "azul",
-        "name": "Camion de suministros",
-        "symbol": "T",
-        "color": [
-          74,
-          222,
-          128
-        ],
         "pos": [
           31232,
           102912

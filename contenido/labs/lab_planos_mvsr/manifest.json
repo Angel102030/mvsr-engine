@@ -10,10 +10,9 @@
   "jugador": "jugador",
   "tiles": {
     "suelo": {
-      "name": "Suelo"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },
@@ -23,12 +22,10 @@
   },
   "items": {
     "madera": {
-      "name": "Madera",
-      "symbol": "w"
+      "name": "Madera"
     },
     "plano_muro": {
       "name": "Plano de muro",
-      "symbol": "P",
       "description": "Muro de madera a alcance 2; cuesta 2 maderas y el plano queda.",
       "uso": {
         "rango": 2,
@@ -48,9 +45,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [220, 220, 220],
         "pos": [2560, 2560],
         "vel": [0, 0],
         "vel_max": 1024,

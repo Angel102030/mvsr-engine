@@ -1883,8 +1883,6 @@ pub struct ProyectilDef {
     pub canal: Option<String>,
     /// Radio físico; default 128 (~0.125 celda).
     pub radio: i32,
-    /// Sprite opcional del def (el driver decide pintar).
-    pub gfx: Option<String>,
     /// Cadencia de viraje hacia el target del proyectil (rumbo/tick)
     /// cuando está presente (perseguidor). 1024 =
     /// giro instantáneo; ausente = balístico (trayectoria fija).
@@ -3344,9 +3342,6 @@ pub struct Mundo {
     /// defs son del contenido; el estado viaja en el save.
     pub(crate) vars_globales_def: HashMap<String, VarDef>,
     pub(crate) vars: HashMap<String, i64>,
-    /// Vars globales que el HUD pinta, en el orden declarado; vacío
-    /// = el HUD no pinta nada.
-    pub(crate) hud_vars: Vec<String>,
     /// Defs de stocks por bando: `bando -> var -> VarDef`.
     pub(crate) stocks_def: HashMap<String, HashMap<String, VarDef>>,
     /// Estado de los stocks por bando; viaja en el save.
@@ -4213,7 +4208,6 @@ impl Mundo {
             drops: BTreeMap::new(),
             vars_globales_def: HashMap::new(),
             vars: HashMap::new(),
-            hud_vars: Vec::new(),
             stocks_def: HashMap::new(),
             stocks: HashMap::new(),
             equipos: HashMap::new(),
@@ -4746,8 +4740,8 @@ impl Mundo {
     }
 
     /// Adjunta las vars globales del manifiesto (defs y estado
-    /// inicial) y las declaradas en `hud_vars` para el HUD.
-    pub fn con_vars_globales(mut self, defs: Vec<(String, VarDef)>, hud: Vec<String>) -> Self {
+    /// inicial).
+    pub fn con_vars_globales(mut self, defs: Vec<(String, VarDef)>) -> Self {
         self.vars_globales_def.clear();
         self.vars.clear();
         for (nombre, def) in defs {
@@ -4755,7 +4749,6 @@ impl Mundo {
             self.vars.insert(nombre.clone(), init);
             self.vars_globales_def.insert(nombre, def);
         }
-        self.hud_vars = hud;
         self.globales_activas.set(None);
         self
     }
@@ -5122,7 +5115,6 @@ impl Mundo {
         plantillas_proy: Vec<ProyectilDef>,
         vars_globales_def: HashMap<String, VarDef>,
         vars: HashMap<String, i64>,
-        hud_vars: Vec<String>,
         stocks_def: HashMap<String, HashMap<String, VarDef>>,
         stocks: HashMap<String, HashMap<String, i64>>,
     ) -> Self {
@@ -5158,7 +5150,6 @@ impl Mundo {
             drops: BTreeMap::new(),
             vars_globales_def,
             vars,
-            hud_vars,
             stocks_def,
             stocks,
             equipos: HashMap::new(),
@@ -5241,15 +5232,11 @@ impl Mundo {
 
 
 
-    /// Trio para el save: defs globales, estado y hud declarado.
+    /// Par para el save: defs globales y estado.
     pub(crate) fn vars_globales_guardados(
         &self,
-    ) -> (HashMap<String, VarDef>, HashMap<String, i64>, Vec<String>) {
-        (
-            self.vars_globales_def.clone(),
-            self.vars.clone(),
-            self.hud_vars.clone(),
-        )
+    ) -> (HashMap<String, VarDef>, HashMap<String, i64>) {
+        (self.vars_globales_def.clone(), self.vars.clone())
     }
 
 
@@ -5299,23 +5286,7 @@ impl Mundo {
 
 
 
-    /// Snapshot para el HUD del driver: `(nombre, valor, max)` en el
-    /// orden declarado por el manifiesto (`hud_vars`). El driver pinta;
-    /// el núcleo sólo resuelve.
-    pub fn vars_hud(&self) -> Vec<(String, i64, Option<i64>)> {
-        self.hud_vars
-            .iter()
-            .filter_map(|nombre| {
-                self.vars_globales_def.get(nombre).map(|def| {
-                    (
-                        nombre.clone(),
-                        self.vars.get(nombre).copied().unwrap_or(def.init),
-                        def.max,
-                    )
-                })
-            })
-            .collect()
-    }
+
 
 
 
