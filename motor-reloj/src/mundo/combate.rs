@@ -63,7 +63,7 @@ impl Mundo {
     }
 
     /// Transforma en el sitio al cuerpo `id` a la def `a` (morph
-    /// único P1, compartido por FSM y `Convertir`): recopia los
+    /// único, compartido por FSM y `Convertir`): recopia los
     /// campos de def (física, torretas, dominios, reacciones…)
     /// conservando identidad, posición, velocidad, bando, vars,
     /// contenedores y camino; por defecto el HP se conserva clampado al
@@ -752,7 +752,7 @@ impl Mundo {
         bloquea: bool,
         admite_mismo_bando: bool,
     ) {
-        // C3 (purga, V2): tope de profundidad para la cadena
+        // Tope de profundidad para la cadena
         // síncrona área→muerte→área de las explosiones encadenadas.
         // Pasado el tope, el área no
         // se aplica: invariante anti-desborde, no balance.
@@ -871,7 +871,7 @@ impl Mundo {
                 if matches!(entidad.ubicacion, Ubicacion::DentroDe(_)) {
                     return None;
                 }
-                // La planta manda (Corte 2): el área no baja
+                // La planta manda: el área no baja
                 // de piso ni sube a él.
                 if entidad.capa != capa {
                     return None;
@@ -960,7 +960,7 @@ impl Mundo {
     }
 
     /// Daña una celda con su canal resuelto contra el tile de la cima
-    /// (C2): inmune (`default: 0` incluido) = no toca ni cuenta.
+    /// inmune (`default: 0` incluido) = no toca ni cuenta.
     /// Es la única puerta de daño a casillas, para el área y para el
     /// impacto directo del proyectil.
     /// Lo mismo en una planta concreta: resistencias y var se
@@ -1334,7 +1334,7 @@ impl Mundo {
             .collect()
     }
 
-    /// Plantillas de proyectil cargadas (Corte 6a); el driver las
+    /// Plantillas de proyectil cargadas; el driver las
     /// lee para pintar sus defs.
     pub fn plantillas_proy(&self) -> &[ProyectilDef] {
         &self.plantillas_proy

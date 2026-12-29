@@ -490,7 +490,7 @@ impl Mundo {
                     }
                 }
                 Orden::Transicion { id, a } => {
-                    // Morph único (P1): el cliente nombra el
+                    // Morph único: el cliente nombra el
                     // destino; solo aplica si la def vigente declara
                     // una arista `Evento` hacia él.
                     let valida = self
@@ -829,7 +829,7 @@ impl Mundo {
                             let vel = if mag == 0 {
                                 (0, 0)
                             } else {
-                                // Cono angular (Corte 1): solo tiro
+                                // Cono angular: solo tiro
                                 // directo; con punto queda inerte. El
                                 // giro se sortea antes que la magnitud,
                                 // igual que en el camino de torreta.
@@ -914,7 +914,7 @@ impl Mundo {
                     op,
                     valor,
                 } => {
-                    // Re corte de la pizarra (Corte 7): clipa a los
+                    // Recorte de la pizarra: clipa a los
                     // min/max declarados; nombre no declarado = orden
                     // ignorada (nada de estado inventado por el mundo).
                     match destino {
@@ -984,7 +984,7 @@ impl Mundo {
                     capa,
                 } => {
                     // Lo construido por el jugador no puede nacer sobre el
-                    // camino (Corte 10): el juego decide qué es ganar, no
+                    // camino: el juego decide qué es ganar, no
                     // el motor — pero el camino es datos y la orden no lo
                     // pisa. El spawn del cron SÍ nace sobre él (el portal).
                     if self
@@ -1014,7 +1014,7 @@ impl Mundo {
         // (nombres → pos/id; id → pos/índice). Se construye antes de la
         // fase de escritura; el mundo no muta mientras lo leemos.
         // Llaves propias (no `&str` hacia `self.nombres`): el
-        // pre-paso de navegación (C1) muta el mundo y no puede
+        // pre-paso de navegación muta el mundo y no puede
         // convivir con un préstamo vivo del mapa de nombres.
         scratch.tabla_ids.reiniciar(&self.entidades);
         for (i, e) in self.entidades.iter().enumerate() {
@@ -1023,7 +1023,7 @@ impl Mundo {
             }
         }
         let pos_de = &scratch.tabla_ids;
-        // Cubos del tick (C2): los locks con radio barren solo
+        // Cubos del tick: los locks con radio barren solo
         // su vecindario; sin radio el barrido sigue completo.
         scratch
             .claves
@@ -1331,7 +1331,7 @@ impl Mundo {
             self.entidades[i].memoria.intencion = intencion;
         }
 
-        // Camino declarado (Corte 10): un cuerpo con `seguir_ruta`
+        // Camino declarado: un cuerpo con `seguir_ruta`
         // camina el camino del manifiesto. El progreso es por cuerpo
         // (`ruta_indice`); al llegar al waypoint vigente (radio + 512)
         // avanza al siguiente. Terminado el camino, el cuerpo se queda
@@ -1395,7 +1395,7 @@ impl Mundo {
         // lo comparten el suavizado de MoverA y el steering de IA.
         let anclados_nav = self.snapshot_anclados_nav();
 
-                // Camino de una orden `MoverA` (C2): avanza waypoints al
+                // Camino de una orden `MoverA`: avanza waypoints al
         // llegar y publica el destino vigente para el mismo steering.
         // Los intermedios toleran `radio + 512` para no cortar el giro;
         // el final se mide con el radio: una orden a la celda vecina no
@@ -1510,7 +1510,7 @@ impl Mundo {
             }
         }
 
-                // Navegación por campo compartido (C1): el primer paso
+                // Navegación por campo compartido: el primer paso
         // por destino se resuelve aquí una sola vez (construir el
         // campo BFS cuesta; repetirlo por agente y por tick, mucho
         // más). La elegibilidad es la misma que la del destino de IA
@@ -1579,7 +1579,7 @@ impl Mundo {
                 };
                 // En modo Z el campo sembrado es el de la cima (2D): no se
                 // siembra nada; la navegación entre plantas en
-                // este corte es el camino `MoverA` ya resuelto.
+                // aquí el camino `MoverA` ya está resuelto.
                 if navegar && !self.capas_z {
                     scratch.trabajos_campo.push((
                         i,
@@ -1770,7 +1770,7 @@ impl Mundo {
             //    el acelerador de este tick (`Orden::Avance`; hay que
             //    pisarlo cada tick — sin orden, frena). Si ambas, la IA
             //    manda: el cuerpo con cerebro no toma input del driver.
-            //    Las bandas limitan la cadencia (Corte 22): el dormido
+            //    Las bandas limitan la cadencia: el dormido
             //    conserva inercia; el ambiente/activo piensa en su
             //    cadencia. Física intacta; sólo la IA decide.
             let mut acelera: Option<i32> = None;
@@ -2492,7 +2492,7 @@ impl Mundo {
                                     } else {
                                         // Sin retorno ni blanco: el cañón
                                         // conserva su ángulo relativo al
-                                        // casco (Corte 1), no el absoluto.
+                                        // casco, no el absoluto.
                                         nuevo_rumbo = (rumbo_tiro + delta_casco)
                                             .rem_euclid(rumbo::VUELTA);
                                     }
@@ -2803,7 +2803,7 @@ impl Mundo {
             self.campos_epoch = self.campos_epoch.wrapping_add(1);
         }
 
-                // 5) Separación por solape (Corte 4.2; en MVS-R el
+                // 5) Separación por solape (en MVS-R el
                 // reparto usa `masa` opcional, default 1): el
         // vector de empuje se resuelve desde la posición original de
         // todos los cuerpos (índice i/j fija el orden) y se aplica por
@@ -3240,7 +3240,7 @@ impl Mundo {
             } else {
                 None
             };
-            // Cono angular (Corte 1): rota la salida en tiro directo;
+            // Cono angular: rota la salida en tiro directo;
             // con punto de llegada queda inerte (manda el disco, y el
             // faro rechaza la mezcla en manifiestos).
             let dir = if plantilla.punto_llegada {
@@ -3352,7 +3352,7 @@ impl Mundo {
         // útil, el impacto con cuerpo gana al timer (orden determinista:
         // primero proyectil, luego víctima por menor índice).
 
-        // Guiado (Corte 6b + predict): si la def trae
+        // Guiado (perseguidor + predict): si la def trae
         // `guiado` y la bala fijó su `target`, la vel vira hacia el
         // intercepto predicho (posición + velocidad del blanco ×
         // distancia/vel_tope) al ritmo de la def (conservación de
@@ -3524,7 +3524,7 @@ impl Mundo {
             proyectil.vel = aplicar_friccion(proyectil.vel, fric);
             proyectil.vz = aplicar_friccion((proyectil.vz, 0), fric).0;
         }
-        // Trayectoria previa para la colisión barrida (Corte 15):
+        // Trayectoria previa para la colisión barrida:
         // el paso del proyectil este tick contra el círculo de cada
         // cuerpo — sin esto, un proyectil rápido "tunelaba" al
         // estilo de la flecha de 4096 u/tick contra un cofre de 505.
@@ -3567,7 +3567,7 @@ impl Mundo {
         };
         let mut candidatos_proy: Vec<usize> = Vec::new();
         for (p_idx, proyectil) in self.proyectiles.iter().enumerate() {
-            // Colisión declarada (Corte 14): `todo` = toda víctima menos
+            // Colisión declarada: `todo` = toda víctima menos
             // su dueño; `solo_objetivo` = solo su presa (o nadie, si ya
             // no la tiene); `ninguna` = transparente a todos.
             let colision = plantillas_idx
@@ -3627,7 +3627,7 @@ impl Mundo {
                     if !admite_dominio_ataque(proyectil.dominios_ataque, entidad.dominios) {
                         continue;
                     }
-                    // Ni otras plantas (Corte 3): manda la capa en
+                    // Ni otras plantas: manda la capa en
                     // el punto de impacto del segmento, no la final del
                     // tick —cruzar de capa a mitad de trayecto no teletransporta el golpe—.
                     // Sin `capas_z` todos los cuerpos y proyectiles viven en la
@@ -3723,7 +3723,7 @@ impl Mundo {
                 }
                 let (px, py) = poses_previas[i];
                 let z0 = zs_previas[i];
-                // Borde del mundo en altura (C3): salir de la
+                // Borde del mundo en altura: salir de la
                 // pila es salir del mundo, como salir por un lateral,
                 // en la fracción real del salto donde se cruza el borde.
                 if self.capas_z && (p.z < 0 || p.z >= mapa.estratos() as i32 * 1024) {
@@ -3741,7 +3741,7 @@ impl Mundo {
                     choques.push((i, p.pos.celda(), self.capa_efectiva_z(p.z), t));
                     continue;
                 }
-                // Losa al cruzar de capa (Corte 3): cada borde
+                // Losa al cruzar de capa: cada borde
                 // entre franjas se chequea en la (x,y) del cruce; si
                 // está sellado, la bala impacta la losa superior.
                 let mut choque_losa: Option<((i32, i32), u16, i64)> = None;
@@ -4023,7 +4023,7 @@ impl Mundo {
         // NO forma parte de la Foto. El baseline se adopta fuera del
         // `paso` (cargar/inicio/`con_foto_inicial`), nunca aquí: toda
         // mutación dentro del paso mueve la revisión.
-        // 7) Bandas (Corte 22): la distancia al ancla decide la banda;
+        // 7) Bandas: la distancia al ancla decide la banda;
         //    se re-deriva al final del paso, con la posición ya asentada,
         //    y guía el steering del paso siguiente.
         if self.bandas.is_some() {
@@ -4189,7 +4189,7 @@ impl Mundo {
     }
 
     /// Recalcula las bandas de todos los cuerpos contra el ancla viva
-    /// más cercana (Corte 22). Dormido 0 Hz, Ambiente/Activo según la
+    /// más cercana. Dormido 0 Hz, Ambiente/Activo según la
     /// def del manifiesto; la degradación lleva doble histéresis.
     pub(crate) fn recalcular_bandas(&mut self) {
         let Some(cfg) = self.bandas.as_ref() else {

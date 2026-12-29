@@ -360,7 +360,7 @@ impl Mundo {
         &self.vars
     }
 
-    /// Stocks de todos los bandos (C1).
+    /// Stocks de todos los bandos.
     pub fn stocks(&self) -> HashMap<String, HashMap<String, i64>> {
         self.stocks.clone()
     }
@@ -391,7 +391,7 @@ impl Mundo {
         self.entidades.iter().find(|e| e.id == id).map(|e| &e.vars)
     }
 
-    /// Bolsas nombradas de una entidad (reset containers).
+    /// Bolsas nombradas de una entidad.
     pub fn contenedores_de(&self, id: Id) -> Option<&HashMap<String, HashMap<String, u32>>> {
         self.entidades
             .iter()
@@ -719,7 +719,7 @@ impl Mundo {
         let Some(destino) = self.entidades.iter().find(|entidad| entidad.id == hacia) else {
             return Err("sin_entidad");
         };
-        // Trasladar ítems entre plantas no existe (Corte 2): el
+        // Trasladar ítems entre plantas no existe: el
         // mismo XY en otra planta es otro sitio.
         if self.capas_z && destino.capa != origen.capa {
             return Err("sin_progreso");
@@ -1119,7 +1119,7 @@ impl Mundo {
     /// nacimiento ya con offset rotado y canon aplicados (crudo en
     /// unidades 1024), el rumbo del cañón y el cooldown. El driver
     /// escala; el núcleo ya resolvió la geometría.
-    /// Vars globales actuales (Corte 7).
+    /// Vars globales actuales.
     /// Fija una var global con su recorte declarado: la usan las
     /// recetas; una var no declarada se ignora, como `Orden::Var`.
     pub(crate) fn fijar_var_global(&mut self, nombre: &str, op: VarOp, valor: i64) {
@@ -1563,7 +1563,7 @@ impl Mundo {
         self.drops_en_capa(x, y, self.capa_superior())
     }
 
-    /// Drops de una celda en una planta (Corte 2).
+    /// Drops de una celda en una planta.
     pub fn drops_en_capa(&self, x: i32, y: i32, capa: u16) -> &[ItemStack] {
         self.drops
             .get(&(x, y, capa))
@@ -1584,7 +1584,7 @@ impl Mundo {
     /// por eso el stack queda entero en el suelo si no cabe. El `paso`
     /// que lo ordena cobra la revisión y re-ancla la foto.
     pub(crate) fn tomar_drop(&mut self, actor: Id, x: i32, y: i32, item: &str) -> bool {
-        // La planta manda (Corte 2): el drop vive en la capa en
+        // La planta manda: el drop vive en la capa en
         // que cayó; desde otra planta es otro suelo, aunque sea la
         // misma (x, y).
         let Some(capa_actor) = self
@@ -1649,7 +1649,7 @@ impl Mundo {
     }
 
     /// Igual que `puede_engendrar` pero en una planta concreta
-    /// (Corte 4: la orden `Engendrar` puede declararla).
+    /// (la orden `Engendrar` puede declararla).
     pub(crate) fn puede_engendrar_en(&self, def: &str, pos: Pos, capa: u16) -> bool {
         let Some(cuerpo) = self.spawn_defs.get(def) else {
             return false;
@@ -1676,7 +1676,7 @@ impl Mundo {
             }
             let radio_efectivo = self.radio_efectiva(e) as i64;
             // Un cuerpo de radio 0 es terreno (p. ej. la poza): no
-            // bloquea nacimientos sobre su celda. Sin este corte,
+            // bloquea nacimientos sobre su celda. Sin este filtro,
             // engendrar cualquier cosa con radio > 0 en su centro
             // siempre falla por autocolisión a distancia 0.
             if radio_efectivo <= 0 {
@@ -1721,7 +1721,7 @@ impl Mundo {
         self.engendrar_interior(pos, vel, "", Some(def.to_string()), cuerpo, true)
     }
 
-    /// Engendra una def del contenido en una posición (Corte 8).
+    /// Engendra una def del contenido en una posición.
     /// Retorna `None` si `puede_engendrar` dice que no — la orden es
     /// ignorada (determinista).
     pub(crate) fn engendrar_por_def(&mut self, def: &str, pos: Pos) -> Option<Id> {
@@ -1732,7 +1732,7 @@ impl Mundo {
         Some(self.engendrar_interior(pos, (0, 0), "", Some(def.to_string()), cuerpo, false))
     }
 
-    /// Engendra en una planta concreta (Corte 4): valida y nace
+    /// Engendra en una planta concreta: valida y nace
     /// ahí aunque la plantilla declare otra.
     pub(crate) fn engendrar_en_capa(&mut self, def: &str, pos: Pos, capa: u16) -> Option<Id> {
         let capa = self.capa_acotada(capa);
@@ -1905,8 +1905,8 @@ pub(super) fn aplicar_var_entidad(
     }
 }
 
-/// Recorte del valor de una var a `[min, max]` declarado (Corte
-/// 7): `max` es tope, jamás anillo; `Add` saturante. Una única forma
+/// Recorte del valor de una var a `[min, max]` declarado:
+/// `max` es tope, jamás anillo; `Add` saturante. Una única forma
 /// en todo el mundo — todo recorte del hermanice pasa por aquí.
 pub(super) fn fijar_var(actual: i64, def: &VarDef, op: VarOp, valor: i64) -> i64 {
     let crudo = match op {

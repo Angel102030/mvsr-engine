@@ -91,7 +91,7 @@ pub fn detalle(mundo: &Mundo, x: i32, y: i32) -> Result<DetalleCelda, &'static s
     detalle_en(mundo, x, y, mundo.entrada_cima().unwrap_or(0))
 }
 
-/// Detalle de una celda en una planta (Corte 2): ocupantes y
+/// Detalle de una celda en una planta: ocupantes y
 /// drops solo de esa capa; el resto de la ficha (entradas/casilla)
 /// sigue describiendo la pila completa.
 pub fn detalle_en(mundo: &Mundo, x: i32, y: i32, capa: u16) -> Result<DetalleCelda, &'static str> {

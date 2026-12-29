@@ -78,7 +78,7 @@
     },
     "jugador": {
       "type": "string",
-      "description": "Nombre del spawn que maneja el humano (Corte 9). El driver no adivina el Id 0: lo que no se declara, nadie lo mueve. Ausente = el juego no tiene jugador."
+      "description": "Nombre del spawn que maneja el humano. El driver no adivina el Id 0: lo que no se declara, nadie lo mueve. Ausente = el juego no tiene jugador."
     },
     "mapa": {
       "type": "string",
@@ -539,7 +539,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1024,
-            "description": "Cadencia de viraje hacia el target del proyectil (paso de ángulo en 1/1024 de vuelta por tick). Ausente = balístico (Corte 6b)."
+            "description": "Cadencia de viraje hacia el target del proyectil (paso de ángulo en 1/1024 de vuelta por tick). Ausente = balístico."
           },
           "colision": {
             "type": "string",
@@ -549,7 +549,7 @@
               "ninguna"
             ],
             "default": "todo",
-            "description": "Colisión declarada, ortogonal a `guiado` (Corte 14): `todo` (default) choca con cuerpos menos su dueño; `solo_objetivo` solo con su presa (sin presa: transparente); `ninguna` no choca con nada (atraviesa cuerpos y muros; el daño de contacto no se aplica). Un `ninguna` con `al_expirar` es portador y daña al expirar."
+            "description": "Colisión declarada, ortogonal a `guiado`: `todo` (default) choca con cuerpos menos su dueño; `solo_objetivo` solo con su presa (sin presa: transparente); `ninguna` no choca con nada (atraviesa cuerpos y muros; el daño de contacto no se aplica). Un `ninguna` con `al_expirar` es portador y daña al expirar."
           },
           "fric": {
             "type": "integer",
@@ -572,7 +572,7 @@
           },
           "vel_z_inicial": {
             "type": "integer",
-            "description": "Componente vertical al nacer en unidades 1024 de altura por tick (Corte 3): sin gravedad, la velocidad vertical se conserva hasta fricción/TTL/impacto. Ausente = 0, salvo disparo con blanco en otra capa, que deriva su vz del intercepto."
+            "description": "Componente vertical al nacer en unidades 1024 de altura por tick: sin gravedad, la velocidad vertical se conserva hasta fricción/TTL/impacto. Ausente = 0, salvo disparo con blanco en otra capa, que deriva su vz del intercepto."
           },
           "acel": {
             "type": "integer",
@@ -648,16 +648,16 @@
             "minimum": 0,
             "maximum": 512,
             "default": 0,
-            "description": "Medio-cono angular simétrico al nacer, en 1/1024 de vuelta (Corte 1 shooter): la dirección de salida rota ±este giro por disparo y el error lateral crece con la distancia. Solo tiro directo: con `punto_llegada` el faro lo rechaza (manda el disco de `dispersion`). 0 = tiro recto."
+            "description": "Medio-cono angular simétrico al nacer, en 1/1024 de vuelta: la dirección de salida rota ±este giro por disparo y el error lateral crece con la distancia. Solo tiro directo: con `punto_llegada` el faro lo rechaza (manda el disco de `dispersion`). 0 = tiro recto."
           },
           "dispersion_escala_var": {
             "type": "string",
             "minLength": 1,
-            "description": "Var de escala de la dispersión de puntería (Corte 2 shooter): nombre de una var de la entidad que dispara leída al nacer; su valor/1024 multiplica el medio-cono y el disco del punto. El faro exige que el cuerpo la declare en `vars`. Ausente = ×1. No escala `dispersion_vel`."
+            "description": "Var de escala de la dispersión de puntería: nombre de una var de la entidad que dispara leída al nacer; su valor/1024 multiplica el medio-cono y el disco del punto. El faro exige que el cuerpo la declare en `vars`. Ausente = ×1. No escala `dispersion_vel`."
           }
         }
       },
-      "description": "Plantillas de proyectiles (Corte 6a). Opcional; ausente = no hay proyectiles declarados."
+      "description": "Plantillas de proyectiles. Opcional; ausente = no hay proyectiles declarados."
     },
     "sprites": {
       "type": "object",
@@ -729,7 +729,7 @@
               "cruza_capas": {
                 "type": "boolean",
                 "default": false,
-                "description": "Puede cruzar capas por bordes no sellados sin conector (Corte 3, solo con `capas_z`); el terrestre solo cruza por conectores."
+                "description": "Puede cruzar capas por bordes no sellados sin conector (solo con `capas_z`); el terrestre solo cruza por conectores."
               },
               "vel": {
                 "type": "array",
@@ -759,7 +759,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 1024,
-                "description": "Corrección de velocidad por tick hacia la deseada, en unidades 1024. Ausente = 1024 (instantánea). Antes `giro` (renombrado en Corte 6c-1)."
+                "description": "Corrección de velocidad por tick hacia la deseada, en unidades 1024. Ausente = 1024 (instantánea). Antes se llamaba `giro`."
               },
               "avanza": {
                 "type": "boolean",
@@ -835,7 +835,7 @@
               "anclado": {
                 "type": "boolean",
                 "default": false,
-                "description": "Cuerpo anclado: el solape lo empuja al otro cuerpo, no a él (base fija del TD, Corte 9.2)."
+                "description": "Cuerpo anclado: el solape lo empuja al otro cuerpo, no a él (base fija del TD)."
               },
               "traspasable": {
                 "type": "boolean",
@@ -862,11 +862,11 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 1024,
-                "description": "Presencia = cuerpo orientado; el valor es la cadencia de rotación del facing (unidades de ángulo/tick, 1024 = instantánea). Antes era la agilidad (renombrado en Corte 6c-1)."
+                "description": "Presencia = cuerpo orientado; el valor es la cadencia de rotación del facing (unidades de ángulo/tick, 1024 = instantánea). Antes se llamaba agilidad."
               },
               "item": {
                 "type": "string",
-                "description": "Vínculo al ítem declarado en `items` (Corte 21); error duro de carga si el ítem no existe."
+                "description": "Vínculo al ítem declarado en `items`; error duro de carga si el ítem no existe."
               },
               "tags": {
                 "type": "array",
@@ -875,7 +875,7 @@
                   "minLength": 1,
                   "maxLength": 64
                 },
-                "description": "Tags del def (Corte 22); las anclas `#tag` las consultan vivas."
+                "description": "Tags del def; las anclas `#tag` las consultan vivas."
               },
               "contents": {
                 "type": "object",
@@ -1192,14 +1192,14 @@
                   "$ref": "#/$defs/torreta"
                 },
                 "minItems": 1,
-                "description": "Puntos de disparo anclados al casco (Corte 6c-2)."
+                "description": "Puntos de disparo anclados al casco."
               },
 
 
 
               "hp": {
                 "type": "integer",
-                "description": "HP del cuerpo (Corte 6a). Ausente = inmortal."
+                "description": "HP del cuerpo. Ausente = inmortal."
               },
               "capas": {
                 "type": "array",
@@ -1231,7 +1231,7 @@
               "hp_al_transformar": {
                 "enum": ["conservar", "lleno"],
                 "default": "conservar",
-                "description": "HP que toma el cuerpo al transformarse en el sitio a esta def (mejora de edificio en sitio / morph P1): conservar (default histórico, clamp al nuevo tope) o lleno (100% del hp_max destino). Ausente = conservar; un cuerpo sin hp (inmortal) sigue sin hp."
+                "description": "HP que toma el cuerpo al transformarse en el sitio a esta def (mejora de edificio en sitio): conservar (default histórico, clamp al nuevo tope) o lleno (100% del hp_max destino). Ausente = conservar; un cuerpo sin hp (inmortal) sigue sin hp."
               },
               "radio": {
                 "type": "integer",
@@ -1268,7 +1268,7 @@
               },
               "bando": {
                 "type": "string",
-                "description": "Bando declarado (C1); debe existir en `stocks`. Ausente = sin equipo."
+                "description": "Bando declarado; debe existir en `stocks`. Ausente = sin equipo."
               },
               "produce": {
                 "type": "array",
@@ -1290,20 +1290,20 @@
                     }
                   }
                 },
-                "description": "Recetas de producción (C3)."
+                "description": "Recetas de producción."
               },
               "symbol": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 1,
-                "description": "Glifo de presentación del def (Reset 5.5). Viaja con `color`."
+                "description": "Glifo de presentación del def. Viaja con `color`."
               },
               "color": {
                 "type": "array",
                 "items": { "type": "integer", "minimum": 0, "maximum": 255 },
                 "minItems": 3,
                 "maxItems": 3,
-                "description": "Color RGB opaco del glifo (Reset 5.5). Viaja con `symbol`."
+                "description": "Color RGB opaco del glifo. Viaja con `symbol`."
               },
               "vars": {
                 "type": "object",
@@ -1338,7 +1338,7 @@
                     }
                   }
                 },
-                "description": "Vars declaradas del cuerpo con su recorte (Corte 7); el estado viaja con la entidad."
+                "description": "Vars declaradas del cuerpo con su recorte; el estado viaja con la entidad."
               }
             }
           }
@@ -1365,7 +1365,7 @@
           }
         }
       },
-      "description": "Variables declaradas del manifiesto (Corte 7): definición y recorte. El motor clipa a estos min/max al escribir."
+      "description": "Variables declaradas del manifiesto: definición y recorte. El motor clipa a estos min/max al escribir."
     },
     "stocks": {
       "type": "object",
@@ -1390,7 +1390,7 @@
           }
         }
       },
-      "description": "Stocks por bando (C1): bando -> var -> definición. Las entidades con `bando` deben nombrar un bando declarado aquí."
+      "description": "Stocks por bando: bando -> var -> definición. Las entidades con `bando` deben nombrar un bando declarado aquí."
     },
     "equipos": {
       "type": "object",
@@ -1468,7 +1468,7 @@
         "maxItems": 2
       },
       "minItems": 1,
-      "description": "El camino del juego (Corte 10): puntos en unidades 1024, en orden de recorrido. Los puntos deben estar dentro del mapa y fuera de celdas sólidas (error duro). Un solo camino por juego."
+      "description": "El camino del juego: puntos en unidades 1024, en orden de recorrido. Los puntos deben estar dentro del mapa y fuera de celdas sólidas (error duro). Un solo camino por juego."
     },
     "plantillas": {
       "type": "array",
@@ -1479,7 +1479,7 @@
           "id": { "type": "string" },
           "pos": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
           "capa": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de nacimiento de la plantilla (solo con `capas_z`); ausente = default del modo al engendrar." },
-          "cruza_capas": { "type": "boolean", "default": false, "description": "Puede cruzar capas por bordes no sellados sin conector (Corte 3, solo con `capas_z`)." },
+          "cruza_capas": { "type": "boolean", "default": false, "description": "Puede cruzar capas por bordes no sellados sin conector (solo con `capas_z`)." },
           "gfx": { "type": "string" },
           "gfx_torreta": { "type": "string", "description": "Sprite de la capa de torreta; el cliente lo dibuja rotado por el rumbo de cada punto de disparo sobre el casco." },
           "genera": {
@@ -1508,8 +1508,8 @@
             "type": "string",
             "description": "Nombre de presentación; el panel/driver lo muestra en vez del id. Ausente = id."
           },
-          "bando": { "type": "string", "description": "Bando declarado (C1); debe existir en `stocks`." },
-          "produce": { "type": "array", "description": "Recetas de producción (C3)." },
+          "bando": { "type": "string", "description": "Bando declarado; debe existir en `stocks`." },
+          "produce": { "type": "array", "description": "Recetas de producción." },
           "symbol": { "type": "string", "minLength": 1, "maxLength": 1 },
           "color": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "minItems": 3, "maxItems": 3 },
           "radio": { "type": "integer", "minimum": 0 },
@@ -1522,7 +1522,7 @@
         },
         "additionalProperties": true
       },
-      "description": "Defs engendrables por cron o por la orden `Engendrar` (Corte 8); mismo formato que spawn.entities."
+      "description": "Defs engendrables por cron o por la orden `Engendrar`; mismo formato que spawn.entities."
     },
     "recompensa_kill": {
       "type": "integer",
@@ -1603,7 +1603,7 @@
           }
         ]
       },
-      "description": "Acciones por tick deterministas del manifiesto (Corte 15; regla general): forma corta `{cada_ticks,var,delta}` o regla `{cada_ticks|tick,cuando?,hacer}`. `tick` es un one-shot exacto; `spawn_entity` engendra un def en una celda. `damage`/`heal` apuntan al asiento (exige `jugador`). Misma seed + inputs = mismo mundo."
+      "description": "Acciones por tick deterministas del manifiesto (regla general): forma corta `{cada_ticks,var,delta}` o regla `{cada_ticks|tick,cuando?,hacer}`. `tick` es un one-shot exacto; `spawn_entity` engendra un def en una celda. `damage`/`heal` apuntan al asiento (exige `jugador`). Misma seed + inputs = mismo mundo."
     },
     "objetivo": {
       "type": "object",
@@ -1631,7 +1631,7 @@
           "description": "Puntos por cada cuerpo derribado."
         }
       },
-      "description": "Pago por cuerpos derribados (Corte 15): el driver cuenta muertes y abona `valor` a `var` al tick siguiente."
+      "description": "Pago por cuerpos derribados: el driver cuenta muertes y abona `valor` a `var` al tick siguiente."
     },
     "fin": {
       "type": "object",
@@ -1645,11 +1645,11 @@
           "description": "Derrota cuando se cumple la condición."
         }
       },
-      "description": "Fin de partida por condiciones compartidas de `vocabulario` (Corte 15; reset 2026-11-28): MVS-R evalúa var/all/any/not; `scope: propio` lee la var de la entidad asiento (exige `jugador`)."
+      "description": "Fin de partida por condiciones compartidas de `vocabulario`: MVS-R evalúa var/all/any/not; `scope: propio` lee la var de la entidad asiento (exige `jugador`)."
     },
     "eventos": {
       "type": "array",
-      "description": "Reglas de suceso → acciones del vocabulario compartido (reset 2b). MVS-R evalúa `fin_ruta` con `add_var` global.",
+      "description": "Reglas de suceso → acciones del vocabulario compartido. MVS-R evalúa `fin_ruta` con `add_var` global.",
       "items": {
         "$ref": "#/$defs/reglaEvento"
       }
@@ -1668,7 +1668,7 @@
       }
     },
     "bandas": {
-      "description": "Bandas de IA por distancia al ancla viva (Corte 22). Cadencia en ticks, ≥ 1; rango_activo < rango_ambiente; histeresis ≥ 0; anclas pueden ser nombres de spawn/def o `#tag`. Todo opcional; `bandas: false` = apagado.",
+      "description": "Bandas de IA por distancia al ancla viva. Cadencia en ticks, ≥ 1; rango_activo < rango_ambiente; histeresis ≥ 0; anclas pueden ser nombres de spawn/def o `#tag`. Todo opcional; `bandas: false` = apagado.",
       "oneOf": [
         {
           "const": false
@@ -1864,7 +1864,7 @@
       }
     },
     "condicionFin": {
-      "description": "Condición de fin de partida (Corte 15; descriptor compartido desde el reset 2026-11-28).",
+      "description": "Condición de fin de partida.",
       "type": "object",
       "required": [
         "cuando"
@@ -2062,7 +2062,7 @@
       ]
     },
     "reglaEvento": {
-      "description": "Regla de evento del reset 2b.",
+      "description": "Regla de evento.",
       "type": "object",
       "required": [
         "cuando",
@@ -2294,7 +2294,7 @@
       }
     },
     "objetivo": {
-      "description": "Selector de objetivo del steering/punto (Corte 6c-3). Untagged: el string es un nombre fijo; la tabla dinámica requiere `en`.",
+      "description": "Selector de objetivo del steering/punto. Untagged: el string es un nombre fijo; la tabla dinámica requiere `en`.",
       "anyOf": [
         {
           "type": "string"
@@ -2331,7 +2331,7 @@
       ]
     },
     "torreta": {
-      "description": "Punto de disparo anclado al casco (Corte 6c-2). El `ataque` declara qué dispara; sin ataque no hay fuego. El cañón inicia al centro del `arco` si existe, o 0 si no.",
+      "description": "Punto de disparo anclado al casco. El `ataque` declara qué dispara; sin ataque no hay fuego. El cañón inicia al centro del `arco` si existe, o 0 si no.",
       "type": "object",
       "required": [
         "offset"
@@ -2498,7 +2498,7 @@
         },
         "objetivo": {
           "$ref": "#/$defs/objetivo",
-          "description": "Selector de objetivo del punto (Corte 6c-3). Ausente = el punto no apunta por sí solo."
+          "description": "Selector de objetivo del punto. Ausente = el punto no apunta por sí solo."
         }
       }
     }

@@ -2,7 +2,7 @@
   "id": "lab_rts_bandos",
   "name": "Lab: RTS bandos y stocks",
   "version": "0.1.0",
-  "description": "Dos bandos con stock propio y entidades de ambos: el catálogo no ofrece atacar aliados y el estado publica bando/stocks (C1).",
+  "description": "Dos bandos con stock propio y entidades de ambos: el catálogo no ofrece atacar aliados y el estado publica bando/stocks.",
   "engine": "mvsr",
   "tick_hz": 20,
   "seed": 7,

@@ -39,7 +39,7 @@ pub struct UsoDef {
     pub efectos: Vec<EfectoUso>,
 }
 
-/// Efecto de un uso dirigido. Primer corte: reemplazar el tile de
+/// Efecto de un uso dirigido. Alcance actual: reemplazar el tile de
 /// la cima; la forma está abierta a más efectos si un cliente los pide.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -220,7 +220,7 @@ mod pruebas {
     }
 
     #[test]
-    fn el_modelo_m92_carga_tags_modificadores_ataque_y_dimensiones() {
+    fn el_modelo_de_items_carga_tags_modificadores_ataque_y_dimensiones() {
         let item: ItemDef = serde_json::from_value(serde_json::json!({
             "name": "Hacha",
             "tags": ["herramienta", "arma"],

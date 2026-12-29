@@ -843,7 +843,7 @@ impl Mapa {
         }
     }
 
-    /// A* determinista 4-vecinos (C2). Devuelve las celdas desde
+    /// A* determinista 4-vecinos. Devuelve las celdas desde
     /// `desde` hasta `hasta`, ambas incluidas; `None` si no hay paso o
     /// un extremo es sólido. Coste 1 por celda; desempate por
     /// `(f, índice)` para que dos corridas elijan el mismo camino.

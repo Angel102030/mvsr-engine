@@ -176,7 +176,7 @@ pub struct TileDef {
     /// manda `ve`, como siempre); `Some(0)` = cristal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub costo_vista: Option<i32>,
-    /// Resistencias por canal de daño (C2): porcentaje entero,
+    /// Resistencias por canal de daño: porcentaje entero,
     /// 100 = neutro, 0 = inmune; canal no declarado cae a `default`
     /// si existe, y si no, a neutro.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]

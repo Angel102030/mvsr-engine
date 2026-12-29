@@ -1,4 +1,4 @@
-//! Combate aéreo Z0 (Corte 0): el lab `lab_aereo_mvsr` carga por el faro
+//! Combate aéreo Z0: el lab `lab_aereo_mvsr` carga por el faro
 //! y el mundo demuestra las cuatro propiedades del diseño sin servidor:
 //! el caza no frena (vel_min), la estación roba el lock al señuelo
 //! cercano (pre-lock), el misil ya lanzado revienta contra el señuelo

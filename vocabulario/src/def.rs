@@ -1,7 +1,6 @@
 //! Tipos auxiliares compartidos por eventos y casillas del contenido MVS-R.
-//! Sin modelo de actor ni gramática de turnos: solo lo que el faro MVS-R lee.
+//! Sin modelo de actor ni gramática ajena: solo lo que el faro MVS-R lee.
 
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -33,23 +32,6 @@ pub enum PuntoRuta {
         #[serde(rename = "area")]
         area: crate::events::Area,
     },
-}
-
-impl RutaSpec {
-    /// Sustituye las zonas de la ruta por los rects del mapa; las rutas
-    /// corren en carga, así que aquí es donde se resuelven.
-    pub fn resolver_area(
-        &mut self,
-        zonas: &std::collections::HashMap<String, [i32; 4]>,
-    ) -> Result<()> {
-        for punto in &mut self.puntos {
-            if let PuntoRuta::Azar { area, .. } = punto {
-                let rect = crate::events::resolver_area(area, zonas)?;
-                *area = rect;
-            }
-        }
-        Ok(())
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
