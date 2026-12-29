@@ -1701,7 +1701,8 @@ impl Mundo {
                 return Err(MotivoDesignacion::FueraDeArco);
             }
         }
-        let visible = (actor_e.vista == 0 && actor_e.vista_presupuesto.is_none())
+        let visible = ataque.sin_los_efectivo()
+            || (actor_e.vista == 0 && actor_e.vista_presupuesto.is_none())
             || self.linea_de_tiro_presupuesto(
                 actor_e.vista,
                 actor_e.vista_presupuesto,

@@ -828,6 +828,7 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             continue;
         }
         let alcance = ataque.alcance as i64;
+        let sin_los_ataque = ataque.sin_los_efectivo();
         let mut fuera_alcance: Option<(Id, i64)> = None;
         let mut hay_en_rango = false;
         let radio_proyectil = if ataque.tipo == crate::mundo::TipoAtaque::Proyectil {
@@ -902,20 +903,23 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             if distancia2 > alcance * alcance {
                 // Se guarda el visible más cercano para explicarlo solo
                 // si no hay ningún blanco en rango; la FOV manda.
-                if mundo.linea_visible_presupuesto(
-                    origen.vista,
-                    origen.vista_presupuesto,
-                    origen.pos.celda(),
-                    otro.pos.celda(),
-                ) && fuera_alcance.is_none_or(|(_, mejor)| distancia2 < mejor)
+                if (sin_los_ataque
+                    || mundo.linea_visible_presupuesto(
+                        origen.vista,
+                        origen.vista_presupuesto,
+                        origen.pos.celda(),
+                        otro.pos.celda(),
+                    ))
+                    && fuera_alcance.is_none_or(|(_, mejor)| distancia2 < mejor)
                 {
                     fuera_alcance = Some((otro.id, distancia2));
                 }
                 continue;
             }
             // `todo` exige línea de tiro (vista + paso físico) y primer
-            // cuerpo; el resto de colisiones es transparente.
-            if colision == crate::mundo::Colision::Todo {
+            // cuerpo; el resto de colisiones es transparente. `sin_los`
+            // explícito (con `engendra`) adquiere y retiene sin LOS.
+            if colision == crate::mundo::Colision::Todo && !sin_los_ataque {
                 if !mundo.linea_de_tiro_presupuesto(
                     origen.vista,
                     origen.vista_presupuesto,
@@ -2429,6 +2433,9 @@ fn preparar_ataque_accion(
                 }),
                 &ataque_actual.efectos,
             );
+            if let Some(def) = ataque_actual.engendra.as_deref() {
+                mundo.engendrar_junto_a(actor, def);
+            }
             if let Some(torreta) = mundo
                 .entidades
                 .iter_mut()
@@ -2899,6 +2906,8 @@ mod tests {
                 cuesta_item_cantidad: 0,
                 politica_blanco: Default::default(),
             efectos: Vec::new(),
+                engendra: None,
+                sin_los: false,
         }),
             objetivo: None,
             rumbo: 0,
@@ -3002,6 +3011,7 @@ mod tests {
                     en: vec!["aliado".into(), "enemigo".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 ..crate::Cuerpo::nuevo()
             },
@@ -3294,6 +3304,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -3535,6 +3547,8 @@ mod tests {
                             cuesta_item_cantidad: 0,
                             politica_blanco: Default::default(),
             efectos: Vec::new(),
+                            engendra: None,
+                            sin_los: false,
         }),
                         objetivo: None,
                         rumbo: 0,
@@ -3865,6 +3879,8 @@ mod tests {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         });
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3988,6 +4004,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -4530,6 +4548,8 @@ mod tests {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
             },
         );
@@ -4813,6 +4833,8 @@ mod tests {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
             },
         );
@@ -5014,6 +5036,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5171,6 +5195,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5351,6 +5377,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5495,6 +5523,8 @@ mod tests {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         });
         torreta.cooldown = 10;
         let jugador = mundo.engendrar_def(
@@ -5569,6 +5599,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5660,6 +5692,8 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5981,12 +6015,15 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["blanco".into()],
                         radio: None,
                         memoria: None,
+                        radio_sin_los: Vec::new(),
                     }),
                     rumbo: 0,
                     cooldown: 0,
@@ -6058,12 +6095,15 @@ mod tests {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["blanco_a".into(), "blanco_b".into()],
                         radio: None,
                         memoria: None,
+                        radio_sin_los: Vec::new(),
                     }),
                     rumbo: 0,
                     cooldown: 0,
@@ -7778,6 +7818,8 @@ mod tests_ejes_bloqueo {
                 cuesta_item_cantidad: 0,
                 politica_blanco: Default::default(), efectos: Vec::new(),
 
+                engendra: None,
+                sin_los: false,
             }),
             objetivo: None,
             rumbo: 0,

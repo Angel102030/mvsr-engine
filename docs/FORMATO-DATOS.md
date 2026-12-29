@@ -268,9 +268,24 @@ y solo los saves v≤23 lo migran al cargar:
   (`sin_coste`); al salir se cobran ambos si están declarados. La
   capacidad publica cada costo como entrada `CostoDto` (`var` o `item`).
   Save v63 guarda ambos campos en el ataque por torreta.
+- **`engendra` y `sin_los`** (ataque instantáneo): `"engendra": "<def>"`
+  hace nacer una copia de esa def de spawn/plantilla junto al tirador al
+  ejecutar el ataque con lock/impacto válido (primer centro de celda
+  libre en espiral determinista, Chebyshev ≤3, alcanzable por pasos que
+  la def puede pisar; sin sitio no nace). El faro exige que la def exista
+  y que el ataque sea instantáneo; un ataque con solo `engendra` y
+  `danio: 0` es válido aunque use `colision: "ninguna"`. `"sin_los":
+  true` solo se admite junto a `engendra` y es una **bandera explícita**
+  (no se infiere de `danio: 0` ni de la ausencia de área/efectos): el
+  ataque adquiere/retiene su blanco y dispara sin línea de vista en
+  ofertas, designación, torreta automática y ejecución manual
+  instantánea. `engendra` y `sin_los` viajan en el ataque guardado por
+  torreta desde el save v71 y se rehidratan de la def al cargar sobre
+  manifiesto.
 - `tipo: "proyectil"` exige `proyectil` y hereda de esa plantilla
   `danio`, `radio`, `colision`, `guiado` y `fric`; el `alcance` del
-  ataque es el de la oferta/disparo.
+  ataque es el de la oferta/disparo (`engendra`/`sin_los` no valen en
+  proyectiles).
 - `cadencia` es el cooldown compartido manual/auto; mientras corre, la
   torreta no publica `Atacar` ni la IA dispara.
 - **`carga`** es la curva opcional del arma:
@@ -408,14 +423,30 @@ y solo los saves v≤23 lo migran al cargar:
 
 Steering y puntos de disparo comparten **un solo selector**:
 `"<nombre>"` (fijo por spawn, el de siempre) o
-`{ "cercano": true, "en": ["<nombre>", ...], "radio"?: N }` (dinámico:
-el más cercano de los elegibles; la whitelist `en` es **obligatoria** —
-`cercano` sin `en` o con `en` vacío es error duro del cargador, y
-todo nombre de whitelist que no sea spawn del manifiesto también).
-La whitelist es un todo: lo de afuera es intocable (el cristal y el
-jugador nacen seguros). No hay negrolist. **`radio`** (unidades
-1024) es el alcance de percepción: el candidato debe estar dentro; si se
-omite, no hay límite (comportamiento previo).
+`{ "cercano": true, "en": ["<nombre>", ...], "radio"?: N,
+"memoria"?: T, "radio_sin_los"?: [{"radio": R, "cuando"?: Cond}] }`
+(dinámico: el más cercano de los elegibles; la whitelist `en` es
+**obligatoria** — `cercano` sin `en` o con `en` vacío es error duro del
+cargador, y todo nombre de whitelist que no sea spawn/plantilla del
+manifiesto ni `bando:<nombre>` también). Una entrada `bando:<nombre>`
+de `en` hace elegible a cualquier cuerpo de ese bando (el bando debe
+existir en `stocks`; el faro lo valida) sin enumerar sus defs; comparte
+la whitelist con los nombres de spawn. La whitelist es un todo: lo de
+afuera es intocable (el cristal y el jugador nacen seguros). No hay
+negrolist. **`radio`** (unidades 1024) es el alcance de percepción: el
+candidato debe estar dentro; si se omite, no hay límite (comportamiento
+previo).
+
+**`radio_sin_los`** (detección sin línea de vista) es una lista de
+entradas `{ "radio": R, "cuando"?: Cond }`, con `cuando` opcional sobre
+vars globales (misma condición declarativa del vocabulario; sin `count`
+—el faro lo rechaza—; ausente = siempre activa). En cada tick manda el
+mayor `radio` de las entradas cuyo `cuando` se cumple: dentro de ese
+radio el candidato es percibido/elegible aunque un muro corte la LOS, y
+el radio activo también extiende el radio normal del selector si es
+mayor. Sin ninguna entrada activa se conserva la regla histórica de LOS.
+Vale igual para `perseguir`, `percibe`, torretas y emisores; los
+selectores guardados viajan con `radio_sin_los` en el save v71.
 
 **Lock** (estado del punto o del cuerpo, viaja en el save):
 - El **punto** retiene a su presa mientras: la víctima **existe** y
@@ -439,13 +470,18 @@ omite, no hay límite (comportamiento previo).
 
 ### Percepción, reacciones y utility
 
-`percibe: { "en": ["<spawn>", ...], "radio"?: N, "memoria"?: T }` llena
+`percibe: { "en": ["<spawn>" | "bando:<nombre>", ...], "radio"?: N,
+"memoria"?: T, "radio_sin_los"?: [{"radio": R, "cuando"?: Cond}] }` llena
 `memoria.objetivo` con el más cercano de la whitelist dentro del radio
-(unidades 1024; sin radio = sin límite). Requiere `reacciones`; el lock
-se retiene mientras el blanco siga dentro. `memoria` = ticks seguidos
-sin línea de vista (pero dentro del radio) que el agente lo recuerda
-antes de soltarlo; default del motor = 20 (~1 s a 20 Hz). Una especie
-con `memoria` larga insiste más tras perder la vista; la memoria no
+(unidades 1024; sin radio = sin límite). `en` acepta nombres de
+spawn/plantilla y entradas `bando:<nombre>` (el bando debe existir en
+`stocks`). Requiere `reacciones`; el lock se retiene mientras el blanco
+siga dentro. `memoria` = ticks seguidos sin línea de vista (pero dentro
+del radio) que el agente lo recuerda antes de soltarlo; default del
+motor = 20 (~1 s a 20 Hz). `radio_sin_los` aplica la misma detección
+sin LOS descrita en Targeting/lock (radio activo por condición global,
+extiende el radio y salta la LOS dentro de él). Una especie con
+`memoria` larga insiste más tras perder la vista; la memoria no
 sustituye la navegación (abajo), pero decide cuánto insiste.
 
 `reacciones: [{ "cuando": {...}, "hacer": {...} }]` es la política del
@@ -629,7 +665,10 @@ entidades. No es una segunda pizarra: es la misma idea de `vars` con
 - `bando` es un string no vacío; sin él la entidad no pertenece a ningún
   bando ni equipo.
 - `stocks` declara los bandos; un `bando` de spawn que no exista ahí es
-  error duro de carga. Un bando con `{}` es válido (sin recursos).
+  error duro de carga. Un bando con `{}` es válido (sin recursos). Las
+  whitelists `en` de selectores/percepción pueden nombrar un bando con
+  `bando:<nombre>` (debe existir en `stocks`); el cuerpo de ese bando es
+  elegible sin enumerar sus defs.
 - `init`/`min`/`max` siguen la regla de `vars`; el motor recorta al
   escribir con `VarDestino::Bando(String)`.
 - El catálogo no ofrece `atacar` contra un aliado del mismo equipo; sin
@@ -958,7 +997,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v70).
+  estado y viajan en el save (desde v12; hoy v71).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1447,7 +1486,7 @@ bloquea exactamente en el borde.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v70)
+### Save MVS-R (v1–v71)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1458,7 +1497,7 @@ en las áreas guardadas, lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1); aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema. El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema; v71 (2026-12-29) = `engendra`/`sin_los` en el ataque guardado por torreta (aditivos; ausentes = no engendra / sin bypass de LOS; se rehidratan de la def al cargar sobre manifiesto) y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1550,7 +1589,12 @@ ataques, áreas y proyectiles en vuelo; los saves ≤69 migran al cargar
 `hostiles`; el override del área conserva su valor booleano). Los
 proyectiles en vuelo ganan `efectos` (copia de la plantilla al nacer) y
 el `EfectoDef` canónico gana `inmediato`.
-`cargar()` acepta 1–70 (con defaults; lo no declarado es inmortal/
+**v71** (2026-12-29): `engendra` y `sin_los` en el ataque guardado por
+torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS;
+al cargar sobre manifiesto se rehidratan de la def fresca) y
+`radio_sin_los` en los selectores `perseguir`/`objetivo` guardados
+(aditivo; ausente = sin detección sin LOS).
+`cargar()` acepta 1–71 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
 versión es error duro — nada migra en silencio.
 

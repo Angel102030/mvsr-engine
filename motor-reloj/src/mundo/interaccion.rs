@@ -1666,6 +1666,58 @@ impl Mundo {
         self.engendrar_interior(pos, vel, "", Some(def.to_string()), cuerpo, true)
     }
 
+    /// Engendra `def` junto al tirador (efecto `engendra` de un ataque
+    /// instantáneo): primer centro de celda libre en espiral determinista
+    /// (Chebyshev ≤3, orden (anillo, dy, dx)) que además sea alcanzable
+    /// desde la celda del tirador por pasos ortogonales que la def puede
+    /// pisar. Sin sitio —todo ocupado, sólido o al otro lado de una
+    /// puerta/muro cerrado— no nace y devuelve `None`: la llamada nunca
+    /// mete al engendrado dentro de un recinto cerrado.
+    pub(crate) fn engendrar_junto_a(&mut self, tirador: Id, def: &str) -> Option<Id> {
+        let origen = self
+            .entidades
+            .iter()
+            .find(|e| e.id == tirador)
+            .map(|e| e.pos)?;
+        let dominios = self.spawn_defs.get(def)?.dominios;
+        let (cx, cy) = origen.celda();
+        // BFS ortogonal acotado al anillo de búsqueda. La celda del
+        // tirador es origen aunque la def no la pise.
+        let mut alcanzables: Vec<(i32, i32)> = vec![(cx, cy)];
+        let mut frente: Vec<(i32, i32)> = vec![(cx, cy)];
+        while let Some((x, y)) = frente.pop() {
+            for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                if (nx - cx).abs().max((ny - cy).abs()) > 3
+                    || alcanzables.contains(&(nx, ny))
+                    || !self.pasa(dominios, nx, ny)
+                {
+                    continue;
+                }
+                alcanzables.push((nx, ny));
+                frente.push((nx, ny));
+            }
+        }
+        let mut offsets: Vec<(i32, i32)> = Vec::new();
+        for dy in -3..=3 {
+            for dx in -3..=3 {
+                offsets.push((dx, dy));
+            }
+        }
+        offsets.sort_by_key(|&(dx, dy)| (dx.abs().max(dy.abs()), dy, dx));
+        for (dx, dy) in offsets {
+            if !alcanzables.contains(&(cx + dx, cy + dy)) {
+                continue;
+            }
+            let pos = Pos::centro_celda(cx + dx, cy + dy);
+            if self.puede_engendrar(def, pos) {
+                let id = self.engendrar_por_def(def, pos)?;
+                self.emitir_hecho(Hecho::Aparicion { id });
+                return Some(id);
+            }
+        }
+        None
+    }
+
     /// Engendra una def del contenido en una posición.
     /// Retorna `None` si `puede_engendrar` dice que no — la orden es
     /// ignorada (determinista).

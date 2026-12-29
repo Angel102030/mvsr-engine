@@ -702,6 +702,17 @@ pub(super) fn firma_cadena(s: &str) -> u64 {
     x
 }
 
+/// Membresía por entrada `bando:<nombre>` de la whitelist: un cuerpo con
+/// ese bando es elegible sin enumerar sus defs.
+pub(super) fn en_contiene_bando(en: &[String], bando: Option<&str>) -> bool {
+    bando.is_some_and(|b| {
+        !b.is_empty()
+            && en
+                .iter()
+                .any(|nombre| nombre.strip_prefix("bando:") == Some(b))
+    })
+}
+
 /// Membresía en una whitelist ordenada por `(firma_cadena, nombre)`:
 /// búsqueda binaria sin recorrer los 100+ nombres por candidato.
 #[inline]

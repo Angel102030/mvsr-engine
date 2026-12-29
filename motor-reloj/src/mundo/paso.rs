@@ -301,6 +301,7 @@ impl Mundo {
             Option<String>,
             Option<(ImpactoArea, CentroArea)>,
             Vec<EfectoDef>,
+            Option<String>,
         )> = Vec::new();
         for orden in cron_ordenes.iter().chain(ordenes.iter()) {
             let dirigido = matches!(&orden, Orden::DisparoDirigido { .. });
@@ -678,7 +679,36 @@ impl Mundo {
                                 }
                                 candidatos.sort();
                                 let mut golpe_objetivo = None;
+                                // `sin_los` explícito (solo con `engendra`):
+                                // el blanco del lock/designación vale sin
+                                // rayo; siguen mandando alcance, bando,
+                                // dominio, `sin_blanco` y cuerpo libre.
+                                if ataque.sin_los_efectivo()
+                                    && let Some(tid) = target
+                                    && let Some(blanco) =
+                                        self.entidades.iter().find(|e| e.id == tid)
+                                    && !blanco.sin_blanco
+                                    && !matches!(blanco.ubicacion, Ubicacion::DentroDe(_))
+                                    && self.admite_bando_ataque(
+                                        ataque.politica_blanco,
+                                        origen.bando.as_deref(),
+                                        blanco.bando.as_deref(),
+                                    )
+                                    && admite_dominio_ataque(
+                                        ataque.dominios_ataque,
+                                        blanco.dominios,
+                                    )
+                                {
+                                    let dx = blanco.pos.x as i64 - nac.x as i64;
+                                    let dy = blanco.pos.y as i64 - nac.y as i64;
+                                    if isqrt(dx * dx + dy * dy) <= ataque.alcance as i64 {
+                                        golpe_objetivo = Some(tid);
+                                    }
+                                }
                                 for (_, objetivo) in candidatos {
+                                    if golpe_objetivo.is_some() {
+                                        break;
+                                    }
                                     let libre = match self.mapa.as_ref() {
                                         Some(mapa) => {
                                             let ent = self
@@ -720,6 +750,7 @@ impl Mundo {
                                         ataque.canal.clone(),
                                         area,
                                         ataque.efectos.clone(),
+                                        ataque.engendra.clone(),
                                     ));
                                 }
                                 if let Some(tirador) =
@@ -1007,9 +1038,21 @@ impl Mundo {
             {
                 continue;
             }
-            let (radio, memoria) = match &self.entidades[i].perseguir {
-                Some(Objetivo::Cercano { radio, memoria, .. }) => (*radio, *memoria),
+            let (radio, memoria, radio_sin_los) = match &self.entidades[i].perseguir {
+                Some(Objetivo::Cercano {
+                    radio,
+                    memoria,
+                    radio_sin_los,
+                    ..
+                }) => (*radio, *memoria, radio_sin_los.clone()),
                 _ => continue,
+            };
+            // El radio sin LOS activo (si hay) detecta sin línea de vista
+            // y también extiende el alcance efectivo del selector.
+            let sin_los = self.radio_sin_los_vigente(&radio_sin_los);
+            let radio_efectivo = match (radio, sin_los) {
+                (Some(r), Some(o)) => Some(r.max(o)),
+                (r, _) => r,
             };
             let umbral_sin_ver = memoria.unwrap_or(TICKS_SIN_VER_PARA_SOLTAR);
             let origen = pos_de[&self_id];
@@ -1038,8 +1081,10 @@ impl Mundo {
                     let dx = *x as i64 - origen.0 as i64;
                     let dy = *y as i64 - origen.1 as i64;
                     let dist2 = dx * dx + dy * dy;
-                    let en_radio = radio.is_none_or(|r| dist2 <= (r as i64) * (r as i64));
+                    let en_radio =
+                        radio_efectivo.is_none_or(|r| dist2 <= (r as i64) * (r as i64));
                     let visible = (vista == 0 && presupuesto_vista.is_none())
+                        || sin_los.is_some_and(|o| dist2 <= (o as i64) * (o as i64))
                         || self.linea_visible_presupuesto(
                             vista,
                             presupuesto_vista,
@@ -1079,7 +1124,11 @@ impl Mundo {
                 // evita una asignación por cuerpo y tick.
                 let excluido: [Id; 0] = [];
                 let visible = |entidad: &Entidad| {
+                    let dx = entidad.pos.x as i64 - origen.0 as i64;
+                    let dy = entidad.pos.y as i64 - origen.1 as i64;
+                    let dist2 = dx * dx + dy * dy;
                     (vista == 0 && presupuesto_vista.is_none())
+                        || sin_los.is_some_and(|o| dist2 <= (o as i64) * (o as i64))
                         || self.linea_visible_presupuesto(
                             vista,
                             presupuesto_vista,
@@ -1094,14 +1143,14 @@ impl Mundo {
                     PoliticaBlanco::Hostiles,
                     Some(claves),
                     origen,
-                    radio,
+                    radio_efectivo,
                     None,
                     &self.entidades,
                     &self.nombres,
                     &excluido,
                     &visible,
                     None,
-                    Some((&cubos, origen_celda, radio)),
+                    Some((&cubos, origen_celda, radio_efectivo)),
                 )
             };
             self.entidades[i].memoria.objetivo = elegido;
@@ -1119,12 +1168,17 @@ impl Mundo {
             {
                 continue;
             }
-            let Some((radio_percibe, memoria_percibe)) = self.entidades[i]
+            let Some((radio_percibe, memoria_percibe, radio_sin_los)) = self.entidades[i]
                 .percepcion
                 .as_ref()
-                .map(|p| (p.radio, p.memoria))
+                .map(|p| (p.radio, p.memoria, p.radio_sin_los.clone()))
             else {
                 continue;
+            };
+            let sin_los = self.radio_sin_los_vigente(&radio_sin_los);
+            let radio_percibe_efectivo = match (radio_percibe, sin_los) {
+                (Some(r), Some(o)) => Some(r.max(o)),
+                (r, _) => r,
             };
             let vista = self.entidades[i].vista;
             let presupuesto_vista = self.entidades[i].vista_presupuesto;
@@ -1149,9 +1203,10 @@ impl Mundo {
                     let dx = *x as i64 - origen.0 as i64;
                     let dy = *y as i64 - origen.1 as i64;
                     let dist2 = dx * dx + dy * dy;
-                    let en_radio = radio_percibe
+                    let en_radio = radio_percibe_efectivo
                         .is_none_or(|radio| dist2 <= (radio as i64) * (radio as i64));
                     let visible = (vista == 0 && presupuesto_vista.is_none())
+                        || sin_los.is_some_and(|o| dist2 <= (o as i64) * (o as i64))
                         || self.linea_visible_presupuesto(
                             vista,
                             presupuesto_vista,
@@ -1191,7 +1246,11 @@ impl Mundo {
                 // evita una asignación por cuerpo y tick.
                 let excluido: [Id; 0] = [];
                 let visible = |entidad: &Entidad| {
+                    let dx = entidad.pos.x as i64 - origen.0 as i64;
+                    let dy = entidad.pos.y as i64 - origen.1 as i64;
+                    let dist2 = dx * dx + dy * dy;
                     (vista == 0 && presupuesto_vista.is_none())
+                        || sin_los.is_some_and(|o| dist2 <= (o as i64) * (o as i64))
                         || self.linea_visible_presupuesto(
                             vista,
                             presupuesto_vista,
@@ -1206,14 +1265,14 @@ impl Mundo {
                     PoliticaBlanco::Hostiles,
                     Some(claves),
                     origen,
-                    radio_percibe,
+                    radio_percibe_efectivo,
                     None,
                     &self.entidades,
                     &self.nombres,
                     &excluido,
                     &visible,
                     None,
-                    Some((&cubos, origen_celda, radio_percibe)),
+                    Some((&cubos, origen_celda, radio_percibe_efectivo)),
                 )
             };
             self.entidades[i].memoria.objetivo = elegido;
@@ -2058,6 +2117,7 @@ impl Mundo {
                         Option<String>,
                         Option<(ImpactoArea, CentroArea)>,
                         Vec<EfectoDef>,
+                        Option<String>,
                     )> = None;
                     let mut danio_tiro = 0;
                     let equipo_origen = claves.equipo_de_indice(i);
@@ -2113,12 +2173,20 @@ impl Mundo {
                                     isqrt(dx * dx + dy * dy) <= ataque.alcance as i64
                                 })
                             };
-                            let radio_percibe = match &objetivo_def {
-                                Objetivo::Cercano { radio, .. } => *radio,
-                                _ => None,
+                            let (radio_percibe, sin_los_selector) = match &objetivo_def {
+                                Objetivo::Cercano { radio, radio_sin_los, .. } => (
+                                    *radio,
+                                    self.radio_sin_los_vigente(radio_sin_los),
+                                ),
+                                _ => (None, None),
                             };
+                            let radio_percibe_efectivo = match (radio_percibe, sin_los_selector) {
+                                (Some(r), Some(o)) => Some(r.max(o)),
+                                (r, _) => r,
+                            };
+                            let sin_los_ataque = ataque.sin_los_efectivo();
                             let en_radio = |id: Id| -> bool {
-                                radio_percibe.is_none_or(|radio| {
+                                radio_percibe_efectivo.is_none_or(|radio| {
                                     pos_de.get(&id).is_some_and(|(tx, ty)| {
                                         let dx = *tx as i64 - nac.x as i64;
                                         let dy = *ty as i64 - nac.y as i64;
@@ -2128,12 +2196,21 @@ impl Mundo {
                             };
                             // La torreta no dispara a lo que el cuerpo no
                             // ve ni a través de un sólido: el mismo
-                            // predicado de tiro que las ofertas.
+                            // predicado de tiro que las ofertas. El bypass
+                            // `ataque.sin_los` (con `engendra`) y el radio
+                            // `radio_sin_los` activo del selector detectan
+                            // sin LOS.
                             let vista = self.entidades[i].vista;
                             let presupuesto_vista = self.entidades[i].vista_presupuesto;
                             let origen_vista = self.entidades[i].pos.celda();
                             let visible = |entidad: &Entidad| {
-                                (vista == 0 && presupuesto_vista.is_none())
+                                let dx = entidad.pos.x as i64 - nac.x as i64;
+                                let dy = entidad.pos.y as i64 - nac.y as i64;
+                                let dist2 = dx * dx + dy * dy;
+                                sin_los_ataque
+                                    || sin_los_selector
+                                        .is_some_and(|o| dist2 <= (o as i64) * (o as i64))
+                                    || (vista == 0 && presupuesto_vista.is_none())
                                     || self.linea_de_tiro_presupuesto(
                                         vista,
                                         presupuesto_vista,
@@ -2142,6 +2219,19 @@ impl Mundo {
                                     )
                             };
                             let visible_id = |id: Id| -> bool {
+                                if sin_los_ataque {
+                                    return true;
+                                }
+                                let dist2 = pos_de.get(&id).map(|(x, y)| {
+                                    let dx = *x as i64 - nac.x as i64;
+                                    let dy = *y as i64 - nac.y as i64;
+                                    dx * dx + dy * dy
+                                });
+                                if sin_los_selector.is_some_and(|o| {
+                                    dist2.is_some_and(|d2| d2 <= (o as i64) * (o as i64))
+                                }) {
+                                    return true;
+                                }
                                 (vista == 0 && presupuesto_vista.is_none())
                                     || pos_de.get(&id).is_some_and(|(x, y)| {
                                         self.linea_de_tiro_presupuesto(
@@ -2200,13 +2290,14 @@ impl Mundo {
                                         let Some(e) = self.entidades.get(idx) else {
                                             return false;
                                         };
-                                        match &e.def {
-                                            Some(def) => en.iter().any(|n| n == def),
-                                            None => self
-                                                .nombres
-                                                .iter()
-                                                .any(|(n, id2)| *id2 == id && en.iter().any(|n2| n2 == n)),
-                                        }
+                                        en_contiene_bando(en, e.bando.as_deref())
+                                            || match &e.def {
+                                                Some(def) => en.iter().any(|n| n == def),
+                                                None => self
+                                                    .nombres
+                                                    .iter()
+                                                    .any(|(n, id2)| *id2 == id && en.iter().any(|n2| n2 == n)),
+                                            }
                                     }
                                 }
                             };
@@ -2255,8 +2346,12 @@ impl Mundo {
                                             // alcance implica que no hay
                                             // ninguno dentro).
                                             let tope_alcance = ataque.alcance.max(0).saturating_add(1);
+                                            let radio_base = match (*radio, sin_los_selector) {
+                                                (Some(r), Some(o)) => Some(r.max(o)),
+                                                (r, _) => r,
+                                            };
                                             let radio_efectivo = Some(
-                                                (*radio).map_or(tope_alcance, |r| {
+                                                radio_base.map_or(tope_alcance, |r| {
                                                     r.min(tope_alcance)
                                                 }),
                                             );
@@ -2447,6 +2542,7 @@ impl Mundo {
                                                         (area, ataque.centro.unwrap_or_default())
                                                     }),
                                                     ataque.efectos.clone(),
+                                                    ataque.engendra.clone(),
                                                 ));
                                             }
                                         }
@@ -2521,7 +2617,7 @@ impl Mundo {
                         Some(recarga) => {
                             // Instantáneo: se cobra aquí mismo, una sola
                             // vez, porque no pasa por `pendientes`.
-                            if let Some((objetivo, danio, tipo, area, efectos)) = golpe {
+                            if let Some((objetivo, danio, tipo, area, efectos, engendra)) = golpe {
                                 if let Some(ataque_auto) =
                                     self.entidades[i].torretas[idx].ataque_efectivo()
                                 {
@@ -2534,7 +2630,9 @@ impl Mundo {
                                 if consume_carga {
                                     self.entidades[i].torretas[idx].carga = 0;
                                 }
-                                golpes.push((cuerpo_id, objetivo, danio, tipo, area, efectos));
+                                golpes.push((
+                                    cuerpo_id, objetivo, danio, tipo, area, efectos, engendra,
+                                ));
                                 // Instantáneo automático: el hecho viaja
                                 // encolado hasta tras el loop (el mapa
                                 // sigue prestado). El de proyectil se
@@ -2958,7 +3056,7 @@ impl Mundo {
         }
 
         // Golpes instantáneos de la IA: daño + evento visual + efectos.
-        for (actor, objetivo, danio, tipo, area, efectos) in golpes {
+        for (actor, objetivo, danio, tipo, area, efectos, engendra) in golpes {
             self.golpe_instantaneo_con_area(
                 actor,
                 objetivo,
@@ -2967,6 +3065,9 @@ impl Mundo {
                 area,
                 &efectos,
             );
+            if let Some(def) = engendra {
+                self.engendrar_junto_a(actor, &def);
+            }
         }
 
         // 5.5) Fuego indexado diferido (6c-2): la orden se encoló
