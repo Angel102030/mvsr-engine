@@ -1,0 +1,82 @@
+{
+  "id": "lab_apoyo_mvsr",
+  "name": "Lab: apoyo aliado con política única y efectos",
+  "version": "0.1.0",
+  "description": "Un sanador con `politica_blanco: aliados` y un proyectil de curación inmediata (`efectos[].inmediato`) apunta a su aliado azul-2 (mismo equipo explícito `alianza`) aunque el enemigo rojo esté más cerca: el proyectil atraviesa al enemigo, cura al aliado herido sin sobrecurar y deja ilesos al dueño y al enemigo.",
+  "engine": "mvsr",
+  "tick_hz": 20,
+  "seed": 7,
+  "jugador": "sanador",
+  "stocks": {
+    "azul": { "chatarra": { "init": 0, "min": 0, "max": 100 } },
+    "azul-2": { "chatarra": { "init": 0, "min": 0, "max": 100 } },
+    "rojo": { "chatarra": { "init": 0, "min": 0, "max": 100 } }
+  },
+  "equipos": {
+    "alianza": ["azul", "azul-2"],
+    "rojo": ["rojo"]
+  },
+  "proyectiles": [
+    {
+      "id": "dardo_cura",
+      "vel": 1024,
+      "ttl": 30,
+      "danio": 0,
+      "radio": 64,
+      "colision": "todo",
+      "efectos": [
+        {
+          "id": "curacion",
+          "duracion_ticks": 1,
+          "cada_ticks": 1,
+          "inmediato": true,
+          "ops": [{ "tipo": "cura", "cantidad": 4 }]
+        }
+      ]
+    }
+  ],
+  "spawn": {
+    "entities": [
+      {
+        "id": "sanador",
+        "pos": [1024, 1024],
+        "hp": 10,
+        "hp_max": 10,
+        "bando": "azul",
+        "torretas": [
+          {
+            "offset": [0, 0],
+            "giro": 1024,
+            "objetivo": {
+              "cercano": true,
+              "en": ["aliado_herido", "enemigo"]
+            },
+            "ataque": {
+              "id": "dardo",
+              "tipo": "proyectil",
+              "alcance": 8192,
+              "cadencia": 40,
+              "proyectil": "dardo_cura",
+              "politica_blanco": "aliados"
+            }
+          }
+        ]
+      },
+      {
+        "id": "enemigo",
+        "pos": [1536, 1024],
+        "hp": 5,
+        "hp_max": 10,
+        "bando": "rojo"
+      },
+      {
+        "id": "aliado_herido",
+        "pos": [3072, 1024],
+        "hp": 5,
+        "hp_max": 10,
+        "bando": "azul-2"
+      }
+    ]
+  },
+  "ayuda": "Deja correr 20 ticks: el sanador apunta a `aliado_herido` (mismo equipo por `equipos`) saltando al `enemigo` más cercano; el dardo cura 4 al aliado y no toca ni al enemigo ni al dueño."
+}

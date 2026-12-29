@@ -72,9 +72,8 @@ fn ataque(id: &str, alcance: i32, cadencia: u32) -> AtaqueDef {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false,
+        politica_blanco: Default::default(),
         efectos: Vec::new(),
-        solo_mismo_bando: false,
     }
 }
 
@@ -171,10 +170,11 @@ fn medir(total: usize) -> (f64, f64, usize) {
                 al_expirar: None,
                 al_impactar: None,
                 punto_llegada: false,
-            dispersion: 0,
-            dispersion_vel: 0,
-            dispersion_angulo: 0,
-            dispersion_escala_var: None,
+                dispersion: 0,
+                dispersion_vel: 0,
+                dispersion_angulo: 0,
+                dispersion_escala_var: None,
+                efectos: Vec::new(),
             },
             ProyectilDef {
                 hereda_velocidad: 0,
@@ -192,10 +192,11 @@ fn medir(total: usize) -> (f64, f64, usize) {
                 al_expirar: None,
                 al_impactar: None,
                 punto_llegada: false,
-            dispersion: 0,
-            dispersion_vel: 0,
-            dispersion_angulo: 0,
-            dispersion_escala_var: None,
+                dispersion: 0,
+                dispersion_vel: 0,
+                dispersion_angulo: 0,
+                dispersion_escala_var: None,
+                efectos: Vec::new(),
             },
         ]);
 

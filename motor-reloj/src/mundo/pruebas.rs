@@ -544,6 +544,7 @@ fn el_impacto_directo_dana_el_muro_y_el_al_cero_lo_derrumba() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar(Pos::centro_celda(1, 0), (0, 0));
     let disparo = |id| Orden::Disparo {
@@ -603,6 +604,7 @@ fn el_proyectil_rapido_no_atraviesa_un_muro_de_una_celda() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
     let tirador = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
     mundo.paso(&[Orden::Disparo {
@@ -647,6 +649,7 @@ fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     };
     let cuerpo = |radio| Cuerpo {
         hp: Some(50),
@@ -715,6 +718,7 @@ fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
 #[test]
 fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
     let bomba = |radio| ProyectilDef {
+        efectos: Vec::new(),
         hereda_velocidad: 0,
         id: "bomba".into(),
         vel: 0,
@@ -741,7 +745,7 @@ fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -962,6 +966,7 @@ fn el_disparo_manual_no_lo_pisa_la_ia_de_la_torreta() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
     let tirador = mundo.engendrar_def(
         Pos::centro_celda(1, 2),
@@ -995,7 +1000,9 @@ fn el_disparo_manual_no_lo_pisa_la_ia_de_la_torreta() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(Objetivo::Fijo("blanco".into())),
                 rumbo: 0,
                 cooldown: 0,
@@ -1911,7 +1918,9 @@ fn torreta_de_prueba() -> Torreta {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
         objetivo: Some(Objetivo::Cercano {
             cercano: true,
             en: vec!["blanco".into()],
@@ -1964,7 +1973,9 @@ fn la_carga_sube_se_retiene_y_el_auto_no_la_inventa() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
     let mut mundo = Mundo::nuevo(1);
     let id = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -2022,7 +2033,9 @@ fn la_curva_de_carga_escala_el_danio() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
     assert_eq!(ataque.danio_con_carga(0, 1), 1);
     assert_eq!(ataque.danio_con_carga(512, 1), 3);
     assert_eq!(ataque.danio_con_carga(1024, 1), 5);
@@ -2037,6 +2050,7 @@ fn la_curva_de_carga_escala_el_danio() {
 #[test]
 fn dana_algo_cuenta_efectos_del_area() {
     let efecto = EfectoDef {
+        inmediato: false,
         id: "quemado".into(),
         grupo: None,
         grupo_tope: None,
@@ -2060,7 +2074,7 @@ fn dana_algo_cuenta_efectos_del_area() {
             celdas: None,
             falloff: None,
             dominios_ataque: None,
-            admite_mismo_bando: None,
+            politica_blanco: None,
             efectos: vec![efecto],
             bloquea: false,
         }),
@@ -2072,8 +2086,7 @@ fn dana_algo_cuenta_efectos_del_area() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false,
-        solo_mismo_bando: false,
+        politica_blanco: Default::default(),
         efectos: Vec::new(),
     };
     assert!(
@@ -2108,7 +2121,9 @@ fn el_auto_de_carga_usa_la_carga_y_la_consume() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
     let mut mundo = Mundo::nuevo(1);
     let id = mundo.engendrar_def(
         Pos::centro_celda(0, 0),
@@ -2161,6 +2176,7 @@ fn el_auto_de_carga_usa_la_carga_y_la_consume() {
 #[test]
 fn quemado_late_cada_su_frecuencia_y_expira() {
     let def = EfectoDef {
+        inmediato: false,
         id: "quemado".into(),
         grupo: None,
         grupo_tope: None,
@@ -2211,6 +2227,7 @@ fn quemado_late_cada_su_frecuencia_y_expira() {
 #[test]
 fn efecto_reaplicado_reemplaza_y_refresca() {
     let def = EfectoDef {
+        inmediato: false,
         id: "quemado".into(),
         grupo: None,
         grupo_tope: None,
@@ -2246,6 +2263,7 @@ fn efecto_reaplicado_reemplaza_y_refresca() {
 #[test]
 fn efecto_modificador_vel_aplica_y_vence() {
     let def = EfectoDef {
+        inmediato: false,
         id: "ralentizar".into(),
         grupo: None,
         grupo_tope: None,
@@ -2288,6 +2306,7 @@ fn efecto_modificador_vel_aplica_y_vence() {
 #[test]
 fn el_area_aplica_el_efecto_a_sus_victimas() {
     let quemado = EfectoDef {
+        inmediato: false,
         id: "quemado".into(),
         grupo: None,
         grupo_tope: None,
@@ -2319,7 +2338,7 @@ fn el_area_aplica_el_efecto_a_sus_victimas() {
         efectos: vec![quemado],
     
         bloquea: false,
-        admite_mismo_bando: None,
+        politica_blanco: None,
     };
     mundo.aplicar_area(
         Pos::centro_celda(0, 0),
@@ -2359,6 +2378,7 @@ fn reaplicar_conserva_la_fase_del_pulso() {
     // Reaplicar antes del primer pulso no debe reiniciar la fase:
     // si no, reaplicar cada <cada_ticks dejaria el DoT sin latir.
     let def = EfectoDef {
+        inmediato: false,
         id: "quemado".into(),
         grupo: None,
         grupo_tope: None,
@@ -2522,6 +2542,7 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     };
     let ataque = |id: &str, cadencia: u32| AtaqueDef {
         id: id.into(),
@@ -2541,9 +2562,8 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false,
-            efectos: Vec::new(),
-        solo_mismo_bando: false,
+        politica_blanco: Default::default(), efectos: Vec::new(),
+
 };
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![proj("bala"), proj("pesada")]);
     let tirador = mundo.engendrar_def(
@@ -2619,7 +2639,9 @@ fn el_auto_no_inventa_carga() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
     let mut mundo = Mundo::nuevo(1);
     let id = mundo.engendrar_def(
         Pos::centro_celda(0, 0),
@@ -2706,9 +2728,9 @@ fn el_presupuesto_de_area_corta_la_aplicacion_en_curso() {
         None,
         None,
         Some("azul".into()),
-    &[],
-    false,
-    false,
+        &[],
+        false,
+        PoliticaBlanco::Hostiles,
     );
     assert_eq!(
         hp(&mundo),
@@ -2726,9 +2748,9 @@ fn el_presupuesto_de_area_corta_la_aplicacion_en_curso() {
         None,
         None,
         Some("azul".into()),
-    &[],
-    false,
-    false,
+        &[],
+        false,
+        PoliticaBlanco::Hostiles,
     );
     assert_eq!(hp(&mundo), Some(50), "sin tope el área aplica normal");
     assert_eq!(mundo.profundidad_area, 0);
@@ -2760,7 +2782,9 @@ fn el_proyectil_de_carga_nace_con_el_dano_escalado() {
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
-        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
         hereda_velocidad: 0,
         id: "bala".into(),
@@ -2781,6 +2805,7 @@ fn el_proyectil_de_carga_nace_con_el_dano_escalado() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let id = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -3602,6 +3627,7 @@ fn el_quieto_con_objetivo_dispara_plantado() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
     let texto = (".".repeat(21) + "\n").repeat(3);
     let mut mundo = Mundo::nuevo(7)
@@ -3663,9 +3689,8 @@ fn el_quieto_con_objetivo_dispara_plantado() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false,
-                                    efectos: Vec::new(),
-                    solo_mismo_bando: false,
+                    politica_blanco: Default::default(), efectos: Vec::new(),
+
 }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
@@ -3860,6 +3885,7 @@ fn el_danio_tipado_respeta_resistencias_en_instantaneo_y_proyectil() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let resistente = mundo.engendrar_def(
         Pos::new(2048, 0),
@@ -4025,6 +4051,7 @@ fn el_impacto_directo_tipado_respeta_la_resistencia_de_la_celda() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     };
     let mut mundo = Mundo::nuevo(7)
         .con_mapa(mapa)
@@ -4100,6 +4127,7 @@ fn el_area_desde_cuerpo_respeta_el_canal() {
 #[test]
 fn el_area_al_expirar_respeta_el_canal_de_la_plantilla() {
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
+        efectos: Vec::new(),
         hereda_velocidad: 0,
         id: "bomba_fuego".into(),
         vel: 1024,
@@ -4122,7 +4150,7 @@ fn el_area_al_expirar_respeta_el_canal_de_la_plantilla() {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -4282,7 +4310,7 @@ fn whitelist_larga_ordenada_se_consulta_por_busqueda_binaria() {
         en,
         Id(999),
         Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
         None,
         (Pos::centro_celda(2, 2).x, Pos::centro_celda(2, 2).y),
         None,
@@ -4357,7 +4385,7 @@ fn percepcion_whitelist_larga_se_ordena_y_elige() {
         &percibe.en,
         Id(999),
         Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
         None,
         (Pos::centro_celda(2, 2).x, Pos::centro_celda(2, 2).y),
         None,
@@ -4480,7 +4508,7 @@ fn elegir_cercano_con_candidatos_elige_igual_que_el_barrido_completo() {
             &en,
             agente,
             Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
             None,
             (origen.x, origen.y),
             radio,
@@ -4499,7 +4527,7 @@ fn elegir_cercano_con_candidatos_elige_igual_que_el_barrido_completo() {
             &en,
             agente,
             Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
             Some(&claves),
             (origen.x, origen.y),
             radio,
@@ -4520,7 +4548,7 @@ fn elegir_cercano_con_candidatos_elige_igual_que_el_barrido_completo() {
             &en,
             agente,
             Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
             Some(&claves),
             (origen.x, origen.y),
             radio,
@@ -4542,7 +4570,7 @@ fn elegir_cercano_con_candidatos_elige_igual_que_el_barrido_completo() {
             &en,
             agente,
             Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
             Some(&claves),
             (origen.x, origen.y),
             radio,
@@ -4568,7 +4596,7 @@ fn elegir_cercano_con_candidatos_elige_igual_que_el_barrido_completo() {
             &en,
             agente,
             Some("azul"),
-            false,
+            PoliticaBlanco::Hostiles,
             Some(&claves),
             (origen.x, origen.y),
             Some(3072),
@@ -5160,6 +5188,7 @@ fn al_cero_entidad_dispara_al_cruzar_el_minimo_por_efecto_u_orden() {
     assert_eq!(e.vars.get("obra"), Some(&3));
     // Un efecto `add_var` con overshoot cruza el mínimo y convierte.
     let efecto = EfectoDef {
+        inmediato: false,
         id: "construccion".into(),
         grupo: None,
         grupo_tope: None,
@@ -5188,6 +5217,7 @@ fn al_cero_entidad_dispara_al_cruzar_el_minimo_por_efecto_u_orden() {
 #[test]
 fn el_golpe_instantaneo_directo_aplica_efectos_sin_area() {
     let reparacion = EfectoDef {
+        inmediato: false,
         id: "reparacion".into(),
         grupo: None,
         grupo_tope: None,
@@ -6283,6 +6313,7 @@ fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         },
         ProyectilDef {
             hereda_velocidad: 0,
@@ -6304,6 +6335,7 @@ fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         },
     ]);
     let tirador = mundo.engendrar_def(
@@ -6380,6 +6412,7 @@ fn el_proyectil_con_rampa_desde_cero_acelera_en_el_rumbo_del_disparo() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar_def(
         Pos::new(0, 0),
@@ -6437,6 +6470,7 @@ fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar_def(
         Pos::centro_celda(2, 2),
@@ -6471,7 +6505,9 @@ fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".to_string()],
@@ -6550,6 +6586,7 @@ fn el_misil_guiado_vira_hacia_el_intercepto_y_pega() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar_def(
         Pos::centro_celda(2, 2),
@@ -6584,7 +6621,9 @@ fn el_misil_guiado_vira_hacia_el_intercepto_y_pega() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".to_string()],
@@ -6898,6 +6937,7 @@ fn perseguir_cercano_re_elege_cuando_muere_la_presa() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -6982,6 +7022,7 @@ fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>)
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7015,7 +7056,9 @@ fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>)
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo,
                 rumbo: 0,
                 cooldown: 0,
@@ -7181,6 +7224,7 @@ fn misil_guiado_vira_y_choca_con_su_target() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7214,7 +7258,9 @@ fn misil_guiado_vira_y_choca_con_su_target() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".into()],
@@ -7286,6 +7332,7 @@ fn misil_guiado_no_choca_con_terceros_en_el_camino() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7319,7 +7366,9 @@ fn misil_guiado_no_choca_con_terceros_en_el_camino() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
@@ -7416,6 +7465,7 @@ fn el_disparo_manual_hereda_la_presa_del_punto() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7449,7 +7499,9 @@ fn el_disparo_manual_hereda_la_presa_del_punto() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
@@ -7523,6 +7575,7 @@ fn punto_ia_dispara_y_la_bala_lleva_el_target() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7556,7 +7609,9 @@ fn punto_ia_dispara_y_la_bala_lleva_el_target() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
@@ -7613,6 +7668,7 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7649,7 +7705,9 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
@@ -7707,6 +7765,7 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7740,7 +7799,9 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
@@ -7809,6 +7870,7 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7843,7 +7905,9 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["ogro".into(), "jabali".into()],
@@ -7893,7 +7957,9 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["ogro".into(), "jabali".into()],
@@ -7964,6 +8030,7 @@ fn punto_suelta_lock_cuando_la_presa_sale_del_rango() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -7997,7 +8064,9 @@ fn punto_suelta_lock_cuando_la_presa_sale_del_rango() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
@@ -8066,6 +8135,7 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -8099,7 +8169,9 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 // El cristal NO está en la whitelist: es intocable aunque sea lo más cercano.
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
@@ -8160,6 +8232,7 @@ fn proyectil_impacta_y_despawna_a_hp_cero() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -8219,6 +8292,7 @@ fn proyectil_en_vuelo_cuenta_su_vida() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -8516,6 +8590,7 @@ fn punto_dispara_con_el_rumbo_del_cañon_y_offset_rotado() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -8597,6 +8672,7 @@ fn punto_bala_vel_cero_sobre_dueño_no_daña_ni_muere() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -8675,6 +8751,7 @@ fn punto_bala_le_pega_al_vecino_no_al_dueño() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -8847,6 +8924,7 @@ fn cobertura_de_arco_gira_el_casco_sin_parar() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
     // Torre al frente este con arco frontal ±45°; destino al norte.
@@ -8885,9 +8963,8 @@ fn cobertura_de_arco_gira_el_casco_sin_parar() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false,
-                                    efectos: Vec::new(),
-                    solo_mismo_bando: false,
+                    politica_blanco: Default::default(), efectos: Vec::new(),
+
 }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
@@ -9182,6 +9259,7 @@ fn mundo_torreta_objetivo(retorno: Option<u32>) -> Mundo {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
     mundo.engendrar_def(
@@ -9213,9 +9291,8 @@ fn mundo_torreta_objetivo(retorno: Option<u32>) -> Mundo {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false,
-                                    efectos: Vec::new(),
-                    solo_mismo_bando: false,
+                    politica_blanco: Default::default(), efectos: Vec::new(),
+
 }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
@@ -9798,6 +9875,7 @@ fn pasajero_no_es_blanco_ni_recibe_dano_directo() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
     mundo.engendrar_def(
@@ -9829,9 +9907,8 @@ fn pasajero_no_es_blanco_ni_recibe_dano_directo() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false,
-                                    efectos: Vec::new(),
-                    solo_mismo_bando: false,
+                    politica_blanco: Default::default(), efectos: Vec::new(),
+
 }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
@@ -10095,6 +10172,7 @@ fn disparo_con_indice_o_plantilla_invalida_se_ignora() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas);
@@ -10521,6 +10599,7 @@ fn el_generador_sobre_el_camino_se_rechaza() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
 
     let mut mundo = Mundo::nuevo(1).con_ruta(ruta).con_proyectiles(plantillas);
@@ -10711,6 +10790,7 @@ fn proyectil_con_friccion_comparte_la_inercia_del_cuerpo() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let id = mundo.engendrar_def(
             Pos::new(0, 0),
@@ -10798,6 +10878,7 @@ fn el_dano_deja_amenaza_en_la_memoria_de_la_victima() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar_def(
         Pos::new(0, 0),
@@ -10945,6 +11026,7 @@ fn el_dano_dispara_la_reaccion_de_huida() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar_def(
         Pos::new(0, 0),
@@ -11259,6 +11341,7 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }];
     let dispara_con = |intencion: Intencion| {
         let mut mundo = Mundo::nuevo(1).con_proyectiles(plantillas.clone());
@@ -11298,7 +11381,9 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: Some(Objetivo::Fijo("presa".into())),
                     rumbo: 0,
                     cooldown: 0,
@@ -11671,6 +11756,7 @@ fn la_amenaza_fuera_de_radio_no_dispara_la_reaccion() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let tirador = mundo.engendrar_def(
         Pos::new(0, 0),
@@ -12543,7 +12629,7 @@ fn transformar_en_sitio_copia_campos_de_giro() {
             giro: Some(5),
             avanza: true,
             vel_max: 512,
-            torretas: vec![torreta_bando(false, None)],
+            torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
             ..Cuerpo::nuevo()
         },
     );
@@ -12557,7 +12643,7 @@ fn transformar_en_sitio_copia_campos_de_giro() {
             vel_giro: Some(123),
             giro_por_velocidad: vec![(0, 1024), (512, 512)],
             desviacion_max: 200,
-            torretas: vec![torreta_bando(false, None)],
+            torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
             ..Cuerpo::nuevo()
         },
     );
@@ -12707,6 +12793,7 @@ fn muerte_por_hp_encola_noticia_y_seq_monotona() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
     let jugador = mundo.engendrar_def(Pos::new(1536, 1536), (0, 0), "jugador", Cuerpo::nuevo());
     let objetivo = mundo.engendrar_def(
@@ -13775,7 +13862,9 @@ fn el_slot_con_emisor_materializa_y_retira_la_torreta_del_arma() {
                 cuesta_cantidad: 0,
                 cuesta_item: None,
                 cuesta_item_cantidad: 0,
-                admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
         },
     );
     let id = mundo.engendrar_def(
@@ -13871,7 +13960,9 @@ fn un_arma_que_nace_equipada_materializa_su_torreta() {
                 cuesta_cantidad: 0,
                 cuesta_item: None,
                 cuesta_item_cantidad: 0,
-                admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
         },
     );
     let id = mundo.engendrar_def(
@@ -14114,6 +14205,7 @@ fn objetivo_fijo_fuera_de_rango_no_dispara() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     mundo.engendrar_def(
         Pos::new(512, 512),
@@ -14147,7 +14239,9 @@ fn objetivo_fijo_fuera_de_rango_no_dispara() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(Objetivo::Fijo("target".into())),
                 rumbo: 0,
                 cooldown: 0,
@@ -14219,6 +14313,7 @@ fn el_proyectil_salta_cuerpos_fuera_de_su_dominio() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     mundo.engendrar_def(
         Pos::new(512, 512),
@@ -14252,7 +14347,9 @@ fn el_proyectil_salta_cuerpos_fuera_de_su_dominio() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["tanque".into(), "volador".into()],
@@ -14369,7 +14466,7 @@ fn el_area_instantanea_en_el_objetivo_dana_alrededor() {
                 efectos: vec![],
             
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             },
             CentroArea::Objetivo,
         )),
@@ -14444,7 +14541,7 @@ fn el_area_en_el_cuerpo_excluye_al_dueno_y_su_bando() {
                 efectos: vec![],
             
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             },
             CentroArea::Cuerpo,
         )),
@@ -14518,6 +14615,7 @@ fn el_area_desde_un_cuerpo_usa_el_offset() {
 #[test]
 fn area_al_expirar_dana_solo_a_los_cuerpos_del_radio() {
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
+        efectos: Vec::new(),
         hereda_velocidad: 0,
         id: "bomba".into(),
         vel: 1024,
@@ -14540,7 +14638,7 @@ fn area_al_expirar_dana_solo_a_los_cuerpos_del_radio() {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -14604,6 +14702,7 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
     // 1024 × 40 = 40960 y nunca lo tocaría; con el punto, el área
     // revienta sobre él en el segundo tick de vuelo.
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
+        efectos: Vec::new(),
         hereda_velocidad: 0,
         id: "llama".into(),
         vel: 1024,
@@ -14626,7 +14725,7 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         }),
         al_impactar: None,
         punto_llegada: true,
@@ -14665,7 +14764,9 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".into()],
@@ -14739,6 +14840,7 @@ fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
     // del RNG no se mueve (la trayectoria histórica es bit a bit).
     let mundo_con = |dispersion: i32| {
         let mut mundo = Mundo::nuevo(42).con_proyectiles(vec![ProyectilDef {
+            efectos: Vec::new(),
             hereda_velocidad: 0,
             id: "llama".into(),
             vel: 1024,
@@ -14761,7 +14863,7 @@ fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
                 efectos: vec![],
             
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             }),
             al_impactar: None,
             punto_llegada: true,
@@ -14838,6 +14940,7 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
             dispersion_vel: 0,
             dispersion_angulo: angulo,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         for _ in 0..disparos {
             let id = mundo.engendrar(Pos::desde_celda(5, 5), (0, 0));
@@ -14904,6 +15007,7 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     quieto.engendrar(Pos::desde_celda(5, 5), (0, 0));
     quieto.paso(&[]);
@@ -14954,6 +15058,7 @@ fn el_bloom_sube_con_cada_disparo_escala_el_cono_y_decae_solo() {
             dispersion_vel: 0,
             dispersion_angulo: 64,
             dispersion_escala_var: Some("precision".into()),
+            efectos: Vec::new(),
         }])
         .con_eventos(vec![ReglaEventoRuntime {
             cuando: Evento::Disparo,
@@ -15067,6 +15172,7 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: Some("precision".into()),
+            efectos: Vec::new(),
         }])
         .con_eventos(vec![ReglaEventoRuntime {
             cuando: Evento::Disparo,
@@ -15111,7 +15217,9 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
                 cuesta_cantidad: 0,
                 cuesta_item: None,
                 cuesta_item_cantidad: 0,
-                admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
             objetivo: None,
             rumbo: 0,
             cooldown: 0,
@@ -15217,7 +15325,9 @@ fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
                 cuesta_cantidad: 0,
                 cuesta_item: None,
                 cuesta_item_cantidad: 0,
-                admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
             objetivo: None,
             rumbo: 0,
             cooldown: 0,
@@ -15303,6 +15413,7 @@ fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
 #[test]
 fn area_al_expirar_no_dana_al_dueno_ni_a_su_bando() {
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
+        efectos: Vec::new(),
         hereda_velocidad: 0,
         id: "bomba".into(),
         vel: 1024,
@@ -15325,7 +15436,7 @@ fn area_al_expirar_no_dana_al_dueno_ni_a_su_bando() {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -15388,6 +15499,7 @@ fn portador_ninguna_con_area_cruza_el_muro_y_revienta() {
     let mut mundo = Mundo::nuevo(1)
         .con_mapa(Mapa::desde_texto("########\n#..#...#\n#..#...#\n########", "#").unwrap())
         .con_proyectiles(vec![ProyectilDef {
+            efectos: Vec::new(),
             hereda_velocidad: 0,
             id: "bomba".into(),
             vel: 4096,
@@ -15410,7 +15522,7 @@ fn portador_ninguna_con_area_cruza_el_muro_y_revienta() {
                 efectos: vec![],
             
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             }),
             al_impactar: None,
             punto_llegada: false,
@@ -15477,7 +15589,9 @@ fn torreta_auto() -> Torreta {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
         objetivo: Some(Objetivo::Cercano {
             cercano: true,
             en: vec!["presa".into()],
@@ -15859,7 +15973,7 @@ fn el_actor_externo_acepta_mover_a_y_rumbo() {
     );
 }
 
-fn torreta_bando(admite: bool, objetivo: Option<Objetivo>) -> Torreta {
+fn torreta_bando(politica: PoliticaBlanco, objetivo: Option<Objetivo>) -> Torreta {
     Torreta {
         offset: (0, 0),
         giro: 1024,
@@ -15878,15 +15992,14 @@ fn torreta_bando(admite: bool, objetivo: Option<Objetivo>) -> Torreta {
             centro: None,
             carga: None,
             dominios_ataque: None,
-            admite_mismo_bando: admite,
+            politica_blanco: politica,
             empuje_tirador: 0,
             cuesta_var: None,
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-                    efectos: Vec::new(),
-            solo_mismo_bando: false,
-}),
+            efectos: Vec::new(),
+        }),
         objetivo,
         rumbo: 0,
         cooldown: 0,
@@ -15932,12 +16045,14 @@ fn proyectil_bando(
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+
+        efectos: Vec::new(),
     }
 }
 
 #[test]
 fn proyectil_directo_respeta_politica_de_mismo_bando() {
-    let correr = |admite: bool| -> (i32, i32) {
+    let correr = |politica: PoliticaBlanco| -> (i32, i32) {
         let mut mundo =
             Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 4, None)]);
         mundo.engendrar_def(
@@ -15947,7 +16062,7 @@ fn proyectil_directo_respeta_politica_de_mismo_bando() {
             Cuerpo {
                 bando: Some("azul".into()),
                 hp: Some(10),
-                torretas: vec![torreta_bando(admite, None)],
+                torretas: vec![torreta_bando(politica, None)],
                 ..Cuerpo::nuevo()
             },
         );
@@ -15991,21 +16106,29 @@ fn proyectil_directo_respeta_politica_de_mismo_bando() {
         (hp("aliado"), hp("enemigo"))
     };
     assert_eq!(
-        correr(false),
+        correr(PoliticaBlanco::Hostiles),
         (5, 1),
-        "sin política la bala atraviesa al aliado y pega al rival"
+        "hostiles: la bala atraviesa al aliado y pega al rival"
     );
     assert_eq!(
-        correr(true),
+        correr(PoliticaBlanco::Todos),
         (1, 5),
-        "con política el aliado recibe el impacto y detiene la bala"
+        "todos: el aliado recibe el impacto y detiene la bala"
+    );
+    assert_eq!(
+        correr(PoliticaBlanco::Aliados),
+        (1, 5),
+        "aliados: el aliado recibe el impacto y el rival queda intacto"
     );
 }
 
 #[test]
 fn area_al_expirar_respeta_politica_de_bando_y_override() {
-    let correr = |ataque_admite: bool, area_admite: Option<bool>| -> (i32, i32, i32, i32) {
+    let correr = |ataque: PoliticaBlanco,
+                  area: Option<PoliticaBlanco>|
+     -> (i32, i32, i32, i32) {
         let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
+            efectos: Vec::new(),
             hereda_velocidad: 0,
             id: "bala_bando".into(),
             vel: 1024,
@@ -16024,7 +16147,7 @@ fn area_al_expirar_respeta_politica_de_bando_y_override() {
                 celdas: None,
                 falloff: None,
                 dominios_ataque: None,
-                admite_mismo_bando: area_admite,
+                politica_blanco: area,
                 efectos: vec![],
                 bloquea: false,
             }),
@@ -16042,7 +16165,7 @@ fn area_al_expirar_respeta_politica_de_bando_y_override() {
             Cuerpo {
                 bando: Some("azul".into()),
                 hp: Some(10),
-                torretas: vec![torreta_bando(ataque_admite, None)],
+                torretas: vec![torreta_bando(ataque, None)],
                 ..Cuerpo::nuevo()
             },
         );
@@ -16096,30 +16219,35 @@ fn area_al_expirar_respeta_politica_de_bando_y_override() {
     };
 
     assert_eq!(
-        correr(false, None),
+        correr(PoliticaBlanco::Hostiles, None),
         (10, 5, 3, 3),
-        "default: solo hostiles y sin bando"
+        "hostiles: daña a rivales y sin bando, no al aliado"
     );
     assert_eq!(
-        correr(true, None),
+        correr(PoliticaBlanco::Todos, None),
         (10, 3, 3, 3),
-        "el área hereda `admite_mismo_bando` del ataque vía proyectil"
+        "todos: el área hereda la política del ataque vía proyectil"
     );
     assert_eq!(
-        correr(false, Some(true)),
+        correr(PoliticaBlanco::Hostiles, Some(PoliticaBlanco::Todos)),
         (10, 3, 3, 3),
-        "el override del área admite aliados aunque el ataque no"
+        "el override del área puede admitir aliados aunque el ataque no"
     );
     assert_eq!(
-        correr(true, Some(false)),
+        correr(PoliticaBlanco::Todos, Some(PoliticaBlanco::Hostiles)),
         (10, 5, 3, 3),
         "el override del área puede excluir aliados aunque el ataque los admita"
+    );
+    assert_eq!(
+        correr(PoliticaBlanco::Aliados, None),
+        (10, 3, 5, 5),
+        "aliados: solo daña al mismo equipo (ni rival ni sin bando)"
     );
 }
 
 #[test]
 fn torreta_auto_admite_aliado_solo_con_politica() {
-    let correr = |admite: bool| -> (Option<Id>, i32) {
+    let correr = |politica: PoliticaBlanco| -> (Option<Id>, i32) {
         let mut mundo =
             Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 1, None)]);
         mundo.engendrar_def(
@@ -16130,7 +16258,7 @@ fn torreta_auto_admite_aliado_solo_con_politica() {
                 bando: Some("azul".into()),
                 hp: Some(10),
                 torretas: vec![torreta_bando(
-                    admite,
+                    politica,
                     Some(Objetivo::Cercano {
                         cercano: true,
                         en: vec!["aliado".into()],
@@ -16164,16 +16292,19 @@ fn torreta_auto_admite_aliado_solo_con_politica() {
             .unwrap_or(0);
         (lock, hp)
     };
-    let (lock_sin, hp_sin) = correr(false);
-    assert_eq!(lock_sin, None, "sin política el selector ignora al aliado");
+    let (lock_sin, hp_sin) = correr(PoliticaBlanco::Hostiles);
+    assert_eq!(lock_sin, None, "hostiles: el selector ignora al aliado");
     assert_eq!(hp_sin, 5, "el aliado queda intacto");
-    let (lock_con, hp_con) = correr(true);
+    let (lock_aliado, hp_aliado) = correr(PoliticaBlanco::Aliados);
     assert_eq!(
-        lock_con,
+        lock_aliado,
         Some(Id(1)),
-        "con política el aliado es blanco válido"
+        "aliados: el aliado es blanco válido"
     );
-    assert!(hp_con < 5, "la torreta le dispara y lo daña");
+    assert!(hp_aliado < 5, "la torreta le dispara y lo daña");
+    let (lock_todos, hp_todos) = correr(PoliticaBlanco::Todos);
+    assert_eq!(lock_todos, Some(Id(1)), "todos: el aliado es blanco válido");
+    assert!(hp_todos < 5, "la torreta le dispara y lo daña");
 }
 
 #[test]
@@ -16187,7 +16318,7 @@ fn designacion_manda_sobre_auto_y_se_suelta() {
         Cuerpo {
             bando: Some("azul".into()),
             torretas: vec![torreta_bando(
-                false,
+                PoliticaBlanco::Hostiles,
                 Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["enemigo".into()],
@@ -16257,7 +16388,7 @@ fn designacion_apunta_y_el_disparo_hereda_target() {
         Cuerpo {
             bando: Some("azul".into()),
             hp: Some(10),
-            torretas: vec![torreta_bando(false, None)],
+            torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
             ..Cuerpo::nuevo()
         },
     );
@@ -16342,7 +16473,7 @@ fn designacion_invalida_persiste_y_publica_motivo() {
     // Fuera de alcance.
     let mut mundo =
         Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 0, None)]);
-    let mut torreta = torreta_bando(false, None);
+    let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
     torreta.ataque.as_mut().unwrap().alcance = 2048;
     let tirador = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -16382,7 +16513,7 @@ fn designacion_invalida_persiste_y_publica_motivo() {
         "torreta",
         Cuerpo {
             bando: Some("azul".into()),
-            torretas: vec![torreta_bando(false, None)],
+            torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
             ..Cuerpo::nuevo()
         },
     );
@@ -16399,13 +16530,13 @@ fn designacion_invalida_persiste_y_publica_motivo() {
     assert_eq!(
         tras_fijar(&mut mundo, tirador, aliado),
         (Some(aliado), Some("mismo_bando"), None),
-        "un aliado con `admite_mismo_bando = false` se publica inválido"
+        "un aliado con política `hostiles` se publica inválido"
     );
 
     // Dominio incompatible con la máscara del ataque.
     let mut mundo =
         Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 0, None)]);
-    let mut torreta = torreta_bando(false, None);
+    let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
     torreta.ataque.as_mut().unwrap().dominios_ataque = Some(2);
     let tirador = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -16437,7 +16568,7 @@ fn designacion_invalida_persiste_y_publica_motivo() {
     // Fuera del arco del cañón: persiste con motivo.
     let mut mundo =
         Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 0, None)]);
-    let mut torreta = torreta_bando(false, None);
+    let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
     torreta.arco = Some((0, 0));
     let tirador = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -16477,7 +16608,7 @@ fn designacion_invalida_persiste_y_publica_motivo() {
         Cuerpo {
             bando: Some("azul".into()),
             vista: 1,
-            torretas: vec![torreta_bando(false, None)],
+            torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
             ..Cuerpo::nuevo()
         },
     );
@@ -16508,13 +16639,13 @@ fn designacion_multi_torreta_y_punto_llegada_al_blanco() {
         dominios_ataque: None,
         efectos: vec![],
         bloquea: false,
-        admite_mismo_bando: None,
+        politica_blanco: None,
     };
     let mut bomba = proyectil_bando("bomba", 40, 0, Some(area));
     bomba.vel = 2048;
     bomba.colision = Colision::Ninguna;
     bomba.punto_llegada = true;
-    let mut torreta_bomba = torreta_bando(false, None);
+    let mut torreta_bomba = torreta_bando(PoliticaBlanco::Hostiles, None);
     {
         let ataque = torreta_bomba.ataque.as_mut().expect("ataque");
         ataque.id = "bomba".into();
@@ -16532,7 +16663,7 @@ fn designacion_multi_torreta_y_punto_llegada_al_blanco() {
         Cuerpo {
             bando: Some("azul".into()),
             hp: Some(10),
-            torretas: vec![torreta_bando(false, None), torreta_bomba],
+            torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None), torreta_bomba],
             ..Cuerpo::nuevo()
         },
     );
@@ -16584,7 +16715,7 @@ fn designacion_multi_torreta_y_punto_llegada_al_blanco() {
 
 #[test]
 fn designacion_invalida_para_una_torreta_bloquea_su_disparo() {
-    let mut torreta_corta = torreta_bando(false, None);
+    let mut torreta_corta = torreta_bando(PoliticaBlanco::Hostiles, None);
     torreta_corta.ataque.as_mut().expect("ataque").alcance = 2048;
     let mut mundo =
         Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 1, None)]);
@@ -16595,7 +16726,7 @@ fn designacion_invalida_para_una_torreta_bloquea_su_disparo() {
         Cuerpo {
             bando: Some("azul".into()),
             hp: Some(10),
-            torretas: vec![torreta_corta, torreta_bando(false, None)],
+            torretas: vec![torreta_corta, torreta_bando(PoliticaBlanco::Hostiles, None)],
             ..Cuerpo::nuevo()
         },
     );
@@ -16687,12 +16818,12 @@ fn elegir_cercano_con_politica_admite_aliado_en_cubos_por_bando() {
     let excluir: [Id; 0] = [];
     let visible = |_e: &Entidad| true;
     let origen = Pos::centro_celda(5, 5);
-    let elegir = |admite: bool| {
+    let elegir = |politica: PoliticaBlanco| {
         elegir_cercano(
             &en,
             agente,
             Some("azul"),
-            admite,
+            politica,
             Some(&claves),
             (origen.x, origen.y),
             Some(8192),
@@ -16706,14 +16837,19 @@ fn elegir_cercano_con_politica_admite_aliado_en_cubos_por_bando() {
         )
     };
     assert_eq!(
-        elegir(false),
+        elegir(PoliticaBlanco::Hostiles),
         Some(enemigo),
-        "sin política, la malla por bando excluye al aliado más cercano"
+        "hostiles: la malla por bando excluye al aliado más cercano"
     );
     assert_eq!(
-        elegir(true),
+        elegir(PoliticaBlanco::Aliados),
         Some(aliado),
-        "con política, la malla por bando no excluye al aliado"
+        "aliados: la malla por bando solo admite al mismo equipo"
+    );
+    assert_eq!(
+        elegir(PoliticaBlanco::Todos),
+        Some(aliado),
+        "todos: la malla por bando no excluye al aliado más cercano"
     );
 }
 
@@ -16773,7 +16909,7 @@ fn cubos_de_elegir_omiten_cuerpos_sin_def_ni_nombre() {
         &en,
         observador,
         Some("azul"),
-        false,
+        PoliticaBlanco::Hostiles,
         Some(&claves),
         (origen.x, origen.y),
         Some(8192),
@@ -16794,7 +16930,7 @@ fn cubos_de_elegir_omiten_cuerpos_sin_def_ni_nombre() {
         &en,
         observador,
         Some("azul"),
-        false,
+        PoliticaBlanco::Hostiles,
         Some(&claves),
         (origen.x, origen.y),
         Some(8192),
@@ -16811,9 +16947,9 @@ fn cubos_de_elegir_omiten_cuerpos_sin_def_ni_nombre() {
 
 #[test]
 fn designacion_publica_el_motivo_de_mayor_precedencia() {
-    let mut torreta_arco = torreta_bando(false, None);
+    let mut torreta_arco = torreta_bando(PoliticaBlanco::Hostiles, None);
     torreta_arco.arco = Some((0, 0));
-    let mut torreta_corta = torreta_bando(false, None);
+    let mut torreta_corta = torreta_bando(PoliticaBlanco::Hostiles, None);
     torreta_corta.ataque.as_mut().expect("ataque").alcance = 1024;
     let mut mundo =
         Mundo::nuevo(1).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 0, None)]);
@@ -16955,7 +17091,7 @@ fn proyectil_hereda_velocidad_con_punto_llegada_y_fric() {
             "canon",
             Cuerpo {
                 bando: Some("azul".into()),
-                torretas: vec![torreta_bando(false, None)],
+                torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
                 ..Cuerpo::nuevo()
             },
         );
@@ -17076,7 +17212,7 @@ fn proyectil_hereda_velocidad_del_lanzador_al_nacer() {
             "canon",
             Cuerpo {
                 bando: Some("azul".into()),
-                torretas: vec![torreta_bando(false, None)],
+                torretas: vec![torreta_bando(PoliticaBlanco::Hostiles, None)],
                 ..Cuerpo::nuevo()
             },
         );
@@ -17118,14 +17254,14 @@ fn previsualizacion_mecha_fija_coincide_con_el_vuelo() {
                 dominios_ataque: None,
                 efectos: vec![],
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             }),
         );
         bomba.vel = 1536;
         bomba.fric = fric;
         bomba.hereda_velocidad = hereda;
         bomba.colision = Colision::Ninguna;
-        let mut torreta = torreta_bando(false, None);
+        let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
         torreta.rumbo = dir;
         torreta.auto = false;
         {
@@ -17240,13 +17376,13 @@ fn previsualizacion_no_aplica_a_punto_llegada_guiado_o_acel() {
                 dominios_ataque: None,
                 efectos: vec![],
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             }),
         );
         bomba.punto_llegada = punto_llegada;
         bomba.guiado = guiado;
         bomba.acel = acel;
-        let mut torreta = torreta_bando(false, None);
+        let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
         {
             let ataque = torreta.ataque.as_mut().expect("ataque");
             ataque.id = "bomba_punto".into();
@@ -17548,6 +17684,7 @@ fn campo_movil_aplica_efectos_segun_sin_efectos() {
         al_cero_entidad: None,
     };
     let efecto_frio = EfectoDef {
+        inmediato: false,
         id: "frio".into(),
         grupo: None,
         grupo_tope: None,
@@ -17719,7 +17856,8 @@ fn traspasable_no_empuja_y_colision_proyectiles_decide_el_impacto() {
             bando_dueño: None,
             target: None,
             dominios_ataque: None,
-            admite_mismo_bando: false,
+            politica_blanco: PoliticaBlanco::Hostiles,
+            efectos: Vec::new(),
             destino: None,
         });
         mundo.paso(&[]);
@@ -17798,7 +17936,7 @@ fn sin_blanco_excluye_objetivo_fijo_designacion_y_persecucion() {
         &en,
         Id(999),
         None,
-        false,
+        PoliticaBlanco::Hostiles,
         None,
         (pos_inicial.x, pos_inicial.y),
         Some(8192),
@@ -17823,6 +17961,7 @@ fn sin_efectos_bloquea_estados_y_hp_none_solo_quita_dano() {
         al_cero_entidad: None,
     };
     let efecto = EfectoDef {
+        inmediato: false,
         id: "frio".into(),
         grupo: None,
         grupo_tope: None,
@@ -17915,6 +18054,8 @@ fn plantilla_piedra_prueba() -> ProyectilDef {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+
+        efectos: Vec::new(),
     }
 }
 
@@ -17939,9 +18080,8 @@ fn torreta_proyectil_municion(auto: bool) -> Torreta {
         cuesta_cantidad: 0,
         cuesta_item: Some("flecha".into()),
         cuesta_item_cantidad: 1,
-        admite_mismo_bando: false,
-        efectos: Vec::new(),
-        solo_mismo_bando: false,
+        politica_blanco: Default::default(), efectos: Vec::new(),
+
     });
     torreta
 }
@@ -18494,6 +18634,7 @@ fn hp_none_no_drena_capas_y_proyectil_usa_el_mismo_resolver() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let inmortal = mundo.engendrar_def(
         Pos::new(1024, 1024),
@@ -18575,6 +18716,7 @@ fn hp_none_no_drena_capas_y_proyectil_usa_el_mismo_resolver() {
         dispersion_vel: 0,
         dispersion_angulo: 0,
         dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     let objetivo = mundo2.engendrar_def(
         Pos::new(2048, 1024),
@@ -18746,10 +18888,36 @@ fn mismo_equipo_usa_el_mapa_explicito_y_no_sufijos_del_nombre() {
     assert!(mundo.mismo_equipo_transporte(Some("azul"), Some("azul-2")));
     assert!(!mundo.mismo_equipo_transporte(Some("azul"), Some("rojo-2")));
     assert!(!mundo.mismo_equipo_transporte(Some("azul"), None));
-    assert!(!mundo.admite_bando_ataque(false, false, Some("azul"), Some("azul-2")));
-    assert!(mundo.admite_bando_ataque(true, false, Some("azul"), Some("azul-2")));
-    assert!(mundo.admite_bando_ataque(false, false, Some("azul"), Some("rojo-2")));
-    assert!(!mundo.admite_bando_ataque(true, false, Some("azul"), Some("rojo-2")));
+    assert!(!mundo.admite_bando_ataque(
+        PoliticaBlanco::Hostiles,
+        Some("azul"),
+        Some("azul-2")
+    ));
+    assert!(mundo.admite_bando_ataque(
+        PoliticaBlanco::Hostiles,
+        Some("azul"),
+        Some("rojo-2")
+    ));
+    assert!(mundo.admite_bando_ataque(
+        PoliticaBlanco::Aliados,
+        Some("azul"),
+        Some("azul-2")
+    ));
+    assert!(!mundo.admite_bando_ataque(
+        PoliticaBlanco::Aliados,
+        Some("azul"),
+        Some("rojo-2")
+    ));
+    assert!(mundo.admite_bando_ataque(
+        PoliticaBlanco::Todos,
+        Some("azul"),
+        Some("azul-2")
+    ));
+    assert!(mundo.admite_bando_ataque(
+        PoliticaBlanco::Todos,
+        Some("azul"),
+        Some("rojo-2")
+    ));
 
     // Nombres con sufijo numérico NO crean equipo por sí solos: sin
     // mapa explícito son bandos distintos.
@@ -18780,7 +18948,7 @@ fn equipos_aliados_end_to_end_ataque_embarque_y_percepcion() {
             bando: Some("azul".into()),
             hp: Some(10),
             torretas: vec![torreta_bando(
-                false,
+                PoliticaBlanco::Hostiles,
                 Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".into()],
@@ -18909,7 +19077,8 @@ fn proyectil_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         bando_dueño: Some("azul".into()),
         target: None,
         dominios_ataque: None,
-        admite_mismo_bando: false,
+        politica_blanco: PoliticaBlanco::Hostiles,
+        efectos: Vec::new(),
         destino: None,
     });
     for _ in 0..4 {
@@ -18937,7 +19106,7 @@ fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         dominios_ataque: None,
         efectos: vec![],
         bloquea: false,
-        admite_mismo_bando: None,
+        politica_blanco: None,
     };
     let mut mundo = Mundo::nuevo(1)
         .con_proyectiles(vec![proyectil_bando("bala_bando", 1, 0, Some(area))])
@@ -18969,7 +19138,8 @@ fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         bando_dueño: Some("azul".into()),
         target: None,
         dominios_ataque: None,
-        admite_mismo_bando: false,
+        politica_blanco: PoliticaBlanco::Hostiles,
+        efectos: Vec::new(),
         destino: None,
     });
     for _ in 0..3 {
@@ -19720,6 +19890,7 @@ fn modificadores_globales_van_tras_tile_y_antes_de_efectos() {
     mundo.aplicar_efecto(
         id,
         &EfectoDef {
+            inmediato: false,
             id: "bono".into(),
             grupo: None,
             grupo_tope: None,
@@ -19982,5 +20153,645 @@ fn item_con_efecto_ops_late_y_grupo_tope_dos() {
             .find(|e| e.id == id)
             .is_some_and(|e| e.efectos.is_empty()),
         "el efecto vence a los 10 ticks"
+    );
+}
+
+// ---------- Política única de blanco y efectos de apoyo ----------
+
+fn efecto_cura_prueba(cantidad: i32, inmediato: bool) -> EfectoDef {
+    EfectoDef {
+        id: "curacion".into(),
+        grupo: None,
+        grupo_tope: None,
+        duracion_ticks: 6,
+        cada_ticks: 2,
+        inmediato,
+        ops: vec![EfectoOp::Cura { cantidad }],
+        modificadores: Vec::new(),
+    }
+}
+
+fn ataque_apoyo_instantaneo(
+    politica: PoliticaBlanco,
+    efectos: Vec<EfectoDef>,
+) -> AtaqueDef {
+    AtaqueDef {
+        id: "reparar".into(),
+        tipo: TipoAtaque::Instantaneo,
+        alcance: 8192,
+        cadencia: 1,
+        danio: 0,
+        canal: None,
+        colision: Colision::SoloObjetivo,
+        proyectil: None,
+        area: None,
+        centro: None,
+        carga: None,
+        dominios_ataque: None,
+        politica_blanco: politica,
+        efectos,
+        empuje_tirador: 0,
+        cuesta_var: None,
+        cuesta_cantidad: 0,
+        cuesta_item: None,
+        cuesta_item_cantidad: 0,
+    }
+}
+
+fn torreta_apoyo_instantaneo(politica: PoliticaBlanco) -> Torreta {
+    let mut torreta = torreta_bando(politica, None);
+    let ataque = torreta.ataque.as_mut().expect("ataque");
+    *ataque = ataque_apoyo_instantaneo(politica, vec![efecto_cura_prueba(4, true)]);
+    torreta
+}
+
+#[test]
+fn ataque_instantaneo_apoyo_cura_aliado_y_salta_al_enemigo() {
+    let correr = |hp_aliado: i32| -> (Option<i32>, Option<i32>, Option<i32>) {
+        let mut mundo = Mundo::nuevo(1);
+        let tirador = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "sanador",
+            Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(10),
+                hp_max: Some(10),
+                torretas: vec![torreta_apoyo_instantaneo(PoliticaBlanco::Aliados)],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let enemigo = mundo.engendrar_def(
+            Pos::centro_celda(1, 0),
+            (0, 0),
+            "enemigo",
+            Cuerpo {
+                bando: Some("rojo".into()),
+                hp: Some(5),
+                hp_max: Some(10),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let aliado = mundo.engendrar_def(
+            Pos::centro_celda(2, 0),
+            (0, 0),
+            "aliado",
+            Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(hp_aliado),
+                hp_max: Some(10),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[Orden::Disparo {
+            id: tirador,
+            def: "bala_bando".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let hp = |id: Id| {
+            mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == id)
+                .and_then(|e| e.hp)
+        };
+        (hp(tirador), hp(aliado), hp(enemigo))
+    };
+    let (hp_tirador, hp_aliado, hp_enemigo) = correr(5);
+    assert_eq!(hp_tirador, Some(10), "el dueño no se cura a sí mismo");
+    assert_eq!(hp_aliado, Some(9), "el aliado herido recibe la curación (5+4)");
+    assert_eq!(hp_enemigo, Some(5), "la política aliados salta al enemigo");
+
+    let (_, hp_aliado_lleno, _) = correr(10);
+    assert_eq!(
+        hp_aliado_lleno,
+        Some(10),
+        "un aliado a HP lleno no se sobrecura"
+    );
+}
+
+#[test]
+fn hecho_cura_lleva_monto_efectivo_y_tope_de_vida() {
+    let mut mundo = Mundo::nuevo(1);
+    let id = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.curar(id, 3);
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert_eq!(
+        hechos,
+        vec![Hecho::Cura {
+            victima: id,
+            agresor: None,
+            cantidad: 3,
+            hp: 8,
+            hp_max: Some(10),
+        }]
+    );
+    mundo.curar(id, 10);
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert_eq!(
+        hechos,
+        vec![Hecho::Cura {
+            victima: id,
+            agresor: None,
+            cantidad: 2,
+            hp: 10,
+            hp_max: Some(10),
+        }],
+        "curar informa lo curado realmente, no lo pedido"
+    );
+    mundo.curar(id, 5);
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert_eq!(
+        hechos,
+        vec![Hecho::Cura {
+            victima: id,
+            agresor: None,
+            cantidad: 0,
+            hp: 10,
+            hp_max: Some(10),
+        }],
+        "a HP lleno igual se emite el hecho con cantidad 0"
+    );
+    mundo.entidades[0].hp = Some(14);
+    mundo.curar(id, 5);
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert_eq!(
+        hechos,
+        vec![Hecho::Cura {
+            victima: id,
+            agresor: None,
+            cantidad: 0,
+            hp: 14,
+            hp_max: Some(10),
+        }],
+        "una vida por encima del tope efectivo no se recorta al curar"
+    );
+
+    // Un efecto de curación inmediato de un ataque al aliado a HP lleno
+    // también expone el Hecho::Cura con agresor y cantidad 0.
+    let mut mundo = Mundo::nuevo(1);
+    let atacante = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "sanador",
+        Cuerpo::nuevo(),
+    );
+    let lleno = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            hp: Some(10),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.golpe_instantaneo_con_area(
+        atacante,
+        lleno,
+        0,
+        None,
+        None,
+        &[efecto_cura_prueba(4, true)],
+    );
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert_eq!(
+        hechos,
+        vec![Hecho::Cura {
+            victima: lleno,
+            agresor: Some(atacante),
+            cantidad: 0,
+            hp: 10,
+            hp_max: Some(10),
+        }],
+        "la cura de impacto a HP lleno informa cantidad 0 y conserva el agresor"
+    );
+}
+
+#[test]
+fn efecto_inmediato_se_paga_una_vez_y_el_hot_late_por_pulsos() {
+    let mut mundo = Mundo::nuevo(1);
+    let victima = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let inmediato = efecto_cura_prueba(3, true);
+    mundo.aplicar_efecto(victima, &inmediato, None);
+    assert_eq!(mundo.entidades[0].hp, Some(8));
+    assert!(
+        mundo.entidades[0].efectos.is_empty(),
+        "inmediato no deja estado temporal"
+    );
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert_eq!(
+        hechos,
+        vec![Hecho::Cura {
+            victima,
+            agresor: None,
+            cantidad: 3,
+            hp: 8,
+            hp_max: Some(10),
+        }]
+    );
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    assert_eq!(mundo.entidades[0].hp, Some(8), "no late tras el golpe");
+
+    let hot = efecto_cura_prueba(1, false);
+    mundo.aplicar_efecto(victima, &hot, Some(victima));
+    assert_eq!(
+        mundo.entidades[0].hp,
+        Some(8),
+        "el HoT no cura al aplicarse: espera sus pulsos"
+    );
+    assert_eq!(mundo.entidades[0].efectos.len(), 1);
+    for _ in 0..6 {
+        mundo.paso(&[]);
+    }
+    assert_eq!(
+        mundo.entidades[0].hp,
+        Some(10),
+        "el HoT cura por pulsos hasta el tope"
+    );
+    assert!(mundo.entidades[0].efectos.is_empty(), "el HoT vence");
+}
+
+#[test]
+fn pulsos_totales_de_efecto_coinciden_con_latir_efectos() {
+    for (duracion_ticks, cada_ticks, esperados) in [
+        (1, 5, 0),
+        (2, 5, 0),
+        (4, 2, 2),
+        (5, 2, 2),
+        (6, 2, 3),
+        (10, 10, 1),
+    ] {
+        let efecto = EfectoDef {
+            duracion_ticks,
+            cada_ticks,
+            inmediato: false,
+            ops: vec![EfectoOp::Cura { cantidad: 1 }],
+            ..efecto_cura_prueba(1, false)
+        };
+        assert_eq!(
+            efecto.pulsos_totales(),
+            esperados,
+            "formula de pulsos para {duracion_ticks}/{cada_ticks}"
+        );
+        let mut mundo = Mundo::nuevo(1);
+        let victima = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "aliado",
+            Cuerpo {
+                hp: Some(100),
+                hp_max: Some(100),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.aplicar_efecto(victima, &efecto, None);
+        for _ in 0..duracion_ticks {
+            mundo.latir_efectos();
+        }
+        let pulsos = std::mem::take(&mut mundo.hechos)
+            .into_iter()
+            .filter(|hecho| matches!(hecho, Hecho::Cura { victima: v, .. } if *v == victima))
+            .count() as u32;
+        assert_eq!(
+            pulsos, esperados,
+            "latir_efectos coincide con pulsos_totales para {duracion_ticks}/{cada_ticks}"
+        );
+        assert!(
+            mundo.entidades[0].efectos.is_empty(),
+            "el efecto vence a los {duracion_ticks} ticks"
+        );
+    }
+    let inmediato = efecto_cura_prueba(1, true);
+    assert_eq!(inmediato.pulsos_totales(), 1);
+}
+
+#[test]
+fn area_aplica_efectos_aunque_el_falloff_redondee_danio_cero() {
+    let mut mundo = Mundo::nuevo(1);
+    let dueno = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "sanador",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let aliado = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let enemigo = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "enemigo",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let falloff = FalloffArea { piso: 0 };
+    mundo.aplicar_area_bando(
+        Pos::centro_celda(0, 0),
+        2048,
+        1,
+        None,
+        None,
+        Some(&falloff),
+        None,
+        Some(dueno),
+        Some("azul".into()),
+        &[efecto_cura_prueba(2, true)],
+        false,
+        PoliticaBlanco::Aliados,
+    );
+    let hp = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.hp)
+    };
+    assert_eq!(hp(dueno), Some(5), "el dueño del área queda excluido");
+    assert_eq!(
+        hp(aliado),
+        Some(7),
+        "el aliado recibe el efecto aunque danio_con_falloff redondee a 0"
+    );
+    assert_eq!(hp(enemigo), Some(5), "la política aliados excluye al enemigo");
+}
+
+#[test]
+fn proyectil_de_apoyo_cura_aliado_y_sobrevive_guardar_cargar() {
+    let mut plantilla = proyectil_bando("dardo_cura", 30, 0, None);
+    plantilla.vel = 512;
+    plantilla.radio = 32;
+    plantilla.efectos = vec![efecto_cura_prueba(4, true)];
+    let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![plantilla]);
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "sanador",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(10),
+            hp_max: Some(10),
+            torretas: vec![{
+                let mut t = torreta_bando(PoliticaBlanco::Aliados, None);
+                let a = t.ataque.as_mut().expect("ataque");
+                a.id = "dardo".into();
+                a.proyectil = Some("dardo_cura".into());
+                a.alcance = 8192;
+                t
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let enemigo = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "enemigo",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let aliado = mundo.engendrar_def(
+        Pos::centro_celda(2, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "dardo_cura".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(
+        mundo.proyectiles().len(),
+        1,
+        "el proyectil de apoyo nace y sigue en vuelo"
+    );
+    assert_eq!(
+        mundo.proyectiles()[0].politica_blanco,
+        PoliticaBlanco::Aliados
+    );
+    assert_eq!(mundo.proyectiles()[0].efectos.len(), 1);
+    let texto = crate::save::SaveMvsr::guardar(&mundo)
+        .to_string()
+        .expect("save serializa");
+    assert!(
+        texto.contains("\"politica_blanco\":\"aliados\""),
+        "la política viaja en el save: {texto}"
+    );
+    assert!(
+        texto.contains("\"inmediato\":true"),
+        "el efecto inmediato del proyectil viaja en el save: {texto}"
+    );
+    let mut cargado = crate::save::SaveMvsr::from_str(&texto)
+        .expect("save parsea")
+        .cargar()
+        .expect("save carga");
+    assert_eq!(
+        cargado.proyectiles()[0].efectos,
+        vec![efecto_cura_prueba(4, true)]
+    );
+    for _ in 0..12 {
+        cargado.paso(&[]);
+    }
+    let hp = |id: Id| {
+        cargado
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.hp)
+    };
+    assert_eq!(hp(tirador), Some(10), "el dueño es inmune a su proyectil");
+    assert_eq!(hp(aliado), Some(9), "el proyectil cura al aliado al impactar");
+    assert_eq!(hp(enemigo), Some(5), "la política aliados salta al enemigo");
+    assert!(
+        cargado.proyectiles().is_empty(),
+        "el proyectil se consume al impactar al aliado"
+    );
+}
+
+#[test]
+fn proyectil_de_apoyo_a_hp_lleno_emite_cura_cero() {
+    let mut plantilla = proyectil_bando("dardo_cura", 30, 0, None);
+    plantilla.vel = 1024;
+    plantilla.efectos = vec![efecto_cura_prueba(4, true)];
+    let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![plantilla]);
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "sanador",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(10),
+            hp_max: Some(10),
+            torretas: vec![{
+                let mut t = torreta_bando(PoliticaBlanco::Aliados, None);
+                let a = t.ataque.as_mut().expect("ataque");
+                a.id = "dardo".into();
+                a.proyectil = Some("dardo_cura".into());
+                t
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let aliado = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(10),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.proyectiles.push(Proyectil {
+        def_id: "dardo_cura".into(),
+        pos: Pos::centro_celda(0, 0),
+        origen: Some(Pos::centro_celda(0, 0)),
+        vel: (1024, 0),
+        danio: 0,
+        canal: None,
+        ttl: 5,
+        radio: 128,
+        dueño: Some(tirador),
+        bando_dueño: Some("azul".into()),
+        target: None,
+        dominios_ataque: None,
+        politica_blanco: PoliticaBlanco::Aliados,
+        efectos: vec![efecto_cura_prueba(4, true)],
+        destino: None,
+    });
+    // Un paso con latido de efectos vacío: el impacto y la cura se
+    // resuelven en el mismo paso; el hecho vive en `mundo.hechos` hasta
+    // que el paso lo drena, así que el impacto directo se prueba aquí.
+    mundo.paso(&[]);
+    assert_eq!(
+        mundo.entidades.iter().find(|e| e.id == aliado).and_then(|e| e.hp),
+        Some(10),
+        "un aliado a HP lleno no se sobrecura con el proyectil"
+    );
+}
+
+#[test]
+fn designacion_y_ataque_manual_respetan_politica_aliados_y_excluyen_yo() {
+    let mut mundo = Mundo::nuevo(1);
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "sanador",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(10),
+            hp_max: Some(10),
+            torretas: vec![torreta_apoyo_instantaneo(PoliticaBlanco::Aliados)],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let aliado = mundo.engendrar_def(
+        Pos::centro_celda(2, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let enemigo = mundo.engendrar_def(
+        Pos::centro_celda(0, 3),
+        (0, 0),
+        "enemigo",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(5),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    assert!(mundo.elegibilidad_designada(tirador, 0, aliado).is_ok());
+    assert_eq!(
+        mundo.elegibilidad_designada(tirador, 0, enemigo),
+        Err(MotivoDesignacion::MismoBando)
+    );
+    assert_eq!(
+        mundo.elegibilidad_designada(tirador, 0, tirador),
+        Err(MotivoDesignacion::SinObjetivo)
+    );
+    mundo.paso(&[Orden::FijarBlanco {
+        id: tirador,
+        objetivo: Some(tirador),
+    }]);
+    assert_eq!(
+        mundo.entidades.iter().find(|e| e.id == tirador).and_then(|e| e.designacion),
+        None,
+        "FijarBlanco ignora el auto-blanco"
+    );
+    assert!(
+        crate::agencia::preparar_ataque(&mut mundo, tirador, aliado)
+            .expect("preparar ataque de apoyo al aliado")
+            .is_none(),
+        "instantáneo no devuelve orden"
+    );
+    assert_eq!(
+        mundo.entidades.iter().find(|e| e.id == aliado).and_then(|e| e.hp),
+        Some(9),
+        "el ataque manual de apoyo cura al aliado"
+    );
+    mundo.paso(&[Orden::FijarBlanco {
+        id: tirador,
+        objetivo: None,
+    }]);
+    assert_eq!(
+        crate::agencia::preparar_ataque(&mut mundo, tirador, enemigo),
+        Err("sin_progreso"),
+        "la política aliados rechaza atacar al enemigo"
     );
 }

@@ -731,7 +731,7 @@ pub(super) fn elegir_cercano<F: Fn(&Entidad) -> bool>(
     en: &[String],
     self_id: Id,
     bando_origen: Option<&str>,
-    admite_mismo_bando: bool,
+    politica_blanco: PoliticaBlanco,
     claves: Option<&ClavesElegir>,
     origen: (i32, i32),
     radio: Option<i32>,
@@ -747,8 +747,7 @@ pub(super) fn elegir_cercano<F: Fn(&Entidad) -> bool>(
         en,
         self_id,
         bando_origen,
-        false,
-        admite_mismo_bando,
+        politica_blanco,
         claves,
         origen,
         radio,
@@ -765,16 +764,14 @@ pub(super) fn elegir_cercano<F: Fn(&Entidad) -> bool>(
 pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
     en: &[String],
     self_id: Id,
-    // Bando del que elige: lo pasa el caller (que ya tiene la
+    // Bando/equipo del que elige: lo pasa el caller (que ya tiene la
     // ranura del cuerpo) en vez de rebuscarlo con un `find` O(n)
     // por llamada — con una llamada por torreta por tick, ese
     // escaneo era una fracción medida del paso en ejércitos densos.
     bando_origen: Option<&str>,
-    // `solo_mismo_bando` invierte el filtro: solo aliados (apoyo).
-    solo_mismo_bando: bool,
-    // `true` admite candidatos del mismo bando (política del ataque);
-    // `false` conserva el filtro histórico de solo hostiles.
-    admite_mismo_bando: bool,
+    // Política única sobre `equipos`: hostiles (default), aliados o
+    // todos. El selector debe aplicar la misma que el ataque/área.
+    politica_blanco: PoliticaBlanco,
     claves: Option<&ClavesElegir>,
     origen: (i32, i32),
     radio: Option<i32>,
@@ -809,11 +806,11 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
         rango_cubos_cercanos_con(origen_celda, radio_cubo, cubos.lado())
             .map(|rango| (cubos, rango))
     });
-    let bando_filtrado = !solo_mismo_bando
-        && (admite_mismo_bando
-            || (candidatos.is_none()
-                && equipo_id_origen.is_some()
-                && cubos_rango.is_some_and(|(cubos, _)| cubos.filtra_por_bando())));
+    let bando_filtrado = politica_blanco == PoliticaBlanco::Todos
+        || (politica_blanco == PoliticaBlanco::Hostiles
+            && candidatos.is_none()
+            && equipo_id_origen.is_some()
+            && cubos_rango.is_some_and(|(cubos, _)| cubos.filtra_por_bando()));
     let mut ev = EvalCercano {
         en,
         firmas_en,
@@ -824,7 +821,7 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
         equipo_id_origen: if bando_filtrado { None } else { equipo_id_origen },
         bando_origen: if bando_filtrado { None } else { bando_origen },
         bando_filtrado,
-        solo_mismo_bando,
+        politica_blanco,
         self_id,
         excluir,
         origen,
@@ -845,10 +842,10 @@ pub(super) fn elegir_cercano_politica<F: Fn(&Entidad) -> bool>(
                 cubos.evaluar_en_rango(
                     bloque_min,
                     bloque_max,
-                    if admite_mismo_bando || solo_mismo_bando {
-                        None
-                    } else {
+                    if politica_blanco == PoliticaBlanco::Hostiles {
                         equipo_id_origen
+                    } else {
+                        None
                     },
                     &mut ev,
                     entidades,

@@ -499,7 +499,7 @@ impl Mundo {
                 bando,
                 &area.efectos,
                 area.bloquea,
-                area.admite_mismo_bando.unwrap_or(false),
+                area.politica_blanco.unwrap_or(PoliticaBlanco::Hostiles),
             );
         }
     }
@@ -518,6 +518,14 @@ impl Mundo {
             return;
         };
         if self.entidades[idx].sin_efectos {
+            return;
+        }
+        // Efecto instantáneo: los ops se pagan una sola vez al recibirlo
+        // (impacto/área/consumo) y no queda estado temporal.
+        if def.inmediato {
+            for op in &def.ops {
+                self.aplicar_op_inmediato(victima, op, agresor);
+            }
             return;
         }
         let entidad = &mut self.entidades[idx];
@@ -609,7 +617,7 @@ impl Mundo {
                     self.daniar_por(victima, cantidad, agresor, canal.as_deref());
                 }
                 EfectoOp::Cura { cantidad } => {
-                    self.curar(victima, cantidad);
+                    self.curar_por(victima, cantidad, agresor);
                 }
                 EfectoOp::AddVar { var, value } => {
                     if let Some(idx) = self.indice_por_id(victima) {
@@ -722,12 +730,13 @@ impl Mundo {
             bando,
             efectos,
             bloquea,
-            false,
+            PoliticaBlanco::Hostiles,
         );
     }
 
     /// Como `aplicar_area` pero con el bando excluido explícito (el
-    /// dueño ya murió: su bando se capturó antes de removerlo).
+    /// dueño ya murió: su bando se capturó antes de removerlo) y la
+    /// política de blanco ya resuelta.
     pub(crate) fn aplicar_area_bando(
         &mut self,
         centro: Pos,
@@ -741,7 +750,7 @@ impl Mundo {
         bando: Option<String>,
         efectos: &[EfectoDef],
         bloquea: bool,
-        admite_mismo_bando: bool,
+        politica_blanco: PoliticaBlanco,
     ) {
         // Tope de profundidad para la cadena
         // síncrona área→muerte→área de las explosiones encadenadas.
@@ -763,7 +772,7 @@ impl Mundo {
             bando,
             efectos,
             bloquea,
-            admite_mismo_bando,
+            politica_blanco,
             None,
         );
         self.profundidad_area -= 1;
@@ -786,7 +795,7 @@ impl Mundo {
         bando: Option<String>,
         efectos: &[EfectoDef],
         bloquea: bool,
-        admite_mismo_bando: bool,
+        politica_blanco: PoliticaBlanco,
         rejilla: Option<&RejillaArea>,
     ) {
         if self.profundidad_area >= 16 {
@@ -805,7 +814,7 @@ impl Mundo {
             bando,
             efectos,
             bloquea,
-            admite_mismo_bando,
+            politica_blanco,
             rejilla,
         );
         self.profundidad_area -= 1;
@@ -824,7 +833,7 @@ impl Mundo {
         bando: Option<String>,
         efectos: &[EfectoDef],
         bloquea: bool,
-        admite_mismo_bando: bool,
+        politica_blanco: PoliticaBlanco,
         rejilla: Option<&RejillaArea>,
     ) {
         if radio <= 0 || (danio <= 0 && celdas.is_none() && efectos.is_empty()) {
@@ -870,8 +879,7 @@ impl Mundo {
                 // Bando y LOS al final: solo los candidatos dentro
                 // del radio pagan memcmp/raycast.
                 if !self.admite_bando_ataque(
-                    false,
-                    admite_mismo_bando,
+                    politica_blanco,
                     bando.as_deref(),
                     entidad.bando.as_deref(),
                 ) {
@@ -897,10 +905,11 @@ impl Mundo {
                 if monto > 0 {
                     self.daniar_por(victima, monto, dueño, tipo);
                 }
-                if monto > 0 || danio == 0 {
-                    for def_efecto in efectos {
-                        self.aplicar_efecto(victima, def_efecto, dueño);
-                    }
+                // Daño y efectos son ejes separados: el área aplica sus
+                // efectos a todo cuerpo elegible del radio aunque el daño
+                // sea 0 o el falloff lo haya redondeado a cero.
+                for def_efecto in efectos {
+                    self.aplicar_efecto(victima, def_efecto, dueño);
                 }
             }
         }
@@ -1238,22 +1247,59 @@ impl Mundo {
         }
     }
 
+    /// Aplica un op de efecto instantáneo (impacto/área) sin pasar por
+    /// el estado temporal; `AddVar` resuelve su `al_cero` al momento.
+    fn aplicar_op_inmediato(&mut self, victima: Id, op: &EfectoOp, agresor: Option<Id>) {
+        match op {
+            EfectoOp::Dano { cantidad, canal } => {
+                self.daniar_por(victima, *cantidad, agresor, canal.as_deref());
+            }
+            EfectoOp::Cura { cantidad } => {
+                self.curar_por(victima, *cantidad, agresor);
+            }
+            EfectoOp::AddVar { var, value } => {
+                let disparo = self
+                    .indice_por_id(victima)
+                    .and_then(|idx| self.entidades.get_mut(idx))
+                    .and_then(|entidad| aplicar_var_entidad(entidad, var, VarOp::Add, *value));
+                if let Some(destino) = disparo {
+                    self.aplicar_al_cero_entidad_id(victima, destino, var);
+                }
+            }
+        }
+    }
+
     /// Cura un cuerpo desde fuera del paso; sin hp no hace nada.
     pub fn curar(&mut self, id: Id, cantidad: i32) {
+        self.curar_por(id, cantidad, None);
+    }
+
+    /// Núcleo de curación: aplica el tope efectivo sin recortar una vida
+    /// ya por encima de él y publica `Hecho::Cura` con el monto realmente
+    /// curado y la vida/tope efectivos resultantes (también si cura 0).
+    fn curar_por(&mut self, id: Id, cantidad: i32, agresor: Option<Id>) {
         let Some(idx) = self.indice_por_id(id) else {
             return;
         };
-        let hp = self.entidades[idx].hp;
+        let Some(hp) = self.entidades[idx].hp else {
+            return;
+        };
         let hp_max = self.estadisticas_efectivas(&self.entidades[idx]).hp_max;
-        if let Some(hp) = hp {
-            let curado = hp.saturating_add(cantidad.max(0));
-            self.entidades[idx].hp = Some(match hp_max {
-                // Si la vida ya supera el tope efectivo (equipo perdido),
-                // curar no la recorta: solo sube hasta el tope.
-                Some(max) => curado.min(max).max(hp),
-                None => curado,
-            });
-        }
+        let curado = hp.saturating_add(cantidad.max(0));
+        let nuevo = match hp_max {
+            // Si la vida ya supera el tope efectivo (equipo perdido),
+            // curar no la recorta: solo sube hasta el tope.
+            Some(max) => curado.min(max).max(hp),
+            None => curado,
+        };
+        self.entidades[idx].hp = Some(nuevo);
+        self.hechos.push(Hecho::Cura {
+            victima: id,
+            agresor,
+            cantidad: nuevo.saturating_sub(hp).max(0),
+            hp: nuevo,
+            hp_max,
+        });
     }
 
     /// Suelta el botín de una muerte: un cuerpo-contenedor por
@@ -1666,8 +1712,7 @@ impl Mundo {
             return Err(MotivoDesignacion::SinVision);
         }
         if !self.admite_bando_ataque(
-            ataque.solo_mismo_bando,
-            ataque.admite_mismo_bando,
+            ataque.politica_blanco,
             actor_e.bando.as_deref(),
             obj.bando.as_deref(),
         ) {

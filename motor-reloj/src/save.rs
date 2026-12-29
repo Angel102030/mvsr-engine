@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 69; // v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 70; // v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -431,6 +431,10 @@ fn es_verdadero(valor: &bool) -> bool {
     *valor
 }
 
+fn es_politica_hostiles(politica: &crate::mundo::PoliticaBlanco) -> bool {
+    *politica == crate::mundo::PoliticaBlanco::Hostiles
+}
+
 fn is_default_offset(valor: &[i32; 2]) -> bool {
     *valor == [0, 0]
 }
@@ -470,10 +474,13 @@ pub struct ProyectilGuardado {
     /// cañón o centro del cuerpo; ausente en saves viejos.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origen: Option<[i32; 2]>,
-    /// Política de bando del ataque que lo disparó (v56+); ausente =
-    /// `false` (solo hostiles).
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub admite_mismo_bando: bool,
+    /// Política única de blanco copiada del ataque al nacer (v70+);
+    /// ausente en saves viejos = `hostiles`.
+    #[serde(default, skip_serializing_if = "es_politica_hostiles")]
+    pub politica_blanco: crate::mundo::PoliticaBlanco,
+    /// Efectos de impacto directo del proyectil (v70+); ausente = vacío.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efectos: Vec<crate::mundo::EfectoDef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -527,6 +534,10 @@ pub struct DefinicionGuardada {
     /// Daño a la celda del muro que detiene el proyectil (v32).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub al_impactar: Option<crate::mundo::DanioCelda>,
+    /// Efectos de impacto directo de la plantilla (lectura de saves
+    /// viejos que aún traían plantillas embebidas).
+    #[serde(default)]
+    pub efectos: Vec<crate::mundo::EfectoDef>,
     #[serde(default, skip_serializing)]
     pub spawn_al_morir: Option<String>,
     /// Hijos al morir el proyectil (v43+); ausente = sin split.
@@ -699,7 +710,8 @@ impl SaveMvsr {
                     dominios_ataque: proyectil.dominios_ataque,
                     destino: proyectil.destino.map(|pos| [pos.x, pos.y]),
                     origen: proyectil.origen.map(|pos| [pos.x, pos.y]),
-                    admite_mismo_bando: proyectil.admite_mismo_bando,
+                    politica_blanco: proyectil.politica_blanco,
+                    efectos: proyectil.efectos.clone(),
                 })
                 .collect(),
             plantillas_proy: Vec::new(),
@@ -803,6 +815,7 @@ impl SaveMvsr {
                 dispersion_angulo: plantilla.dispersion_angulo,
                 dispersion_escala_var: plantilla.dispersion_escala_var.clone(),
                 al_impactar: plantilla.al_impactar.clone(),
+                efectos: plantilla.efectos.clone(),
             })
             .collect();
         let mut drops: BTreeMap<(i32, i32), Vec<ItemStack>> = BTreeMap::new();
@@ -960,10 +973,14 @@ impl SaveMvsr {
                                 centro: None,
                                 carga: None,
                                 dominios_ataque: None,
-                                admite_mismo_bando: false,
+                                politica_blanco: Default::default(),
+                                efectos: Vec::new(),
                                 empuje_tirador: 0,
                                 cuesta_var: None,
-                                cuesta_cantidad: 0, cuesta_item: None, cuesta_item_cantidad: 0, efectos: Vec::new(), solo_mismo_bando: false, })
+                                cuesta_cantidad: 0,
+                                cuesta_item: None,
+                                cuesta_item_cantidad: 0,
+                            })
                         }),
                         objetivo: punto.objetivo.clone(),
                         origen: punto.origen.clone(),
@@ -1004,7 +1021,8 @@ impl SaveMvsr {
                 target: proyectil.target.map(Id),
                 dominios_ataque: proyectil.dominios_ataque,
                 destino: proyectil.destino.map(|[x, y]| Pos::new(x, y)),
-                admite_mismo_bando: proyectil.admite_mismo_bando,
+                politica_blanco: proyectil.politica_blanco,
+                efectos: proyectil.efectos.clone(),
             })
             .collect();
         Ok(Partes {
@@ -1185,11 +1203,11 @@ impl SaveMvsr {
                 } else if let (Some(ataque), Some(def_ataque)) =
                     (torreta.ataque.as_mut(), def_torreta.ataque.as_ref())
                 {
-                    // La máscara es def del contenido: un save anterior
-                    // a declararla no debe conservar la ausencia.
+                    // La máscara, la política de blanco y los efectos son
+                    // def del contenido: un save anterior a declararlos no
+                    // debe conservar la ausencia.
                     ataque.dominios_ataque = def_ataque.dominios_ataque;
-                    ataque.admite_mismo_bando = def_ataque.admite_mismo_bando;
-                    ataque.solo_mismo_bando = def_ataque.solo_mismo_bando;
+                    ataque.politica_blanco = def_ataque.politica_blanco;
                     ataque.efectos = def_ataque.efectos.clone();
                     ataque.cuesta_var = def_ataque.cuesta_var.clone();
                     ataque.cuesta_cantidad = def_ataque.cuesta_cantidad;
@@ -1199,7 +1217,7 @@ impl SaveMvsr {
                         (ataque.area.as_mut(), def_ataque.area.as_ref())
                     {
                         area.dominios_ataque = def_area.dominios_ataque;
-                        area.admite_mismo_bando = def_area.admite_mismo_bando;
+                        area.politica_blanco = def_area.politica_blanco;
                     }
                 }
             }
@@ -1316,7 +1334,113 @@ impl SaveMvsr {
                 }
             }
         }
+        // Migración explícita v≤69 → v70: los dos flags sueltos de bando
+        // (`solo_mismo_bando`/`admite_mismo_bando`) se pliegan en la
+        // política única `politica_blanco`; el campo viejo no se acepta
+        // en el esquema actual ni en manifiestos nuevos.
+        if version < 70 {
+            migrar_politicas_v70(&mut valor);
+        }
         serde_json::from_value(valor).map_err(|error| anyhow::anyhow!("save JSON inválido: {error}"))
+    }
+}
+
+fn migrar_politica_ataque_v70(ataque: &mut serde_json::Value) {
+    let Some(objeto) = ataque.as_object_mut() else {
+        return;
+    };
+    let solo = objeto
+        .remove("solo_mismo_bando")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let admite = objeto
+        .remove("admite_mismo_bando")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if !objeto.contains_key("politica_blanco") {
+        let politica = if solo {
+            "aliados"
+        } else if admite {
+            "todos"
+        } else {
+            "hostiles"
+        };
+        objeto.insert(
+            "politica_blanco".to_string(),
+            serde_json::Value::from(politica),
+        );
+    }
+    if let Some(area) = objeto.get_mut("area") {
+        migrar_politica_area_v70(area);
+    }
+}
+
+fn migrar_politica_area_v70(area: &mut serde_json::Value) {
+    let Some(objeto) = area.as_object_mut() else {
+        return;
+    };
+    let Some(admite) = objeto.remove("admite_mismo_bando") else {
+        return;
+    };
+    if objeto.contains_key("politica_blanco") {
+        return;
+    }
+    if let Some(admite) = admite.as_bool() {
+        objeto.insert(
+            "politica_blanco".to_string(),
+            serde_json::Value::from(if admite { "todos" } else { "hostiles" }),
+        );
+    }
+}
+
+fn migrar_politicas_v70(valor: &mut serde_json::Value) {
+    if let Some(entidades) = valor
+        .get_mut("entidades")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for entidad in entidades {
+            let Some(torretas) = entidad
+                .get_mut("torretas")
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                continue;
+            };
+            for torreta in torretas {
+                if let Some(ataque) = torreta.get_mut("ataque") {
+                    migrar_politica_ataque_v70(ataque);
+                }
+            }
+        }
+    }
+    if let Some(proyectiles) = valor
+        .get_mut("proyectiles")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for proyectil in proyectiles {
+            let Some(objeto) = proyectil.as_object_mut() else {
+                continue;
+            };
+            let admite = objeto
+                .remove("admite_mismo_bando")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if !objeto.contains_key("politica_blanco") {
+                objeto.insert(
+                    "politica_blanco".to_string(),
+                    serde_json::Value::from(if admite { "todos" } else { "hostiles" }),
+                );
+            }
+        }
+    }
+    if let Some(plantillas) = valor
+        .get_mut("plantillas_proy")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for plantilla in plantillas {
+            if let Some(area) = plantilla.get_mut("al_expirar") {
+                migrar_politica_area_v70(area);
+            }
+        }
     }
 }
 
@@ -1442,10 +1566,14 @@ mod pruebas {
 
                             carga: None,
                             dominios_ataque: None,
-                            admite_mismo_bando: true,
+                            politica_blanco: crate::mundo::PoliticaBlanco::Todos,
                             empuje_tirador: 0,
                             cuesta_var: None,
-                            cuesta_cantidad: 0, cuesta_item: None, cuesta_item_cantidad: 0, efectos: Vec::new(), solo_mismo_bando: false, }),
+                            cuesta_cantidad: 0,
+                            cuesta_item: None,
+                            cuesta_item_cantidad: 0,
+                            efectos: Vec::new(),
+                        }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["raton".into()],
@@ -1481,6 +1609,7 @@ mod pruebas {
         );
         mundo.entidades[1].designacion = Some(Id(0));
         let plantillas = vec![ProyectilDef {
+            efectos: Vec::new(),
             hereda_velocidad: 0,
             id: "piedra".into(),
             vel: 4096,
@@ -1493,7 +1622,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
-            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, admite_mismo_bando: None }),
+            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None }),
             al_impactar: None,
             punto_llegada: false,
             dispersion: 0,
@@ -1548,7 +1677,7 @@ mod pruebas {
             torreta: 0,
         }]);
         if let Some(proyectil) = mundo.proyectiles.first_mut() {
-            proyectil.admite_mismo_bando = true;
+            proyectil.politica_blanco = crate::mundo::PoliticaBlanco::Todos;
             proyectil.bando_dueño = Some("azul".into());
         }
         // Pasajero suspendido del monturo: el roundtrip lo conserva.
@@ -1596,17 +1725,21 @@ mod pruebas {
             Some(crate::mundo::Id(0)),
             "el test debe ejercitar la designación del actor (v58)"
         );
-        assert!(
+        assert_eq!(
             mundo.entidades()[1].torretas[0]
                 .ataque
                 .as_ref()
                 .expect("ataque")
-                .admite_mismo_bando,
-            "el test debe ejercitar la política de bando true (v56)"
+                .politica_blanco,
+            crate::mundo::PoliticaBlanco::Todos,
+            "el test debe ejercitar la política de blanco `todos` (v70)"
         );
         assert!(
-            mundo.proyectiles.iter().any(|p| p.admite_mismo_bando),
-            "el test debe ejercitar la política de bando true en proyectil (v56)"
+            mundo
+                .proyectiles
+                .iter()
+                .any(|p| p.politica_blanco == crate::mundo::PoliticaBlanco::Todos),
+            "el test debe ejercitar la política de blanco `todos` en proyectil (v70)"
         );
         assert!(
             mundo.proyectiles.iter().any(|p| p.bando_dueño.is_some()),
@@ -1726,25 +1859,26 @@ mod pruebas {
                     .get_mut("ataque")
                     .and_then(serde_json::Value::as_object_mut)
                 {
-                    ataque.remove("admite_mismo_bando");
+                    ataque.remove("politica_blanco");
                 }
             }
         }
         if let Some(proyectiles) = valor["proyectiles"].as_array_mut() {
             for proyectil in proyectiles {
-                proyectil.as_object_mut().unwrap().remove("admite_mismo_bando");
+                proyectil.as_object_mut().unwrap().remove("politica_blanco");
             }
         }
         let cargado = SaveMvsr::from_str(&valor.to_string())
             .unwrap()
             .cargar()
             .unwrap();
-        assert!(
-            !cargado.entidades()[1].torretas[0]
+        assert_eq!(
+            cargado.entidades()[1].torretas[0]
                 .ataque
                 .as_ref()
                 .expect("ataque")
-                .admite_mismo_bando,
+                .politica_blanco,
+            crate::mundo::PoliticaBlanco::Hostiles,
             "v55 sin campo = solo hostiles"
         );
         assert_eq!(
@@ -1752,7 +1886,10 @@ mod pruebas {
             "v55 sin `designacion` ni `lock_origen` manual = sin designación"
         );
         assert!(
-            cargado.proyectiles.iter().all(|p| !p.admite_mismo_bando),
+            cargado
+                .proyectiles
+                .iter()
+                .all(|p| p.politica_blanco == crate::mundo::PoliticaBlanco::Hostiles),
             "v55 sin campo en proyectil = solo hostiles"
         );
     }
@@ -1877,6 +2014,7 @@ mod pruebas {
     fn el_save_conserva_el_danio_a_celdas() {
         use crate::mundo::{DanioCelda, FalloffArea, ImpactoArea};
         let plantilla = crate::mundo::ProyectilDef {
+            efectos: Vec::new(),
             hereda_velocidad: 0,
             id: "carga".into(),
             vel: 1024,
@@ -1903,7 +2041,7 @@ mod pruebas {
                 efectos: vec![],
 
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             }),
             al_impactar: Some(DanioCelda {
                 var: "vida".into(),
@@ -1950,7 +2088,7 @@ mod pruebas {
                             efectos: vec![],
 
                             bloquea: false,
-                            admite_mismo_bando: None,
+                            politica_blanco: None,
                         }),
                         centro: Some(crate::mundo::CentroArea::Objetivo),
 
@@ -1962,7 +2100,9 @@ mod pruebas {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -2055,7 +2195,9 @@ mod pruebas {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
         let cuerpo_con = |mascara: Option<u64>| crate::Cuerpo {
             hp: Some(10),
             torretas: vec![crate::mundo::Torreta {
@@ -2295,6 +2437,25 @@ mod pruebas {
             schema["properties"]["proyectiles"]["items"]["properties"]["bando_dueño"].is_object(),
             "el schema declara el bando del tirador del proyectil (v67)"
         );
+        assert_eq!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["politica_blanco"]["enum"],
+            serde_json::json!(["hostiles", "aliados", "todos"]),
+            "el schema declara la política única del proyectil (v70)"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["efectos"].is_object(),
+            "el schema declara los efectos de impacto del proyectil (v70)"
+        );
+        assert!(
+            schema["$defs"]["efecto"]["properties"]["inmediato"].is_object(),
+            "el schema declara `inmediato` en el EfectoDef canónico"
+        );
+        assert_eq!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]
+                ["politica_blanco"]["enum"],
+            serde_json::json!(["hostiles", "aliados", "todos"]),
+            "el schema declara la política única del ataque guardado (v70)"
+        );
     }
 
     #[test]
@@ -2520,7 +2681,9 @@ mod pruebas {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -2842,7 +3005,9 @@ mod pruebas {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
         let item = || {
             let mut ataque = ataque("tiro");
             ataque.carga = Some(CargaDef {
@@ -2976,7 +3141,7 @@ mod pruebas {
             celdas: None,
             falloff: None,
             dominios_ataque: None,
-            admite_mismo_bando: Some(true),
+            politica_blanco: Some(crate::mundo::PoliticaBlanco::Todos),
             efectos: vec![],
             bloquea: false,
         });
@@ -2987,7 +3152,10 @@ mod pruebas {
             .as_ref()
             .and_then(|ataque| ataque.area.as_ref())
             .expect("área guardada");
-        assert_eq!(area.admite_mismo_bando, Some(true));
+        assert_eq!(
+            area.politica_blanco,
+            Some(crate::mundo::PoliticaBlanco::Todos)
+        );
     }
 
     #[test]
@@ -3017,6 +3185,7 @@ mod pruebas {
                     radio: 2048,
                     cada_ticks: 5,
                     efectos: vec![EfectoDef {
+                        inmediato: false,
                         id: "frio".into(),
                         grupo: None,
                         grupo_tope: None,
@@ -3076,6 +3245,7 @@ mod pruebas {
                     radio: 2048,
                     cada_ticks: 5,
                     efectos: vec![EfectoDef {
+                        inmediato: false,
                         id: "frio".into(),
                         grupo: None,
                         grupo_tope: None,
@@ -3299,4 +3469,140 @@ mod pruebas {
         assert_eq!(cargado.proyectiles()[0].bando_dueño, None);
     }
 
+
+    #[test]
+    fn save_v69_migra_flags_de_bando_a_politica_unica() {
+        let base = SaveMvsr::guardar(&mundo_de_prueba()).to_string().unwrap();
+        let casos = [
+            (
+                serde_json::json!({"admite_mismo_bando": false, "solo_mismo_bando": false}),
+                crate::mundo::PoliticaBlanco::Hostiles,
+            ),
+            (
+                serde_json::json!({"admite_mismo_bando": true}),
+                crate::mundo::PoliticaBlanco::Todos,
+            ),
+            (
+                serde_json::json!({"admite_mismo_bando": true, "solo_mismo_bando": true}),
+                crate::mundo::PoliticaBlanco::Aliados,
+            ),
+        ];
+        for (legacy, esperada) in casos {
+            let mut valor: serde_json::Value = serde_json::from_str(&base).unwrap();
+            valor["version"] = serde_json::json!(69);
+            let ataque = valor["entidades"][1]["torretas"][0]["ataque"]
+                .as_object_mut()
+                .expect("ataque guardado");
+            ataque.remove("politica_blanco");
+            for (k, v) in legacy.as_object().unwrap() {
+                ataque.insert(k.clone(), v.clone());
+            }
+            let cargado = SaveMvsr::from_str(&valor.to_string())
+                .unwrap()
+                .cargar()
+                .unwrap();
+            let ataque = cargado.entidades()[1].torretas[0]
+                .ataque
+                .as_ref()
+                .expect("ataque");
+            assert_eq!(
+                ataque.politica_blanco, esperada,
+                "v69 {legacy} migra a {esperada:?}"
+            );
+            let guardado = SaveMvsr::guardar(&cargado).to_string().unwrap();
+            assert!(
+                !guardado.contains("admite_mismo_bando") && !guardado.contains("solo_mismo_bando"),
+                "el escritor v70 no emite flags viejos: {guardado}"
+            );
+        }
+    }
+
+    #[test]
+    fn save_v69_migra_politica_de_area_proyectil_y_plantilla() {
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo_de_prueba()).to_string().unwrap())
+                .unwrap();
+        valor["version"] = serde_json::json!(69);
+        // Ataque instantáneo con área que sobrescribe la política vieja:
+        // el ataque admite fuego amigo y el área lo excluye.
+        let ataque = valor["entidades"][1]["torretas"][0]["ataque"]
+            .as_object_mut()
+            .expect("ataque");
+        ataque.remove("politica_blanco");
+        ataque.insert("admite_mismo_bando".into(), serde_json::json!(true));
+        ataque.insert("tipo".into(), serde_json::json!("instantaneo"));
+        ataque.remove("proyectil");
+        ataque.insert("colision".into(), serde_json::json!("solo_objetivo"));
+        ataque.insert("danio".into(), serde_json::json!(0));
+        ataque.insert(
+            "area".into(),
+            serde_json::json!({
+                "radio": 1024,
+                "danio": 0,
+                "admite_mismo_bando": false,
+                "efectos": [{
+                    "id": "aura",
+                    "duracion_ticks": 4,
+                    "cada_ticks": 2,
+                    "ops": [{ "tipo": "cura", "cantidad": 1 }]
+                }]
+            }),
+        );
+        // Proyectil en vuelo con el flag viejo.
+        let proyectil = valor["proyectiles"][0].as_object_mut().expect("proyectil");
+        proyectil.remove("politica_blanco");
+        proyectil.insert("admite_mismo_bando".into(), serde_json::json!(true));
+        // Plantilla legada con área vieja (plantillas_proy ya no se escribe).
+        valor["plantillas_proy"] = serde_json::json!([{
+            "id": "piedra",
+            "vel": 4096,
+            "ttl": 120,
+            "danio": 1,
+            "al_expirar": {
+                "radio": 1024,
+                "danio": 2,
+                "admite_mismo_bando": true
+            }
+        }]);
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        let ataque = cargado.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .expect("ataque");
+        assert_eq!(
+            ataque.politica_blanco,
+            crate::mundo::PoliticaBlanco::Todos,
+            "admite_mismo_bando=true del ataque migra a todos"
+        );
+        assert_eq!(
+            ataque
+                .area
+                .as_ref()
+                .expect("área")
+                .politica_blanco,
+            Some(crate::mundo::PoliticaBlanco::Hostiles),
+            "el override del área false migra a hostiles"
+        );
+        assert_eq!(
+            cargado.proyectiles()[0].politica_blanco,
+            crate::mundo::PoliticaBlanco::Todos,
+            "admite_mismo_bando=true del proyectil migra a todos"
+        );
+        assert_eq!(
+            cargado.plantillas_proy()[0]
+                .al_expirar
+                .as_ref()
+                .expect("área de plantilla")
+                .politica_blanco,
+            Some(crate::mundo::PoliticaBlanco::Todos),
+            "el área de plantilla legada también migra"
+        );
+        assert!(
+            cargado.proyectiles()[0].efectos.is_empty(),
+            "un save v69 no inventa efectos en el proyectil"
+        );
+    }
 }

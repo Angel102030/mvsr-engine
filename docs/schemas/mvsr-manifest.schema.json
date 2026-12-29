@@ -310,7 +310,7 @@
               "id": { "type": "string" },
               "tipo": { "type": "string", "enum": ["instantaneo", "proyectil"] },
               "alcance": { "type": "integer", "minimum": 0 },
-              "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "default": false, "description": "Admite el mismo bando como blanco y víctima (fuego amigo); default false = solo hostiles."}, "efectos": {"type": "array", "description": "Efectos temporales aplicados directamente al blanco del golpe instantáneo (sin área); misma forma y validación que los del área.", "items": { "$ref": "#/$defs/efecto" }}, "solo_mismo_bando": {"type": "boolean", "default": false, "description": "Solo el mismo bando como blanco (reparación/soporte aliado); true excluye hostiles y neutros y toma precedencia sobre `admite_mismo_bando`; solo se admite en ataques instantáneos sin `area`."}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 },
+              "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "default": "hostiles", "description": "Política única de blanco sobre `equipos`: hostiles (default, excluye el mismo equipo), aliados (solo mismo equipo, apoyo/reparación) o todos (cualquier cuerpo; el dueño/tirador queda inmune aparte). Gobierna ataque, área, proyectil, catálogo, selector y designación."}, "efectos": {"type": "array", "description": "Efectos de impacto directo del golpe instantáneo (misma forma y validación que los del área); en un ataque de proyectil se declaran en `proyectiles[].efectos`.", "items": { "$ref": "#/$defs/efecto" }}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 },
               "danio": { "type": "integer", "minimum": 0 },
               "canal": { "type": "string", "minLength": 1, "description": "Tipo del daño; ausente = neutro." },
               "colision": { "type": "string", "enum": ["todo", "solo_objetivo", "ninguna"] },
@@ -322,12 +322,13 @@
                 "description": "Área instantánea.",
                 "anyOf": [
                   { "properties": { "danio": { "minimum": 1 } } },
-                  { "required": ["celdas"] }
+                  { "required": ["celdas"] },
+                  { "required": ["efectos"], "properties": { "efectos": { "minItems": 1 } } }
                 ],
                 "properties": {
                   "radio": { "type": "integer", "minimum": 1 },
                   "danio": { "type": "integer", "minimum": 0 },
-                  "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "Override de la política de bando del ataque/proyectil que originó el área (fuego amigo); ausente = hereda del ataque/proyectil, true/false lo sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
+                  "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "description": "Override de la política única de blanco del ataque/proyectil que originó el área; ausente = hereda del ataque/proyectil."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
                     "type": "object",
                     "required": ["var", "danio"],
                     "additionalProperties": false,
@@ -471,7 +472,7 @@
           "danio": {
             "type": "integer",
             "minimum": 0,
-            "description": "Daño de contacto. 0 solo tiene sentido con `al_expirar` (portador que daña en área)."
+            "description": "Daño de contacto. 0 tiene sentido con `al_expirar` (portador de área) o con `efectos` (apoyo/DoT sin daño directo)."
           },
           "canal": {
             "type": "string",
@@ -528,10 +529,11 @@
           "al_expirar": {
             "type": "object",
             "required": ["radio", "danio"],
-            "description": "Efecto al agotar el TTL: daño en área en la posición final, independiente de `colision`. El dueño y su bando quedan fuera.",
+            "description": "Efecto al agotar el TTL: daño en área en la posición final, independiente de `colision`. El dueño queda fuera y la política de blanco se hereda del ataque/proyectil salvo el override opcional `politica_blanco`.",
             "anyOf": [
               { "properties": { "danio": { "minimum": 1 } } },
-              { "required": ["celdas"] }
+              { "required": ["celdas"] },
+              { "required": ["efectos"], "properties": { "efectos": { "minItems": 1 } } }
             ],
             "properties": {
               "radio": {
@@ -544,7 +546,7 @@
                 "minimum": 0,
                 "description": "Daño a cada cuerpo dentro del radio; 0 con `celdas` = solo celdas."
               },
-              "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "Override de la política de bando del ataque/proyectil que originó el área (fuego amigo); ausente = hereda del ataque/proyectil, true/false lo sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
+              "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "description": "Override de la política única de blanco del ataque/proyectil que originó el área; ausente = hereda del ataque/proyectil."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
                 "type": "object",
                 "required": ["var", "danio"],
                 "additionalProperties": false,
@@ -568,6 +570,11 @@
               "danio": { "type": "integer", "minimum": 1 },
               "canal": { "type": "string", "minLength": 1, "description": "Canal del daño a celdas; ausente = neutro." }
             }
+          },
+          "efectos": {
+            "type": "array",
+            "description": "Efectos aplicados al cuerpo que impacta el proyectil (curación/Daño inmediato o HoT/DoT); el área de `al_expirar` conserva sus propios `efectos`.",
+            "items": { "$ref": "#/$defs/efecto" }
           },
 
           "punto_llegada": {
@@ -1659,6 +1666,7 @@
         "grupo_tope": { "type": "integer", "minimum": 1 },
         "duracion_ticks": { "type": "integer", "minimum": 1 },
         "cada_ticks": { "type": "integer", "minimum": 1, "default": 20 },
+        "inmediato": { "type": "boolean", "default": false, "description": "Si es true, aplica una sola vez sus `ops` al recibir el efecto (impacto/área/consumo) y no deja estado temporal; incompatible con `modificadores` y exige `ops` no vacías." },
         "ops": {
           "type": "array",
           "items": {
@@ -2252,7 +2260,7 @@
             "id": { "type": "string", "description": "Id de presentación/oferta." },
             "tipo": { "enum": ["instantaneo", "proyectil"] },
             "alcance": { "type": "integer", "minimum": 1 },
-            "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "default": false, "description": "Admite el mismo bando como blanco y víctima (fuego amigo); default false = solo hostiles."}, "efectos": {"type": "array", "description": "Efectos temporales aplicados directamente al blanco del golpe instantáneo (sin área); misma forma y validación que los del área.", "items": { "$ref": "#/$defs/efecto" }}, "solo_mismo_bando": {"type": "boolean", "default": false, "description": "Solo el mismo bando como blanco (reparación/soporte aliado); true excluye hostiles y neutros y toma precedencia sobre `admite_mismo_bando`; solo se admite en ataques instantáneos sin `area`."}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 },
+            "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "default": "hostiles", "description": "Política única de blanco sobre `equipos`: hostiles (default, excluye el mismo equipo), aliados (solo mismo equipo, apoyo/reparación) o todos (cualquier cuerpo; el dueño/tirador queda inmune aparte). Gobierna ataque, área, proyectil, catálogo, selector y designación."}, "efectos": {"type": "array", "description": "Efectos de impacto directo del golpe instantáneo (misma forma y validación que los del área); en un ataque de proyectil se declaran en `proyectiles[].efectos`.", "items": { "$ref": "#/$defs/efecto" }}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 },
             "danio": { "type": "integer", "minimum": 0, "description": "Instantáneo (0 si el daño es solo `area`)." },
             "canal": { "type": "string", "minLength": 1, "description": "Tipo del daño; ausente = neutro." },
             "colision": { "enum": ["todo", "solo_objetivo", "ninguna"], "description": "Instantáneo." },
@@ -2264,12 +2272,13 @@
               "description": "Área instantánea; solo instantáneo. El proyectil lleva la suya en `al_expirar`.",
               "anyOf": [
                 { "properties": { "danio": { "minimum": 1 } } },
-                { "required": ["celdas"] }
+                { "required": ["celdas"] },
+                { "required": ["efectos"], "properties": { "efectos": { "minItems": 1 } } }
               ],
               "properties": {
                 "radio": { "type": "integer", "minimum": 1 },
                 "danio": { "type": "integer", "minimum": 0 },
-                "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "admite_mismo_bando": {"type": "boolean", "description": "Override de la política de bando del ataque/proyectil que originó el área (fuego amigo); ausente = hereda del ataque/proyectil, true/false lo sobrescribe."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
+                "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "description": "Override de la política única de blanco del ataque/proyectil que originó el área; ausente = hereda del ataque/proyectil."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
                   "type": "object",
                   "required": ["var", "danio"],
                   "additionalProperties": false,

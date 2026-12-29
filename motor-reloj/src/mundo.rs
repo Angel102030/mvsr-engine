@@ -104,6 +104,26 @@ pub enum CentroArea {
     Cuerpo,
 }
 
+/// Política única de blanco sobre el mapa `equipos` del mundo. Gobierna
+/// ataque, área, proyectil, catálogo `Atacar`, selector automático y
+/// designación manual. El dueño del golpe/área queda siempre inmune
+/// aparte, igual que un cuerpo `sin_blanco` o un pasajero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoliticaBlanco {
+    /// Solo cuerpos de otro equipo (o sin bando, que no tienen equipo).
+    #[default]
+    Hostiles,
+    /// Solo cuerpos del mismo equipo (`equipos` o mismo bando).
+    Aliados,
+    /// Cualquier cuerpo salvo el propio dueño/tirador.
+    Todos,
+}
+
+fn es_politica_hostiles(politica: &PoliticaBlanco) -> bool {
+    *politica == PoliticaBlanco::Hostiles
+}
+
 /// Motivo por el que el blanco designado no sirve para una torreta
 /// concreta. `token()` es el código estable que publica `propio`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,20 +210,15 @@ pub struct AtaqueDef {
     /// Ausente = ataca cualquier dominio (histórico).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dominios_ataque: Option<u64>,
-    /// Admite el mismo bando/equipo como blanco y víctima (fuego amigo).
-    /// Default `false`: solo hostiles; ausente en contenido histórico =
-    /// `false`. No afecta al `dueño` (inmunidad aparte).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub admite_mismo_bando: bool,
-    /// Solo el mismo bando/equipo como blanco (reparación/soporte aliado):
-    /// `true` excluye hostiles y neutros y toma precedencia sobre
-    /// `admite_mismo_bando`. Solo se admite en ataques instantáneos sin
-    /// `area` (el área conserva su propia política). Default `false`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub solo_mismo_bando: bool,
-    /// Efectos temporales aplicados directamente al blanco del golpe
-    /// instantáneo (sin área): curación, daño en el tiempo... Ausente =
-    /// sin efectos. El proyectil lleva los suyos en `al_expirar`.
+    /// Política única de blanco sobre `equipos`: `hostiles` (default,
+    /// excluye el mismo equipo), `aliados` (solo mismo equipo, para
+    /// apoyo/reparación) o `todos` (cualquiera; el dueño sigue inmune).
+    #[serde(default, skip_serializing_if = "es_politica_hostiles")]
+    pub politica_blanco: PoliticaBlanco,
+    /// Efectos de impacto del golpe instantáneo directo (sin área):
+    /// curación, daño en el tiempo... Ausente = sin efectos. En un
+    /// ataque de proyectil viajan en la plantilla (`ProyectilDef.efectos`)
+    /// y de ahí se copian a la bala al nacer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub efectos: Vec<EfectoDef>,
     /// Retroceso al tirador (miliceldas/tick de impulso sumado a su
@@ -295,10 +310,12 @@ impl AtaqueDef {
 
     /// ¿El ataque puede cambiar algo? Además del daño a cuerpos, el
     /// canal de celdas cuenta aunque `danio` de cuerpos sea 0: un
-    /// área de solo celdas sigue siendo una oferta útil.
+    /// área de solo celdas sigue siendo una oferta útil. Los efectos
+    /// de impacto directo de la plantilla del proyectil también cuentan
+    /// (apoyo con curación/DoT sin daño de contacto).
     pub fn dana_algo(&self, mundo: &Mundo) -> bool {
         self.danio_potencial(mundo) > 0
-            || !self.efectos.is_empty()
+            || !self.efectos_impacto(mundo).is_empty()
             || self
                 .area_instantanea()
                 .is_some_and(|area| area.celdas.is_some() || !area.efectos.is_empty())
@@ -338,21 +355,15 @@ impl AtaqueDef {
     }
 
     /// ¿Este ataque admite a un cuerpo del `bando_objetivo` como blanco
-    /// según el mapa de equipos del mundo? `solo_mismo_bando` limita a
-    /// aliados; el resto conserva `admite_mismo_bando` (hostiles por
-    /// defecto). El mundo es la única fuente de la relación de equipo.
+    /// según la política y el mapa de equipos del mundo? El mundo es la
+    /// única fuente de la relación de equipo.
     pub fn admite_bando(
         &self,
         mundo: &Mundo,
         bando_origen: Option<&str>,
         bando_objetivo: Option<&str>,
     ) -> bool {
-        mundo.admite_bando_ataque(
-            self.solo_mismo_bando,
-            self.admite_mismo_bando,
-            bando_origen,
-            bando_objetivo,
-        )
+        mundo.admite_bando_ataque(self.politica_blanco, bando_origen, bando_objetivo)
     }
 
     /// Área al expirar, si el proyectil la declara.
@@ -364,6 +375,40 @@ impl AtaqueDef {
             .as_ref()
             .and_then(|id| mundo.plantillas_proy().iter().find(|p| &p.id == id))
             .and_then(|p| p.al_expirar.clone())
+    }
+
+    /// Efectos que el ataque aplica al impacto directo: los propios si
+    /// es instantáneo; los de su plantilla de proyectil si es proyectil.
+    pub fn efectos_impacto<'a>(&'a self, mundo: &'a Mundo) -> Vec<&'a EfectoDef> {
+        match self.tipo {
+            TipoAtaque::Instantaneo => self.efectos.iter().collect(),
+            TipoAtaque::Proyectil => self
+                .proyectil
+                .as_ref()
+                .and_then(|id| mundo.plantillas_proy().iter().find(|p| &p.id == id))
+                .map(|p| p.efectos.iter().collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Efectos de área del ataque (área instantánea o `al_expirar`).
+    pub fn efectos_area<'a>(&'a self, mundo: &'a Mundo) -> Vec<&'a EfectoDef> {
+        let mut efectos = Vec::new();
+        if self.tipo == TipoAtaque::Instantaneo {
+            if let Some(area) = &self.area {
+                efectos.extend(area.efectos.iter());
+            }
+        } else {
+            if let Some(plantilla) = self
+                .proyectil
+                .as_ref()
+                .and_then(|id| mundo.plantillas_proy().iter().find(|p| &p.id == id))
+                && let Some(area) = &plantilla.al_expirar
+            {
+                efectos.extend(area.efectos.iter());
+            }
+        }
+        efectos
     }
 }
 
@@ -1252,7 +1297,8 @@ pub struct Pesos {
     pub dano: i32,
     #[serde(default)]
     pub cercania: i32,
-    /// Curación que aporta un `Usar`; 0 = no la valora.
+    /// Curación que aporta un `Usar` o un `Atacar` de apoyo con efectos
+    /// de curación (limitada a la vida faltante del aliado); 0 = no la valora.
     #[serde(default)]
     pub vida: i32,
 }
@@ -1861,6 +1907,10 @@ pub struct ProyectilDef {
     /// (`solo_objetivo`/`ninguna` son transparentes a muros) y solo si
     /// el impacto de cuerpo o el fuse no se llevaron la bala antes.
     pub al_impactar: Option<DanioCelda>,
+    /// Efectos aplicados directamente al cuerpo que impacta el proyectil
+    /// (apoyo/curación instantánea o HoT/DoT). El área de `al_expirar`
+    /// conserva sus propios `efectos`. Vacío = sin efectos de impacto.
+    pub efectos: Vec<EfectoDef>,
 }
 
 /// Daño a una celda por su var de casilla: resta `danio` a la var
@@ -1924,10 +1974,30 @@ pub struct EfectoDef {
     /// Cada cuántos ticks late (default 20 = 1 s a 20 Hz).
     #[serde(default = "cada_efecto_default")]
     pub cada_ticks: u32,
+    /// Si es true, aplica sus `ops` una sola vez en el momento de
+    /// recibir el efecto (impacto/área/consumo) y no queda estado
+    /// temporal; incompatible con `modificadores`. Default false = HoT/DoT
+    /// por pulsos cada `cada_ticks`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inmediato: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ops: Vec<EfectoOp>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modificadores: Vec<Modificador>,
+}
+
+impl EfectoDef {
+    /// Cantidad de pulsos que aplica a lo largo de su vida (1 si es
+    /// inmediato). Coincide con `latir_efectos`: cada tick avanza y late
+    /// al acumular `cada_ticks`, así que es la división entera (0 si
+    /// dura menos que la cadencia y sin redondear hacia arriba).
+    pub fn pulsos_totales(&self) -> u32 {
+        if self.inmediato {
+            1
+        } else {
+            self.duracion_ticks / self.cada_ticks.max(1)
+        }
+    }
 }
 
 
@@ -2059,10 +2129,10 @@ pub struct ImpactoArea {
     /// Ausente = sin filtro (histórico).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dominios_ataque: Option<u64>,
-    /// Override de la política de bando del ataque/proyectil que originó
-    /// el área; ausente = hereda (`false` si no hay origen declarado).
+    /// Override de la política de blanco del ataque/proyectil que originó
+    /// el área; ausente = hereda (`hostiles` si no hay origen declarado).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub admite_mismo_bando: Option<bool>,
+    pub politica_blanco: Option<PoliticaBlanco>,
     /// Efectos temporales a aplicar a cada cuerpo dañado por el área
     /// (quemado y similares); ausente = sin efectos (histórico).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2110,10 +2180,12 @@ pub struct Proyectil {
     /// nacer: la colisión salta cuerpos fuera de dominio. Viaja en el
     /// save (v39+); un proyectil viejo sin campo no filtra.
     pub dominios_ataque: Option<u64>,
-    /// Política de bando del ataque que lo disparó (v56+), copiada al
-    /// nacer: `false` excluye al mismo bando; ausente en saves viejos =
-    /// `false`.
-    pub admite_mismo_bando: bool,
+    /// Política de blanco del ataque que lo disparó (v70+), copiada al
+    /// nacer; ausente en saves viejos = `hostiles`.
+    pub politica_blanco: PoliticaBlanco,
+    /// Efectos de impacto directo copiados de la plantilla al nacer
+    /// (v70+): sobreviven al save aunque la plantilla no viaje.
+    pub efectos: Vec<EfectoDef>,
     /// Punto fijo de llegada (`punto_llegada`): posición
     /// congelada al nacer contra la que se decide el fuse de área.
     /// `None` = el área solo revienta al TTL (histórico). Viaja en el
@@ -2787,7 +2859,7 @@ struct EvalCercano<'a, F: Fn(&Entidad) -> bool> {
     equipo_id_origen: Option<u32>,
     bando_origen: Option<&'a str>,
     bando_filtrado: bool,
-    solo_mismo_bando: bool,
+    politica_blanco: PoliticaBlanco,
     self_id: Id,
     excluir: &'a [Id],
     origen: (i32, i32),
@@ -2844,29 +2916,23 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
             }
         }
         if !self.bando_filtrado {
-            if self.solo_mismo_bando {
-                let mismo = match (self.equipo_ids, self.equipo_id_origen, self.bando_origen) {
-                    (Some(ids), Some(id_origen), _) => {
-                        ids.get(idx).copied() == Some(id_origen)
-                    }
-                    // Sin claves no hay mapa de equipos (pruebas); el
-                    // paso real siempre trae claves y compara ids de equipo.
-                    (_, _, Some(bando)) => e.bando.as_deref() == Some(bando),
-                    _ => false,
-                };
-                if !mismo {
-                    return;
-                }
-            } else if let Some(ids) = self.equipo_ids {
-                if let Some(id_equipo) = self.equipo_id_origen
-                    && ids.get(idx).copied() == Some(id_equipo)
-                {
-                    return;
-                }
-            } else if let Some(bando) = self.bando_origen {
-                if e.bando.as_deref() == Some(bando) {
-                    return;
-                }
+            let mismo = match (self.equipo_ids, self.equipo_id_origen, self.bando_origen) {
+                (Some(ids), Some(id_origen), _) => ids
+                    .get(idx)
+                    .copied()
+                    .is_some_and(|id| id != u32::MAX && id == id_origen),
+                // Sin claves no hay mapa de equipos (pruebas); el
+                // paso real siempre trae claves y compara ids de equipo.
+                (_, _, Some(bando)) => e.bando.as_deref() == Some(bando),
+                _ => false,
+            };
+            let admite = match self.politica_blanco {
+                PoliticaBlanco::Hostiles => !mismo,
+                PoliticaBlanco::Aliados => mismo,
+                PoliticaBlanco::Todos => true,
+            };
+            if !admite {
+                return;
             }
         }
         let dx = e.pos.x as i64 - self.origen.0 as i64;
@@ -2945,6 +3011,16 @@ pub(crate) enum Hecho {
         agresor: Option<Id>,
         cantidad: i32,
         canal: Option<String>,
+    },
+    Cura {
+        victima: Id,
+        agresor: Option<Id>,
+        /// Vida realmente recuperada (0 si ya estaba al tope o por encima).
+        cantidad: i32,
+        /// Vida resultante tras la curación.
+        hp: i32,
+        /// Tope efectivo de vida con el equipo/efectos vigentes.
+        hp_max: Option<i32>,
     },
     Muerte {
         victima: Id,
@@ -3421,16 +3497,19 @@ pub(crate) fn danio_con_falloff(
 /// targeting, oferta de
 /// agencia y filtro de área consultan esta misma función.
 pub(crate) fn admite_bando_ataque_ids(
-    solo_mismo_bando: bool,
-    admite_mismo_bando: bool,
+    politica: PoliticaBlanco,
     bando_origen: Option<u32>,
     bando_objetivo: Option<u32>,
 ) -> bool {
-    if solo_mismo_bando {
-        return matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b);
+    match politica {
+        PoliticaBlanco::Hostiles => {
+            !matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b)
+        }
+        PoliticaBlanco::Aliados => {
+            matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b)
+        }
+        PoliticaBlanco::Todos => true,
     }
-    admite_mismo_bando
-        || !matches!((bando_origen, bando_objetivo), (Some(a), Some(b)) if a == b)
 }
 
 pub(crate) fn admite_dominio_ataque(mascara: Option<u64>, dominios_blanco: u64) -> bool {
@@ -4455,6 +4534,11 @@ impl Mundo {
                     }
                     self.aplicar_evento(Evento::Dano, Some(victima));
                 }
+                Hecho::Cura { .. } => {
+                    // La curación no altera la memoria de amenaza ni
+                    // publica noticia: el hecho queda disponible para
+                    // consumidores internos que lo pidan.
+                }
                 Hecho::Muerte { victima, .. } => {
                     self.encolar_noticia("muerte", victima.0 as u64);
                     self.aplicar_evento(Evento::Muerte, Some(victima));
@@ -4589,21 +4673,22 @@ impl Mundo {
         }
     }
 
-    /// Política única de bando de un ataque/área: `solo_mismo_bando`
-    /// limita a aliados; el resto excluye al mismo equipo salvo
-    /// `admite_mismo_bando`. Sin bando no hay relación que excluir
-    /// (semántica histórica de agencia y áreas).
+    /// Política única de blanco de un ataque/área/proyectil sobre
+    /// `equipos`: `hostiles` excluye el mismo equipo (un cuerpo sin bando
+    /// no tiene relación y por tanto no se excluye), `aliados` exige mismo
+    /// equipo y `todos` admite cualquier cuerpo. El dueño queda inmune
+    /// aparte (lo excluyen los llamadores de impacto/área).
     pub fn admite_bando_ataque(
         &self,
-        solo_mismo_bando: bool,
-        admite_mismo_bando: bool,
+        politica: PoliticaBlanco,
         bando_origen: Option<&str>,
         bando_objetivo: Option<&str>,
     ) -> bool {
-        if solo_mismo_bando {
-            return self.mismo_equipo(bando_origen, bando_objetivo);
+        match politica {
+            PoliticaBlanco::Hostiles => !self.mismo_equipo(bando_origen, bando_objetivo),
+            PoliticaBlanco::Aliados => self.mismo_equipo(bando_origen, bando_objetivo),
+            PoliticaBlanco::Todos => true,
         }
-        admite_mismo_bando || !self.mismo_equipo(bando_origen, bando_objetivo)
     }
 
     /// Mapa completo `bando -> equipo` para clientes: incluye los bandos
