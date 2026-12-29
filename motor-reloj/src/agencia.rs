@@ -855,11 +855,26 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             ) {
                 continue;
             }
-            // Un cuerpo inmortal no recibe daño; solo tiene sentido como
-            // blanco si el arma aplica algún efecto (cura/buff/DoT).
+            // Un cuerpo inmortal no recibe daño ni curación (`curar_por`
+            // ignora `hp: None`): solo tiene sentido como blanco si el arma
+            // aplica algún efecto que sí pueda cambiar su estado (ops no-Cura
+            // o modificadores temporales).
+            let efecto_util_en_inmortal = |efecto: &crate::mundo::EfectoDef| -> bool {
+                !efecto.modificadores.is_empty()
+                    || efecto
+                        .ops
+                        .iter()
+                        .any(|op| !matches!(op, crate::mundo::EfectoOp::Cura { .. }))
+            };
             if otro.hp.is_none()
-                && ataque.efectos_impacto(mundo).is_empty()
-                && ataque.efectos_area(mundo).is_empty()
+                && !ataque
+                    .efectos_impacto(mundo)
+                    .into_iter()
+                    .any(efecto_util_en_inmortal)
+                && !ataque
+                    .efectos_area(mundo)
+                    .into_iter()
+                    .any(efecto_util_en_inmortal)
             {
                 continue;
             }
@@ -2060,11 +2075,7 @@ pub fn mejor_oferta(mundo: &Mundo, actor: Id) -> Option<Oferta> {
                         .into_iter()
                         .chain(ataque.efectos_area(mundo))
                         .map(|efecto| {
-                            let factor = if efecto.inmediato {
-                                1
-                            } else {
-                                (efecto.duracion_ticks / efecto.cada_ticks.max(1)) as i64
-                            };
+                            let factor = i64::from(efecto.pulsos_totales());
                             efecto
                                 .ops
                                 .iter()
@@ -7212,6 +7223,61 @@ mod tests {
         assert_eq!(hp(aliado), Some(9), "el ataque manual de apoyo cura 4");
         assert_eq!(hp(actor), Some(10), "el dueño queda excluido");
         assert_eq!(hp(enemigo), Some(5), "el enemigo queda intacto");
+    }
+
+    #[test]
+    fn catalogo_no_ofrece_inmortal_para_apoyo_solo_de_curacion() {
+        let mut mundo = Mundo::nuevo(7);
+        let actor = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "sanador",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(10),
+                hp_max: Some(10),
+                torretas: vec![torreta_apoyo_aliados(true, None)],
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let inmortal = mundo.engendrar_def(
+            Pos::centro_celda(2, 0),
+            (0, 0),
+            "aliado_inmortal",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: None,
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let ofertas = catalogo_de_actor(&mundo, actor);
+        assert!(
+            !ofertas.iter().any(|o| {
+                matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == inmortal)
+            }),
+            "un ataque de solo curación no ofrece a un cuerpo sin hp: {ofertas:?}"
+        );
+        // Con un op o modificador aplicable sí puede ser blanco.
+        let mut torreta_util = torreta_apoyo_aliados(true, None);
+        if let Some(ataque) = torreta_util.ataque.as_mut() {
+            ataque.efectos[0].ops.push(crate::mundo::EfectoOp::AddVar {
+                var: "marca".into(),
+                value: 1,
+            });
+        }
+        let idx = mundo
+            .entidades
+            .iter()
+            .position(|e| e.id == actor)
+            .expect("actor");
+        mundo.entidades[idx].torretas[0] = torreta_util;
+        let ofertas = catalogo_de_actor(&mundo, actor);
+        assert!(
+            ofertas.iter().any(|o| {
+                matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == inmortal)
+            }),
+            "un efecto con AddVar sí justifica ofrecer al inmortal: {ofertas:?}"
+        );
     }
 
     #[test]

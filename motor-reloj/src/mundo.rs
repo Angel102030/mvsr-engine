@@ -1986,6 +1986,20 @@ pub struct EfectoDef {
     pub modificadores: Vec<Modificador>,
 }
 
+impl EfectoDef {
+    /// Cantidad de pulsos que aplica a lo largo de su vida (1 si es
+    /// inmediato). Coincide con `latir_efectos`: cada tick avanza y late
+    /// al acumular `cada_ticks`, así que es la división entera (0 si
+    /// dura menos que la cadencia y sin redondear hacia arriba).
+    pub fn pulsos_totales(&self) -> u32 {
+        if self.inmediato {
+            1
+        } else {
+            self.duracion_ticks / self.cada_ticks.max(1)
+        }
+    }
+}
+
 
 /// A qué cuerpos alcanza un modificador global: todos, solo los que
 /// avanzan (ruedas/casco) o solo los que caminan. Es una categoría

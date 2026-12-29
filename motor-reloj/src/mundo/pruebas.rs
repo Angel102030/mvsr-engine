@@ -20434,6 +20434,60 @@ fn efecto_inmediato_se_paga_una_vez_y_el_hot_late_por_pulsos() {
 }
 
 #[test]
+fn pulsos_totales_de_efecto_coinciden_con_latir_efectos() {
+    for (duracion_ticks, cada_ticks, esperados) in [
+        (1, 5, 0),
+        (2, 5, 0),
+        (4, 2, 2),
+        (5, 2, 2),
+        (6, 2, 3),
+        (10, 10, 1),
+    ] {
+        let efecto = EfectoDef {
+            duracion_ticks,
+            cada_ticks,
+            inmediato: false,
+            ops: vec![EfectoOp::Cura { cantidad: 1 }],
+            ..efecto_cura_prueba(1, false)
+        };
+        assert_eq!(
+            efecto.pulsos_totales(),
+            esperados,
+            "formula de pulsos para {duracion_ticks}/{cada_ticks}"
+        );
+        let mut mundo = Mundo::nuevo(1);
+        let victima = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "aliado",
+            Cuerpo {
+                hp: Some(100),
+                hp_max: Some(100),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.aplicar_efecto(victima, &efecto, None);
+        for _ in 0..duracion_ticks {
+            mundo.latir_efectos();
+        }
+        let pulsos = std::mem::take(&mut mundo.hechos)
+            .into_iter()
+            .filter(|hecho| matches!(hecho, Hecho::Cura { victima: v, .. } if *v == victima))
+            .count() as u32;
+        assert_eq!(
+            pulsos, esperados,
+            "latir_efectos coincide con pulsos_totales para {duracion_ticks}/{cada_ticks}"
+        );
+        assert!(
+            mundo.entidades[0].efectos.is_empty(),
+            "el efecto vence a los {duracion_ticks} ticks"
+        );
+    }
+    let inmediato = efecto_cura_prueba(1, true);
+    assert_eq!(inmediato.pulsos_totales(), 1);
+}
+
+#[test]
 fn area_aplica_efectos_aunque_el_falloff_redondee_danio_cero() {
     let mut mundo = Mundo::nuevo(1);
     let dueno = mundo.engendrar_def(
