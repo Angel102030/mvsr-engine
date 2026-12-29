@@ -1537,3 +1537,45 @@ fn lab_armadura_mvsr_capas_base_y_equipo() {
     assert_eq!(jugador.vars.get("blindaje"), Some(&6), "coraza drena 2 por golpe");
     assert_eq!(jugador.hp, Some(26), "el resto pasa a la vida");
 }
+
+#[test]
+fn lab_apoyo_mvsr_politica_aliados_y_efecto_inmediato_end_to_end() {
+    let mut mundo = cargar_lab("lab_apoyo_mvsr");
+    for _ in 0..20 {
+        mundo.paso(&[]);
+    }
+    let hp_de = |mundo: &motor_reloj::Mundo, def: &str| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.def.as_deref() == Some(def))
+            .and_then(|e| e.hp)
+    };
+    assert_eq!(hp_de(&mundo, "sanador"), Some(10), "el dueño del apoyo no se cura a sí mismo");
+    assert_eq!(hp_de(&mundo, "enemigo"), Some(5), "la política aliados salta al enemigo");
+    assert_eq!(hp_de(&mundo, "aliado_herido"), Some(9), "el dardo cura 4 al aliado herido (5+4)");
+    // Guardar/cargar el estado final conserva la política y la vida.
+    let texto = motor_reloj::SaveMvsr::guardar(&mundo)
+        .to_string()
+        .expect("save del lab");
+    let cargado = motor_reloj::SaveMvsr::from_str(&texto)
+        .expect("parseo")
+        .cargar()
+        .expect("carga");
+    let aliado = cargado
+        .entidades()
+        .iter()
+        .find(|e| e.def.as_deref() == Some("aliado_herido"))
+        .expect("aliado");
+    let ataque = cargado
+        .entidades()
+        .iter()
+        .find(|e| e.def.as_deref() == Some("sanador"))
+        .and_then(|e| e.torretas[0].ataque.as_ref())
+        .expect("ataque");
+    assert_eq!(aliado.hp, Some(9));
+    assert_eq!(
+        ataque.politica_blanco,
+        motor_reloj::PoliticaBlanco::Aliados
+    );
+}

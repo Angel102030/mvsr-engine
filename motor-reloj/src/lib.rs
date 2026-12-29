@@ -30,9 +30,9 @@ pub use mundo::{
     CondicionReaccion, ContenedorDef, ModificadorGlobal,
     Cuerpo, Entidad, Estadisticas, HpAlTransformar, Id,
     Intencion, Memoria,
-    Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, Proyectil, ProyectilDef,
-    Ranura, Reaccion, RecetaEstacion, TipoAtaque, Torreta, TransporteAlMorir, Ubicacion,
-    Utilidad, VarDestino,
+    Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, PoliticaBlanco, Proyectil,
+    ProyectilDef, Ranura, Reaccion, RecetaEstacion, TipoAtaque, Torreta, TransporteAlMorir,
+    Ubicacion, Utilidad, VarDestino,
     VarOp, VarDef,
 };
 pub use item::{EfectoUso, ItemDef, Modificador, Op, Stat, UsoDef};

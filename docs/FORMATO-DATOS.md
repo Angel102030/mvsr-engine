@@ -237,23 +237,29 @@ y solo los saves v≤23 lo migran al cargar:
 - `tipo: "instantaneo"` pega en el tick por un rayo/contacto: exige
   `danio` > 0 (o `efectos` para apoyo sin daño) y `colision` (`todo`
   bloquea con muros/cuerpos; `solo_objetivo` es transparente a todo lo
-  que no sea la presa). `efectos` aplica efectos temporales directamente
-  al blanco del golpe instantáneo, sin necesidad de `area`;
-  `solo_mismo_bando: true` limita el blanco a aliados (reparación/soporte)
-  y solo se admite en instantáneo sin `area`. `contacto` no es un tipo:
-  es instantáneo con `alcance` de una celda.
+  que no sea la presa). `efectos` aplica efectos directamente al blanco
+  del golpe instantáneo, sin necesidad de `area` (cada efecto puede ser
+  inmediato o HoT/DoT; ver `efectos` más abajo). `politica_blanco`
+  (`hostiles` por defecto · `aliados` para apoyo/reparación · `todos`)
+  es la política única de blanco sobre `equipos`; gobierna ataque, área,
+  proyectil, selector automático, catálogo `Atacar`, designación y
+  utilidad. El dueño/tirador queda inmune aparte. `contacto` no es un
+  tipo: es instantáneo con `alcance` de una celda.
 - Un ítem equipado en un slot con `emisor` usa su
   `ItemDef.ataque` como torreta: el slot pone los ejes y el ítem el
   ataque. `Equipar` la materializa, `Desequipar` (o sacar el ítem) la
   retira; el estado rumbo/cooldown/lock viaja en el save v32.
 - `area` + `centro` añaden un pulso instantáneo en el
   `objetivo` o en el `cuerpo` que golpea. Exige ambos, `radio` positivo
-  y al menos un canal: `danio` de cuerpos > 0 o `celdas`; solo
+  y al menos un canal: `danio` de cuerpos > 0, `celdas` o `efectos`; solo
   vale en `instantaneo` (el proyectil lleva su área en
   `al_expirar`). El `danio` de contacto puede ser 0 y
   `colision: "ninguna"` deja un pulso sin contacto. Comparte
-  `Mundo::aplicar_area` con `al_expirar`: el dueño y su `bando` quedan
-  fuera y el driver recibe `Effect::Explosion`.
+  `Mundo::aplicar_area` con `al_expirar`: el dueño queda fuera, la
+  política sale del ataque/proyectil o del override `area.politica_blanco`,
+  y el driver recibe `Effect::Explosion`. Los `efectos` del área se
+  aplican a todo cuerpo elegible del radio aunque el daño sea 0 o el
+  `falloff` redondee a cero.
 - Coste de disparo: `cuesta_var`/`cuesta_cantidad` gasta una var de la
   entidad (maná y similares); `cuesta_item`/`cuesta_item_cantidad` gasta
   unidades de un ítem declarado en `items` presentes en las bolsas del
@@ -465,7 +471,9 @@ activa el utility: `agencia::mejor_oferta` puntúa el catálogo real y el
 consumidor ejecuta la mejor por `ejecutar_oferta` (el mismo camino del
 humano). Rasgos calculables hoy: `dano` (daño potencial de `Atacar`),
 `cercania` (alcance − distancia de `Atacar`) y `vida` (curación de
-`Usar`); una oferta sin rasgo puntúa 0 y no se elige. `verbo` filtra de
+`Usar` y curación de efectos de un `Atacar` de apoyo al mismo equipo,
+limitada a la vida faltante del aliado: un aliado a HP lleno no suma);
+una oferta sin rasgo puntúa 0 y no se elige. `verbo` filtra de
 verdad: si está, solo se puntúan ofertas de ese verbo; ausente = todas
 las discretas. Score ≤ 0 = no-op. **No corre dentro de `paso`**: lo
 llama el cliente/IA; los labs son la prueba del consumidor.
@@ -650,10 +658,11 @@ sin depender de sufijos del nombre:
   es su propio equipo. El nombre de un equipo no puede coincidir con un bando
   de `stocks` salvo que ese bando figure en su propia lista (si no, quedaría
   aliado en silencio); el faro lo rechaza.
-- `Mundo::mismo_equipo` gobierna ataque/área (`admite_mismo_bando`,
-  `solo_mismo_bando`), percepción y designación: dos bandos del mismo equipo
-  son aliados; sin `equipos`, el comportamiento es idéntico al histórico
-  (mismo bando = mismo nombre). El transporte usa
+- `Mundo::mismo_equipo` gobierna la política única `politica_blanco`
+  (`hostiles`/`aliados`/`todos`) de ataque, área, proyectil, selector
+  automático, catálogo `Atacar`, designación y utilidad: dos bandos del
+  mismo equipo son aliados; sin `equipos`, el comportamiento es idéntico al
+  histórico (mismo bando = mismo nombre). El transporte usa
   `Mundo::mismo_equipo_transporte`, que además conserva el caso histórico de
   dos cuerpos sin bando (`None == None` puede abordar).
 - `Condition::Count` con filtro `bando` cuenta solo los cuerpos de ese bando
@@ -949,7 +958,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v68).
+  estado y viajan en el save (desde v12; hoy v70).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1116,32 +1125,49 @@ cualquiera (el default).
 
 **`al_expirar` (área al TTL)**: `"al_expirar": { "radio": N,
 "danio": M }` hace que el proyectil, al agotar su `ttl`, dañe a cada
-cuerpo cuyo centro cae dentro de `radio` (unidades 1024); el dueño y su
-`bando` quedan fuera. Es independiente de `colision`: el portador
-típico es `"colision": "ninguna"` con `danio: 0`, atraviesa muros y
-cuerpos y revienta donde se agota. El driver recibe
+cuerpo cuyo centro cae dentro de `radio` (unidades 1024); el dueño queda
+fuera y la política de blanco hereda la del proyectil/ataque salvo el
+override opcional `al_expirar.politica_blanco`. Es independiente de
+`colision`: el portador típico es `"colision": "ninguna"` con `danio: 0`,
+atraviesa muros y cuerpos y revienta donde se agota. El driver recibe
 `Effect::Explosion { centro, radio }`; el radio de colisión del
 proyectil no se confunde con el del área.
 
-**`efectos` (quemado y similares)**: `"efectos": [{ "id": "...", "duracion_ticks":
-N, "cada_ticks": M (default 20), "grupo": "...", "grupo_tope": K, "ops": [...],
-"modificadores": [...] }]` dentro del área (`al_expirar` o el `area` instantánea)
-aplica un efecto temporal a cada cuerpo dañado por esa área; en un
-`ataque` instantáneo sin área, `efectos` se aplica **directamente al
-blanco** del golpe (apoyo/curación como reparar; no se admite en
-proyectil ni combinado con `area`: el faro rechaza ambos). Dura `duracion_ticks` y late cada `cada_ticks` con sus ops
-(`dano` con canal opcional, `cura`, `add_var` sobre la víctima);
-`modificadores` (los mismos de ítems) suman a las stats efectivas
-mientras vive. Apilado: mismo grupo (o mismo id sin grupo)
-reemplaza por tope (default 1) expulsando al más viejo y refresca
-duración y fase. El estado activo en una entidad no viaja en el save
-(transitorio, como el empuje de retroceso); la definición `AtaqueDef.efectos`
-sí se guarda dentro del ataque por torreta en v62. El faro exige
-duración/frecuencia >= 1 y
-cantidades >= 0. Un área o ataque instantáneo con `danio: 0` y solo
-efectos aplica sin daño instantáneo; `add_var` a una var no declarada en
-la víctima es no-op silencioso; un golpe totalmente absorbido por una var
-aun así aplica el efecto (el monto se mide antes de la absorción).
+**`efectos` (carga de efecto en impacto/área)**: `EfectoDef` es
+`{ "id": "...", "duracion_ticks": N, "cada_ticks": M (default 20),
+"inmediato"?: bool (default false), "grupo"?: "...", "grupo_tope"?: K,
+"ops": [...], "modificadores": [...] }`. Con `inmediato: false` (default)
+aplica un estado HoT/DoT que dura `duracion_ticks` y late cada
+`cada_ticks` con sus ops (`dano` con canal opcional, `cura`, `add_var`
+sobre la víctima); los `modificadores` (los mismos de ítems) suman a las
+stats efectivas mientras vive. Con `inmediato: true` paga sus `ops` una
+sola vez al recibir el efecto (impacto/área/consumo) y no deja estado
+temporal; el faro rechaza `inmediato` con `ops` vacías o con
+`modificadores`. Los `modificadores` de un efecto temporal se apilan por
+grupo (mismo grupo, o mismo id sin grupo): reemplaza por `grupo_tope`
+(default 1) expulsando al más viejo y refresca duración y fase.
+
+Los payloads `efectos` son los mismos en todos los canales, cada uno
+referenciando la definición canónica `$defs/efecto`:
+- `ataque.efectos`: golpe instantáneo directo al blanco;
+- `proyectiles[].efectos`: impacto directo del proyectil contra un
+  cuerpo (se copia a la bala al nacer y viaja en el save v70);
+- `area.efectos` / `al_expirar.efectos`: a cada cuerpo elegible del
+  radio, independientemente de si el daño de área es 0 o el `falloff`
+  lo redondea a cero;
+- `campo.efectos` y `items[].efecto`: campo móvil y consumo de ítem.
+
+Un área o ataque con `danio: 0` y solo efectos aplica sin daño
+instantáneo; `add_var` a una var no declarada en la víctima es no-op
+silencioso; un golpe totalmente absorbido por una var aun así aplica el
+efecto (el monto se mide antes de la absorción). El estado activo en una
+entidad no viaja en el save (transitorio); las definiciones de
+`AtaqueDef.efectos`/`ImpactoArea.efectos` sí viajan en el ataque guardado
+(v62) y los efectos de impacto del proyectil en vuelo desde v70. El faro
+exige duración/frecuencia >= 1 y cantidades >= 0. Cada curación publica
+el hecho interno `Hecho::Cura { victima, agresor, cantidad, hp, hp_max }`
+donde `cantidad` es lo curado realmente (0 si estaba al tope) y `hp_max`
+el tope efectivo; se emite también con curación 0.
 
 **`punto_llegada` (tiro a punto fijo)**: `"punto_llegada": true`
 en la plantilla convierte el fuse de `al_expirar`: al nacer, el
@@ -1242,32 +1268,29 @@ La orden entra a la whitelist de `validar_ordenes`/
 `guiado` + `target` (colisión `solo_objetivo` o `todo`), sin campo de
 misil en el motor.
 
-**`admite_mismo_bando` (2026-12-20 — política de bando del filtro)**:
-`"admite_mismo_bando": true` en un `ataque` (y opcional en su
-`area` o en el `al_expirar` de la plantilla) permite que el blanco y
-el daño incluyan al mismo bando/equipo (fuego amigo). Default `false`: solo
-hostiles. Se excluye solo cuando ambos cuerpos declaran el mismo bando (o
-pertenecen al mismo equipo según `equipos`); sin bando no hay relación que
-excluir (semántica histórica); el `dueño`
-sigue inmune aparte. El mismo `admite_bando_ataque` gobierna catálogo
-`Atacar`, selector automático de torreta, colisión directa de
-proyectil, daño instantáneo y área. En `ImpactoArea` es opcional:
-ausente hereda la política del ataque/proyectil que la originó; un
-valor explícito la sobrescribe. El proyectil lleva la política del
-ataque al nacer (save v56) y el bando del tirador (save v67) para que
-la colisión y el área al expirar conserven la relación de equipo aunque
-el dueño muera; el área al expirar usa la suya o la del proyectil. Default `false` normaliza también el daño directo: una bala
-directa atraviesa al aliado salvo que su ataque declare `true`. Al
-cargar un save sobre un manifiesto nuevo, la política se rehidrata
-desde la def fresca.
+**`politica_blanco` (2026-12-29 — política única de blanco)**: campo
+`"politica_blanco": "hostiles" | "aliados" | "todos"` en cada `ataque`
+(y opcional como override en `area` o `al_expirar`). Gobierna una sola
+regla sobre el mapa `equipos`:
+- `hostiles` (default): admite cuerpos de otro equipo y cuerpos sin
+  bando; excluye los del mismo equipo (`equipos` o mismo bando).
+- `aliados`: solo cuerpos del mismo equipo (apoyo/reparación); excluye
+  hostiles y cuerpos sin bando.
+- `todos`: cualquier cuerpo; el `dueño`/tirador sigue inmune aparte
+  (también en área y en el impacto de su propio proyectil).
 
-**`solo_mismo_bando` (2026-12-23 — apoyo aliado)**: `"solo_mismo_bando":
-true` en un `ataque` instantáneo sin `area` limita el blanco al mismo
-bando/equipo (reparación/soporte aliado), excluyendo hostiles y neutros; toma
-precedencia sobre `admite_mismo_bando`. `AtaqueDef::admite_bando`
-centraliza la regla para catálogo, selector automático, designación y
-la orden `atacar` del cliente (que además filtra las unidades que no
-pueden tener ese blanco). Viaja en el save v62 con `efectos`.
+El mismo predicado `admite_bando_ataque` gobierna ataque instantáneo,
+área, colisión directa de proyectil, selector automático de torreta,
+catálogo `Atacar`, designación manual, capacidad publicada (`propiedad
+politica_blanco`) y utilidad. En `ImpactoArea` el campo es opcional:
+ausente hereda la política del ataque/proyectil que originó el área; un
+valor explícito la sobrescribe. El proyectil copia la política del ataque
+al nacer y el bando del tirador (save v67) para conservar la relación de
+equipo aunque el dueño muera (save v70); el área al expirar usa su
+override o la del proyectil. Al cargar un save sobre un manifiesto nuevo,
+la política se rehidrata desde la def fresca. Los saves v≤69 con los
+flags históricos de bando migran explícitamente al cargar a
+`hostiles`/`aliados`/`todos` (ver versión v70).
 
 **`celdas` (daño a casillas)**: `"celdas": { "var": "vida",
 "danio": N }` dentro de `al_expirar` o `AtaqueDef.area` resta `N` a la
@@ -1424,7 +1447,7 @@ bloquea exactamente en el borde.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v69)
+### Save MVS-R (v1–v70)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1435,7 +1458,7 @@ en las áreas guardadas, lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1); aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila. El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema. El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1512,16 +1535,22 @@ proyectiles y plantillas; retirados en v69 (los saves viejos con esos
 campos cargan aplanados a 2D). **v53–v55**: `manifiesto_hash`,
 transporte y rumbo manual; aditivos. **v56–v67**: filtros de bando,
 `lock_origen`/`designacion`, `origen` de proyectil, `descanso`,
-`efectos`/`solo_mismo_bando`, `cuesta_item`, `traspasable`/`campo`,
-`colision_proyectiles`/`sin_blanco`/`sin_efectos`, `bloqueo_ejes` y
-`bando_dueño` del tirador; todos
-aditivos con defaults al leer saves viejos (detalle completo en
-`motor-reloj/src/save.rs` y en `docs/schemas/mvsr-save.schema.json`).
+`efectos`/política aliada en el ataque, `cuesta_item`,
+`traspasable`/`campo`, `colision_proyectiles`/`sin_blanco`/`sin_efectos`,
+`bloqueo_ejes` y `bando_dueño` del tirador; todos aditivos con defaults al
+leer saves viejos (detalle completo en `motor-reloj/src/save.rs` y en
+`docs/schemas/mvsr-save.schema.json`).
+**v68**: sale el orden HUD del escritor; aditivo al leer saves viejos.
 **v69**: se retiran los campos verticales (entidad, camino, drops,
 proyectiles y plantillas); los saves viejos con esos campos cargan
-aplanados a 2D y conservan `casillas.entrada` de la pila. **v68**: sale
-el orden HUD del escritor; aditivo al leer saves viejos.
-`cargar()` acepta 1–69 (con defaults; lo no declarado es inmortal/
+aplanados a 2D y conservan `casillas.entrada` de la pila.
+**v70**: `politica_blanco` reemplaza los flags sueltos de bando en
+ataques, áreas y proyectiles en vuelo; los saves ≤69 migran al cargar
+(ataque de apoyo → `aliados`, fuego amigo → `todos`, sin flag →
+`hostiles`; el override del área conserva su valor booleano). Los
+proyectiles en vuelo ganan `efectos` (copia de la plantilla al nacer) y
+el `EfectoDef` canónico gana `inmediato`.
+`cargar()` acepta 1–70 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
 versión es error duro — nada migra en silencio.
 

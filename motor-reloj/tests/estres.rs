@@ -176,10 +176,11 @@ fn mundo_aleatorio(semilla: u64, cuerpos: usize) -> Mundo {
         al_expirar: None,
         al_impactar: None,
         punto_llegada: false,
-            dispersion: 0,
-            dispersion_vel: 0,
-            dispersion_angulo: 0,
-            dispersion_escala_var: None,
+        dispersion: 0,
+        dispersion_vel: 0,
+        dispersion_angulo: 0,
+        dispersion_escala_var: None,
+        efectos: Vec::new(),
     }]);
     mundo
 }

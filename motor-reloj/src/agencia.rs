@@ -772,8 +772,7 @@ fn primer_cuerpo_en_linea(
             continue;
         }
         if !mundo.admite_bando_ataque(
-            ataque.solo_mismo_bando,
-            ataque.admite_mismo_bando,
+            ataque.politica_blanco,
             actor.bando.as_deref(),
             entidad.bando.as_deref(),
         ) {
@@ -847,18 +846,21 @@ pub fn catalogo_con_motivos(mundo: &Mundo, actor: Id) -> Catalogo {
             if otro.sin_blanco {
                 continue;
             }
-            // El ataque declara si admite el mismo bando; sin bando no
-            // hay relación que excluir (misma regla que el daño).
+            // La política única sobre `equipos` decide si el blanco
+            // entra en la oferta (misma regla que impacto/área/selector).
             if !mundo.admite_bando_ataque(
-                ataque.solo_mismo_bando,
-                ataque.admite_mismo_bando,
+                ataque.politica_blanco,
                 origen.bando.as_deref(),
                 otro.bando.as_deref(),
             ) {
                 continue;
             }
-            // Un cuerpo inmortal no recibe daño: la oferta mentiría.
-            if otro.hp.is_none() {
+            // Un cuerpo inmortal no recibe daño; solo tiene sentido como
+            // blanco si el arma aplica algún efecto (cura/buff/DoT).
+            if otro.hp.is_none()
+                && ataque.efectos_impacto(mundo).is_empty()
+                && ataque.efectos_area(mundo).is_empty()
+            {
                 continue;
             }
             // El arma no daña otros dominios: prometer ese blanco
@@ -1403,9 +1405,10 @@ pub struct CapacidadVista {
     /// Plantilla de proyectil del ataque (solo `Disparar` con tipo
     /// proyectil): el `def` que viaja en la orden.
     pub proyectil: Option<String>,
-    /// El ataque solo admite al mismo bando como blanco (apoyo aliado:
-    /// reparar); el cliente puede ofrecer un modo de objetivo aliado.
-    pub solo_mismo_bando: bool,
+    /// Política única de blanco del ataque sobre `equipos` (`hostiles`,
+    /// `aliados` o `todos`); el cliente decide el modo de objetivo con
+    /// esta misma regla.
+    pub politica_blanco: crate::mundo::PoliticaBlanco,
     pub disponible: bool,
     pub razon: Option<RazonCapacidad>,
     /// Tick absoluto en que vuelve a estar lista (cooldown); el
@@ -1521,7 +1524,7 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
             etiqueta: ataque.id.clone(),
             torreta: Some(idx),
             proyectil: ataque.proyectil.clone(),
-            solo_mismo_bando: ataque.solo_mismo_bando,
+            politica_blanco: ataque.politica_blanco,
             disponible: motivo.is_none(),
             razon: motivo.map(RazonCapacidad::desde_motivo),
             listo_en: (torreta.cooldown > 0)
@@ -1591,7 +1594,7 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
             area_radio: None,
             alcance: None,
             previsualizacion: None,
-            solo_mismo_bando: false,
+            politica_blanco: crate::mundo::PoliticaBlanco::Hostiles,
         });
     }
 
@@ -1624,7 +1627,7 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
             area_radio: None,
             alcance: None,
             previsualizacion: None,
-            solo_mismo_bando: false,
+            politica_blanco: crate::mundo::PoliticaBlanco::Hostiles,
         });
     }
 
@@ -1678,7 +1681,7 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
                 area_radio: None,
                 alcance: None,
                 previsualizacion: None,
-                solo_mismo_bando: false,
+                politica_blanco: crate::mundo::PoliticaBlanco::Hostiles,
             });
         }
     }
@@ -1712,7 +1715,7 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
                 area_radio: None,
                 alcance: None,
                 previsualizacion: None,
-                solo_mismo_bando: false,
+                politica_blanco: crate::mundo::PoliticaBlanco::Hostiles,
             });
         }
     }
@@ -2046,8 +2049,48 @@ pub fn mejor_oferta(mundo: &Mundo, actor: Id) -> Option<Oferta> {
                     continue;
                 }
                 let cercania = alcance - distancia;
+                // Apoyo aliado: el ataque puede llevar efectos de cura
+                // (`EfectoDef`) aunque su daño sea 0. Solo puntúa `vida`
+                // si el blanco es del mismo equipo y le falta vida; un
+                // aliado a tope no recibe valor de curación.
+                let mut curacion = 0i64;
+                if mundo.mismo_equipo(entidad.bando.as_deref(), blanco.bando.as_deref()) {
+                    let potencial: i64 = ataque
+                        .efectos_impacto(mundo)
+                        .into_iter()
+                        .chain(ataque.efectos_area(mundo))
+                        .map(|efecto| {
+                            let factor = if efecto.inmediato {
+                                1
+                            } else {
+                                (efecto.duracion_ticks / efecto.cada_ticks.max(1)) as i64
+                            };
+                            efecto
+                                .ops
+                                .iter()
+                                .filter_map(|op| match op {
+                                    crate::mundo::EfectoOp::Cura { cantidad } => {
+                                        Some(*cantidad as i64 * factor)
+                                    }
+                                    _ => None,
+                                })
+                                .sum::<i64>()
+                        })
+                        .sum();
+                    let faltante = blanco
+                        .hp
+                        .map(|hp| {
+                            mundo
+                                .estadisticas_de(*objetivo)
+                                .and_then(|stats| stats.hp_max)
+                                .map_or(0, |max| i64::from((max - hp).max(0)))
+                        })
+                        .unwrap_or(0);
+                    curacion = potencial.min(faltante);
+                }
                 utilidad.pesos.dano as i64 * dano as i64
                     + utilidad.pesos.cercania as i64 * cercania
+                    + utilidad.pesos.vida as i64 * curacion
             }
             Accion::Usar { item } => {
                 let heal = mundo.items.get(item).map_or(0, |item| item.heal.max(0));
@@ -2317,6 +2360,17 @@ fn preparar_ataque_accion(
     if !crate::mundo::puede_pagar_ataque(&actor_entidad, &ataque_actual) {
         return Err("sin_coste");
     }
+    // Revalida la política de blanco en la ejecución manual: la oferta
+    // es la fuente normal, pero un llamador directo no puede saltarla.
+    if objetivo == actor
+        || !mundo.admite_bando_ataque(
+            ataque_actual.politica_blanco,
+            actor_entidad.bando.as_deref(),
+            objetivo_entidad.bando.as_deref(),
+        )
+    {
+        return Err("sin_progreso");
+    }
     let (dx, dy) = (
         objetivo_entidad.pos.x as i64 - actor_entidad.pos.x as i64,
         objetivo_entidad.pos.y as i64 - actor_entidad.pos.y as i64,
@@ -2357,8 +2411,8 @@ fn preparar_ataque_accion(
                     if area.dominios_ataque.is_none() {
                         area.dominios_ataque = ataque_actual.dominios_ataque;
                     }
-                    if area.admite_mismo_bando.is_none() {
-                        area.admite_mismo_bando = Some(ataque_actual.admite_mismo_bando);
+                    if area.politica_blanco.is_none() {
+                        area.politica_blanco = Some(ataque_actual.politica_blanco);
                     }
                     (area, ataque_actual.centro.unwrap_or_default())
                 }),
@@ -2832,7 +2886,9 @@ mod tests {
                 cuesta_cantidad: 0,
                 cuesta_item: None,
                 cuesta_item_cantidad: 0,
-                admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
             objetivo: None,
             rumbo: 0,
             cooldown: 0,
@@ -2875,6 +2931,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let crudo_cuerpo = |hp: Option<i32>, vel_max: i32| crate::Cuerpo {
             hp,
@@ -2920,6 +2977,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -2980,7 +3038,7 @@ mod tests {
     }
 
     #[test]
-    fn el_catalogo_ofrece_aliado_si_el_ataque_admite_mismo_bando() {
+    fn el_catalogo_ofrece_aliado_si_el_ataque_es_para_todos() {
         let (mut mundo, jugador, aliado, _enemigo) = mundo_bandos();
         let idx = mundo
             .entidades
@@ -2991,16 +3049,16 @@ mod tests {
             .ataque
             .as_mut()
             .expect("ataque")
-            .admite_mismo_bando = true;
+            .politica_blanco = crate::mundo::PoliticaBlanco::Todos;
         let ofertas = catalogo_de_actor(&mundo, jugador);
         assert!(
             ofertas.iter().any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == aliado)),
-            "con `admite_mismo_bando: true` el aliado también se ofrece"
+            "con `politica_blanco: todos` el aliado también se ofrece"
         );
     }
 
     #[test]
-    fn el_catalogo_con_solo_mismo_bando_ofrece_aliado_y_no_enemigo() {
+    fn el_catalogo_con_politica_aliados_ofrece_aliado_y_no_enemigo() {
         let (mut mundo, jugador, aliado, enemigo) = mundo_bandos();
         let idx = mundo
             .entidades
@@ -3012,8 +3070,9 @@ mod tests {
             .as_mut()
             .expect("ataque");
         ataque.danio = 0;
-        ataque.solo_mismo_bando = true;
+        ataque.politica_blanco = crate::mundo::PoliticaBlanco::Aliados;
         ataque.efectos = vec![crate::mundo::EfectoDef {
+            inmediato: false,
             id: "reparacion".into(),
             grupo: None,
             grupo_tope: None,
@@ -3025,11 +3084,11 @@ mod tests {
         let ofertas = catalogo_de_actor(&mundo, jugador);
         assert!(
             ofertas.iter().any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == aliado)),
-            "solo_mismo_bando ofrece al aliado como blanco de apoyo"
+            "politica_blanco aliados ofrece al aliado como blanco de apoyo"
         );
         assert!(
             !ofertas.iter().any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == enemigo)),
-            "solo_mismo_bando no ofrece al enemigo"
+            "politica_blanco aliados no ofrece al enemigo"
         );
     }
 
@@ -3103,6 +3162,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+                efectos: Vec::new(),
             }]);
         let actor = mundo.engendrar_def(
             Pos::desde_celda(1, 1),
@@ -3189,6 +3249,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let actor = mundo.engendrar_def(
             Pos::new(0, 0),
@@ -3220,7 +3281,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -3382,6 +3445,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3426,6 +3490,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+                efectos: Vec::new(),
             }]);
             let jugador = mundo.engendrar_def(
                 Pos::new(1024, 1024),
@@ -3457,7 +3522,9 @@ mod tests {
                             cuesta_cantidad: 0,
                             cuesta_item: None,
                             cuesta_item_cantidad: 0,
-                            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                         objetivo: None,
                         rumbo: 0,
                         cooldown: 0,
@@ -3490,7 +3557,7 @@ mod tests {
             (mundo, jugador)
         };
 
-        let (mundo, jugador) = con_area(Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, admite_mismo_bando: None }));
+        let (mundo, jugador) = con_area(Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None }));
         let ofertas = catalogo_de_actor(&mundo, jugador);
         assert!(
             ofertas.iter().any(|oferta| oferta.verbo == "atacar"),
@@ -3526,6 +3593,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let mut torreta = torreta_prueba(8192);
         torreta
@@ -3604,6 +3672,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3660,6 +3729,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3712,6 +3782,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3769,7 +3840,7 @@ mod tests {
                 efectos: vec![],
             
                 bloquea: false,
-                admite_mismo_bando: None,
+                politica_blanco: None,
             }),
             centro: Some(CentroArea::Objetivo),
 
@@ -3781,7 +3852,9 @@ mod tests {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, });
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        });
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
             (0, 0),
@@ -3832,6 +3905,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3890,7 +3964,7 @@ mod tests {
                         canal: None,
                         colision: Colision::Todo,
                         proyectil: None,
-                        area: Some(ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, admite_mismo_bando: None }),
+                        area: Some(ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None }),
                         centro: Some(CentroArea::Objetivo),
 
                         carga: None,
@@ -3901,7 +3975,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -4441,7 +4517,9 @@ mod tests {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
             },
         );
         let jugador = mundo.engendrar_def(
@@ -4722,7 +4800,9 @@ mod tests {
                     cuesta_cantidad: 0,
                     cuesta_item: None,
                     cuesta_item_cantidad: 0,
-                    admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                    politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
             },
         );
         mundo.items.insert(
@@ -4921,7 +5001,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 3,
@@ -5076,7 +5158,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -5254,7 +5338,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -5396,7 +5482,9 @@ mod tests {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, });
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        });
         torreta.cooldown = 10;
         let jugador = mundo.engendrar_def(
             Pos::desde_celda(0, 0),
@@ -5468,7 +5556,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -5557,7 +5647,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     rumbo: 0,
                     cooldown: 0,
@@ -5876,7 +5968,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["blanco".into()],
@@ -5951,7 +6045,9 @@ mod tests {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["blanco_a".into(), "blanco_b".into()],
@@ -6539,6 +6635,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let mut torreta = torreta_prueba(8192);
         if let Some(ataque) = torreta.ataque.as_mut() {
@@ -6906,6 +7003,7 @@ mod tests {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         let mut torreta = torreta_prueba(8192);
         if let Some(ataque) = torreta.ataque.as_mut() {
@@ -7002,8 +7100,269 @@ mod tests {
         sin_disparo.paso(&[orden()]);
         assert!(sin_disparo.proyectiles().is_empty(), "sin flechas no sale");
     }
-}
+    fn torreta_apoyo_aliados(instantaneo: bool, proyectil: Option<&str>) -> crate::mundo::Torreta {
+        let mut torreta = torreta_prueba(8192);
+        let ataque = torreta.ataque.as_mut().expect("ataque");
+        ataque.id = "apoyo".into();
+        ataque.danio = 0;
+        ataque.politica_blanco = crate::mundo::PoliticaBlanco::Aliados;
+        ataque.efectos = vec![crate::mundo::EfectoDef {
+            id: "curacion".into(),
+            grupo: None,
+            grupo_tope: None,
+            duracion_ticks: 1,
+            cada_ticks: 1,
+            inmediato: true,
+            ops: vec![crate::mundo::EfectoOp::Cura { cantidad: 4 }],
+            modificadores: Vec::new(),
+        }];
+        if instantaneo {
+            ataque.tipo = crate::mundo::TipoAtaque::Instantaneo;
+            ataque.proyectil = None;
+            ataque.colision = crate::mundo::Colision::SoloObjetivo;
+        } else {
+            ataque.tipo = crate::mundo::TipoAtaque::Proyectil;
+            ataque.proyectil = proyectil.map(str::to_string);
+            ataque.colision = crate::mundo::Colision::Todo;
+        }
+        torreta
+    }
 
+    #[test]
+    fn catalogo_y_preparar_ataque_de_apoyo_usan_politica_aliados() {
+        let mut mundo = Mundo::nuevo(7);
+        let actor = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "sanador",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(10),
+                hp_max: Some(10),
+                torretas: vec![torreta_apoyo_aliados(true, None)],
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let aliado = mundo.engendrar_def(
+            Pos::centro_celda(2, 0),
+            (0, 0),
+            "aliado",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(5),
+                hp_max: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let enemigo = mundo.engendrar_def(
+            Pos::centro_celda(4, 0),
+            (0, 0),
+            "enemigo",
+            crate::Cuerpo {
+                bando: Some("rojo".into()),
+                hp: Some(5),
+                hp_max: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let ofertas = catalogo_de_actor(&mundo, actor);
+        assert!(
+            ofertas
+                .iter()
+                .any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == aliado)),
+            "la política aliados ofrece al aliado aunque el ataque no dañe: {ofertas:?}"
+        );
+        assert!(
+            !ofertas
+                .iter()
+                .any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == enemigo)),
+            "la política aliados no ofrece al enemigo"
+        );
+        assert!(
+            !ofertas
+                .iter()
+                .any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == actor)),
+            "el actor no se ofrece como blanco de sí mismo"
+        );
+        let cap = propio_de(&mundo, actor)
+            .expect("propio")
+            .capacidades
+            .into_iter()
+            .find(|c| c.id == "torreta:0")
+            .expect("capacidad");
+        assert_eq!(cap.politica_blanco, crate::mundo::PoliticaBlanco::Aliados);
+
+        assert_eq!(
+            preparar_ataque(&mut mundo, actor, enemigo),
+            Err("sin_progreso"),
+            "preparar ataque directo revalida la política"
+        );
+        assert_eq!(
+            preparar_ataque(&mut mundo, actor, aliado),
+            Ok(None),
+            "el ataque instantáneo de apoyo cura y no devuelve orden"
+        );
+        let hp = |id| {
+            mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == id)
+                .and_then(|e| e.hp)
+        };
+        assert_eq!(hp(aliado), Some(9), "el ataque manual de apoyo cura 4");
+        assert_eq!(hp(actor), Some(10), "el dueño queda excluido");
+        assert_eq!(hp(enemigo), Some(5), "el enemigo queda intacto");
+    }
+
+    #[test]
+    fn catalogo_ofrece_proyectil_de_apoyo_con_efectos_y_sin_danio() {
+        let plantilla = crate::ProyectilDef {
+            hereda_velocidad: 0,
+            id: "dardo_cura".into(),
+            vel: 1024,
+            vel_inicial: None,
+            acel: 0,
+            ttl: 30,
+            danio: 0,
+            canal: None,
+            radio: 64,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            al_expirar: None,
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            efectos: vec![crate::mundo::EfectoDef {
+                id: "curacion".into(),
+                grupo: None,
+                grupo_tope: None,
+                duracion_ticks: 1,
+                cada_ticks: 1,
+                inmediato: true,
+                ops: vec![crate::mundo::EfectoOp::Cura { cantidad: 4 }],
+                modificadores: Vec::new(),
+            }],
+        };
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla]);
+        let actor = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "sanador",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(10),
+                hp_max: Some(10),
+                torretas: vec![torreta_apoyo_aliados(false, Some("dardo_cura"))],
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let aliado = mundo.engendrar_def(
+            Pos::centro_celda(2, 0),
+            (0, 0),
+            "aliado",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(5),
+                hp_max: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let _enemigo = mundo.engendrar_def(
+            Pos::centro_celda(4, 1),
+            (0, 0),
+            "enemigo",
+            crate::Cuerpo {
+                bando: Some("rojo".into()),
+                hp: Some(5),
+                hp_max: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let ofertas = catalogo_de_actor(&mundo, actor);
+        assert!(
+            ofertas
+                .iter()
+                .any(|o| matches!(&o.accion, Accion::Atacar { objetivo, .. } if *objetivo == aliado)),
+            "un proyectil de solo efectos sigue siendo oferta de apoyo: {ofertas:?}"
+        );
+        assert!(
+            matches!(
+                preparar_ataque(&mut mundo, actor, aliado),
+                Ok(Some(Orden::DisparoDirigido { .. }))
+            ),
+            "preparar el proyectil de apoyo devuelve la orden de disparo"
+        );
+    }
+
+    #[test]
+    fn mejor_oferta_puntua_curacion_de_apoyo_por_vida_faltante() {
+        let soporte = |mundo: &mut Mundo, hp_herido: i32| {
+            let actor = mundo.engendrar_def(
+                Pos::centro_celda(0, 0),
+                (0, 0),
+                "sanador",
+                crate::Cuerpo {
+                    bando: Some("azul".into()),
+                    hp: Some(10),
+                    hp_max: Some(10),
+                    torretas: vec![torreta_apoyo_aliados(true, None)],
+                    utilidad: Some(crate::mundo::Utilidad {
+                        pesos: crate::mundo::Pesos {
+                            dano: 0,
+                            cercania: 0,
+                            vida: 1,
+                        },
+                        verbo: Some("atacar".into()),
+                    }),
+                    ..crate::Cuerpo::nuevo()
+                },
+            );
+            let herido = mundo.engendrar_def(
+                Pos::centro_celda(3, 0),
+                (0, 0),
+                "aliado_herido",
+                crate::Cuerpo {
+                    bando: Some("azul".into()),
+                    hp: Some(hp_herido),
+                    hp_max: Some(10),
+                    ..crate::Cuerpo::nuevo()
+                },
+            );
+            let lleno = mundo.engendrar_def(
+                Pos::centro_celda(1, 0),
+                (0, 0),
+                "aliado_lleno",
+                crate::Cuerpo {
+                    bando: Some("azul".into()),
+                    hp: Some(10),
+                    hp_max: Some(10),
+                    ..crate::Cuerpo::nuevo()
+                },
+            );
+            (actor, herido, lleno)
+        };
+        let mut mundo = Mundo::nuevo(7);
+        let (actor, herido, lleno) = soporte(&mut mundo, 5);
+        let oferta = mejor_oferta(&mundo, actor).expect("hay oferta de apoyo");
+        assert!(
+            matches!(oferta.accion, Accion::Atacar { objetivo, .. } if objetivo == herido),
+            "vida premia al aliado herido sobre el lleno: {oferta:?}"
+        );
+        assert_ne!(herido, lleno);
+
+        let mut mundo = Mundo::nuevo(7);
+        let (actor, _herido, _lleno) = soporte(&mut mundo, 10);
+        assert!(
+            mejor_oferta(&mundo, actor).is_none(),
+            "sin vida faltante la curación vale 0 y no elige ataque de apoyo"
+        );
+    }
+
+}
 #[cfg(test)]
 mod tests_debug {
     use super::*;
@@ -7263,6 +7622,7 @@ mod tests_debug {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            efectos: Vec::new(),
         }]);
         // Genera el cuerpo ANTES de adoptar baseline.
         let jugador = mundo.engendrar_def(crate::Pos::new(1000, 1000), (0, 0), "jugador", crate::Cuerpo {
@@ -7321,6 +7681,8 @@ mod tests_ejes_bloqueo {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+
+            efectos: Vec::new(),
         }
     }
 
@@ -7348,9 +7710,8 @@ mod tests_ejes_bloqueo {
                 cuesta_cantidad: 0,
                 cuesta_item: None,
                 cuesta_item_cantidad: 0,
-                admite_mismo_bando: false,
-                efectos: Vec::new(),
-                solo_mismo_bando: false,
+                politica_blanco: Default::default(), efectos: Vec::new(),
+
             }),
             objetivo: None,
             rumbo: 0,

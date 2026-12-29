@@ -643,6 +643,9 @@ struct ProyectilJson {
     /// Daño a la celda que detiene el proyectil.
     #[serde(default)]
     al_impactar: Option<crate::mundo::DanioCelda>,
+    /// Efectos aplicados al cuerpo impactado (curación/daño/buffs).
+    #[serde(default)]
+    efectos: Vec<crate::mundo::EfectoDef>,
 }
 
 fn radio_proy_de_def() -> i32 {
@@ -2572,6 +2575,11 @@ fn armar_proyectil(
             vars_casilla,
         )?;
     }
+    validar_efectos(
+        id_juego,
+        &format!("proyectil '{}' `efectos`", d.id),
+        &d.efectos,
+    )?;
     Ok(ProyectilDef {
         id: d.id,
         vel: d.vel,
@@ -2592,6 +2600,7 @@ fn armar_proyectil(
         dispersion_angulo: d.dispersion_angulo,
         dispersion_escala_var: d.dispersion_escala_var,
         al_impactar: d.al_impactar,
+        efectos: d.efectos,
     })
 }
 
@@ -2816,6 +2825,18 @@ fn validar_efectos(
                 efecto.id
             );
         }
+        if efecto.inmediato {
+            ensure!(
+                !efecto.ops.is_empty(),
+                "{id_juego}: {qué} efecto `{}` `inmediato` sin `ops` (no hace nada)",
+                efecto.id
+            );
+            ensure!(
+                efecto.modificadores.is_empty(),
+                "{id_juego}: {qué} efecto `{}` `inmediato` con `modificadores` (los modificadores son estado temporal)",
+                efecto.id
+            );
+        }
         for op in &efecto.ops {
             match op {
                 crate::mundo::EfectoOp::Dano { cantidad, canal } => {
@@ -2924,15 +2945,6 @@ fn validar_ataque(
         "{qué}: `dominios_ataque` vacío (omite el campo para dañar todo dominio)"
     );
     validar_efectos(id_juego, &format!("{qué}: `ataque`"), &ataque.efectos)?;
-    ensure!(
-        ataque.efectos.is_empty() || ataque.area.is_none(),
-        "{qué}: `efectos` directo no se combina con `area` (declara los efectos en el área)"
-    );
-    ensure!(
-        !ataque.solo_mismo_bando
-            || (ataque.tipo == crate::mundo::TipoAtaque::Instantaneo && ataque.area.is_none()),
-        "{qué}: `solo_mismo_bando` solo se admite en ataques instantáneos sin `area`"
-    );
     if let Some(carga) = &ataque.carga {
         ensure!(
             carga.ticks_lleno >= 1,
@@ -2995,7 +3007,7 @@ fn validar_ataque(
         crate::mundo::TipoAtaque::Proyectil => {
             ensure!(
                 ataque.efectos.is_empty(),
-                "{qué}: `ataque.efectos` es del golpe instantáneo directo (el proyectil lleva efectos en `al_expirar`)"
+                "{qué}: `ataque.efectos` es del golpe instantáneo directo; el proyectil declara sus efectos de impacto en `proyectiles[].efectos` y los de área en `al_expirar.efectos`"
             );
             let Some(proyectil) = &ataque.proyectil else {
                 bail!("{qué}: `ataque` de tipo proyectil requiere `proyectil`");
@@ -5448,7 +5460,9 @@ mod pruebas {
                         cuesta_cantidad: 0,
                         cuesta_item: None,
                         cuesta_item_cantidad: 0,
-                        admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, }),
+                        politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        }),
                     objetivo: None,
                     cuando: None,
                     auto: true,
@@ -6844,9 +6858,11 @@ mod pruebas {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
         validar_ataque("x", "prueba", &base, &plantillas, &HashSet::new()).expect("instantáneo válido");
-        let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, admite_mismo_bando: None };
+        let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None };
 
         let sin_centro = AtaqueDef {
             area: Some(area.clone()),
@@ -6885,7 +6901,7 @@ mod pruebas {
     }
 
     #[test]
-    fn el_faro_valida_solo_mismo_bando_y_efectos_directos() {
+    fn el_faro_valida_politica_de_bando_y_efectos_directos() {
         use crate::mundo::{AtaqueDef, CentroArea, Colision, EfectoDef, EfectoOp, ImpactoArea, TipoAtaque};
         let plantillas = HashSet::new();
         let base = AtaqueDef {
@@ -6906,9 +6922,9 @@ mod pruebas {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false,
-            solo_mismo_bando: true,
+            politica_blanco: crate::mundo::PoliticaBlanco::Aliados,
             efectos: vec![EfectoDef {
+                inmediato: false,
                 id: "reparacion".into(),
                 grupo: None,
                 grupo_tope: None,
@@ -6925,7 +6941,7 @@ mod pruebas {
         en_proyectil.proyectil = Some("bala".into());
         assert!(
             validar_ataque("x", "prueba", &en_proyectil, &plantillas, &HashSet::new()).is_err(),
-            "solo_mismo_bando no vale en proyectil"
+            "un ataque de proyectil no lleva efectos directos"
         );
         let mut con_area = base.clone();
         con_area.area = Some(ImpactoArea {
@@ -6934,15 +6950,13 @@ mod pruebas {
             celdas: None,
             falloff: None,
             dominios_ataque: None,
-            admite_mismo_bando: None,
+            politica_blanco: None,
             efectos: base.efectos.clone(),
             bloquea: false,
         });
         con_area.centro = Some(CentroArea::Objetivo);
-        assert!(
-            validar_ataque("x", "prueba", &con_area, &plantillas, &HashSet::new()).is_err(),
-            "efectos directos y area no se combinan"
-        );
+        validar_ataque("x", "prueba", &con_area, &plantillas, &HashSet::new())
+            .expect("efectos directos y área son ejes separados y coexisten");
     }
 
     #[test]
@@ -6968,7 +6982,9 @@ mod pruebas {
             cuesta_cantidad: 0,
             cuesta_item: None,
             cuesta_item_cantidad: 0,
-            admite_mismo_bando: false, efectos: Vec::new(), solo_mismo_bando: false, };
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+        };
         let mut ataque = base.clone();
         ataque.carga = Some(CargaDef {
             ticks_lleno: 0,
@@ -7091,6 +7107,7 @@ mod pruebas {
         // y muere mezclado con `punto_llegada` (manda el disco).
         use crate::mundo::Colision;
         let base = || ProyectilJson {
+            efectos: Vec::new(),
             id: "perdigon".into(),
             vel: 2048,
             vel_inicial: None,
@@ -7138,6 +7155,7 @@ mod pruebas {
         use crate::mundo::{Colision, DanioCelda, FalloffArea, ImpactoArea};
         let vars = HashSet::from(["vida".to_string()]);
         let base = || ProyectilJson {
+            efectos: Vec::new(),
             id: "bala".into(),
             vel: 1024,
             vel_inicial: None,
@@ -7206,7 +7224,7 @@ mod pruebas {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         });
         assert!(
             armar_proyectil("lab", area.clone(), &vars).is_ok(),
@@ -7235,7 +7253,7 @@ mod pruebas {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         });
         assert!(
             armar_proyectil("lab", negativo, &vars).is_err(),
@@ -7254,7 +7272,7 @@ mod pruebas {
             efectos: vec![],
         
             bloquea: false,
-            admite_mismo_bando: None,
+            politica_blanco: None,
         });
         assert!(
             armar_proyectil("lab", con_falloff.clone(), &vars).is_err(),
@@ -7788,6 +7806,7 @@ mod pruebas {
     fn el_faro_valida_hereda_velocidad() {
         use crate::mundo::Colision;
         let base = || ProyectilJson {
+            efectos: Vec::new(),
             id: "bala".into(),
             vel: 1024,
             vel_inicial: None,
@@ -8143,6 +8162,11 @@ mod pruebas {
                             serde_json::json!(1),
                             "todo efecto canónico rechaza `grupo` vacío"
                         );
+                        assert_eq!(
+                            props["inmediato"]["type"],
+                            serde_json::json!("boolean"),
+                            "todo efecto canónico declara `inmediato`"
+                        );
                         let one_of = props["ops"]["items"]["oneOf"]
                             .as_array()
                             .expect("el efecto canónico condiciona `ops` por tipo");
@@ -8251,6 +8275,123 @@ mod pruebas {
             schema["$defs"]["accionVarEvento"]["properties"]["scope"].is_object(),
             "eventos admite add_var con scope propio"
         );
+        assert!(
+            schema["$defs"]["efecto"]["properties"]["inmediato"].is_object(),
+            "el EfectoDef canónico declara `inmediato`"
+        );
+        let ataque_torreta = &schema["$defs"]["torreta"]["properties"]["ataque"]["properties"];
+        assert_eq!(
+            ataque_torreta["politica_blanco"]["enum"],
+            serde_json::json!(["hostiles", "aliados", "todos"]),
+            "el ataque declara la política única de blanco"
+        );
+        assert!(ataque_torreta.get("admite_mismo_bando").is_none());
+        assert!(ataque_torreta.get("solo_mismo_bando").is_none());
+        assert_eq!(
+            ataque_torreta["area"]["properties"]["politica_blanco"]["enum"],
+            serde_json::json!(["hostiles", "aliados", "todos"]),
+            "el override de área declara la política única"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["efectos"].is_object(),
+            "las plantillas de proyectil declaran sus efectos de impacto"
+        );
+    }
+
+    #[test]
+    fn efecto_inmediato_rechaza_ops_vacias_y_modificadores() {
+        use crate::mundo::EfectoDef;
+        let parsear = |valor: serde_json::Value| -> EfectoDef {
+            serde_json::from_value(valor).expect("EfectoDef válido")
+        };
+        let valido = parsear(serde_json::json!({
+            "id": "curar_ya",
+            "duracion_ticks": 1,
+            "inmediato": true,
+            "ops": [{ "tipo": "cura", "cantidad": 2 }]
+        }));
+        validar_efectos("x", "prueba", &[valido]).expect("inmediato con ops es válido");
+
+        let sin_ops = parsear(serde_json::json!({
+            "id": "vacio",
+            "duracion_ticks": 1,
+            "inmediato": true
+        }));
+        let error = validar_efectos("x", "prueba", &[sin_ops]).unwrap_err();
+        assert!(
+            error.to_string().contains("inmediato") && error.to_string().contains("ops"),
+            "{error}"
+        );
+
+        let con_mods = parsear(serde_json::json!({
+            "id": "no_instantaneo",
+            "duracion_ticks": 1,
+            "inmediato": true,
+            "ops": [{ "tipo": "cura", "cantidad": 2 }],
+            "modificadores": [{ "stat": "vel_max", "op": "add", "valor": 10 }]
+        }));
+        let error = validar_efectos("x", "prueba", &[con_mods]).unwrap_err();
+        assert!(
+            error.to_string().contains("modificadores"),
+            "un modificador exige estado temporal: {error}"
+        );
+    }
+
+    #[test]
+    fn armar_proyectil_valida_efectos_de_impacto_y_area_solo_efectos() {
+        use crate::mundo::Colision;
+        let base = || ProyectilJson {
+            id: "dardo".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 20,
+            danio: 0,
+            canal: None,
+            radio: 64,
+            guiado: None,
+            fric: 0,
+            colision: Colision::Todo,
+            al_expirar: None,
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            efectos: vec![serde_json::from_value(serde_json::json!({
+                "id": "curar",
+                "duracion_ticks": 1,
+                "inmediato": true,
+                "ops": [{ "tipo": "cura", "cantidad": 3 }]
+            })).unwrap()],
+        };
+        let vars = HashSet::new();
+        let def = armar_proyectil("lab", base(), &vars).expect("proyectil de curación válido");
+        assert_eq!(def.danio, 0);
+        assert_eq!(def.efectos.len(), 1);
+        assert!(def.efectos[0].inmediato);
+
+        let mut invalido = base();
+        invalido.efectos[0].ops.clear();
+        let error = armar_proyectil("lab", invalido, &vars).unwrap_err();
+        assert!(error.to_string().contains("inmediato"), "{error}");
+
+        let mut solo_area = base();
+        solo_area.efectos.clear();
+        solo_area.al_expirar = Some(serde_json::from_value(serde_json::json!({
+            "radio": 1024,
+            "danio": 0,
+            "efectos": [{
+                "id": "aura",
+                "duracion_ticks": 4,
+                "cada_ticks": 2,
+                "ops": [{ "tipo": "cura", "cantidad": 1 }]
+            }]
+        })).unwrap());
+        armar_proyectil("lab", solo_area, &vars)
+            .expect("un área con danio 0 y solo efectos es válida");
     }
 }
 

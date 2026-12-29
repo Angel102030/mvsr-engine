@@ -656,8 +656,7 @@ impl Mundo {
                                         continue;
                                     }
                                     if !self.admite_bando_ataque(
-                                        ataque.solo_mismo_bando,
-                                        ataque.admite_mismo_bando,
+                                        ataque.politica_blanco,
                                         origen.bando.as_deref(),
                                         e.bando.as_deref(),
                                     ) || !admite_dominio_ataque(
@@ -708,9 +707,9 @@ impl Mundo {
                                         if area.dominios_ataque.is_none() {
                                             area.dominios_ataque = ataque.dominios_ataque.clone();
                                         }
-                                        if area.admite_mismo_bando.is_none() {
-                                            area.admite_mismo_bando =
-                                                Some(ataque.admite_mismo_bando);
+                                        if area.politica_blanco.is_none() {
+                                            area.politica_blanco =
+                                                Some(ataque.politica_blanco);
                                         }
                                         (area, ataque.centro.unwrap_or_default())
                                     });
@@ -870,7 +869,8 @@ impl Mundo {
                                 bando_dueño: origen.bando.clone(),
                                 target: None,
                                 dominios_ataque: None,
-                                admite_mismo_bando: false,
+                                politica_blanco: PoliticaBlanco::Hostiles,
+                                efectos: plantilla.efectos.clone(),
                                 destino,
                             });
                             self.emitir_hecho(Hecho::Disparo { tirador: *id });
@@ -1091,7 +1091,7 @@ impl Mundo {
                     en,
                     self_id,
                     claves.equipo_de_indice(i),
-                    false,
+                    PoliticaBlanco::Hostiles,
                     Some(claves),
                     origen,
                     radio,
@@ -1203,7 +1203,7 @@ impl Mundo {
                     &percibe.en,
                     self_id,
                     claves.equipo_de_indice(i),
-                    false,
+                    PoliticaBlanco::Hostiles,
                     Some(claves),
                     origen,
                     radio_percibe,
@@ -2167,8 +2167,7 @@ impl Mundo {
                                         e.dominios,
                                     )
                                     && admite_bando_ataque_ids(
-                                        ataque.solo_mismo_bando,
-                                        ataque.admite_mismo_bando,
+                                        ataque.politica_blanco,
                                         equipo_id_origen,
                                         claves
                                             .equipo_ids
@@ -2309,8 +2308,7 @@ impl Mundo {
                                                 en,
                                                 cuerpo_id,
                                                 equipo_origen,
-                                                ataque.solo_mismo_bando,
-                                                ataque.admite_mismo_bando,
+                                                ataque.politica_blanco,
                                                 Some(claves),
                                                 (nac.x, nac.y),
                                                 radio_efectivo,
@@ -2442,9 +2440,9 @@ impl Mundo {
                                                         .danio_con_carga(carga_tiro, ataque.danio),
                                                     ataque.canal.clone(),
                                                     ataque.area.clone().map(|mut area| {
-                                                        if area.admite_mismo_bando.is_none() {
-                                                            area.admite_mismo_bando =
-                                                                Some(ataque.admite_mismo_bando);
+                                                        if area.politica_blanco.is_none() {
+                                                            area.politica_blanco =
+                                                                Some(ataque.politica_blanco);
                                                         }
                                                         (area, ataque.centro.unwrap_or_default())
                                                     }),
@@ -2999,7 +2997,9 @@ impl Mundo {
             );
             let empuje = ataque_ref.map_or(0, |ataque| ataque.empuje_tirador);
             let dominios_ataque = ataque_ref.and_then(|ataque| ataque.dominios_ataque);
-            let admite_mismo_bando = ataque_ref.is_some_and(|ataque| ataque.admite_mismo_bando);
+            let politica_blanco = ataque_ref
+                .map(|ataque| ataque.politica_blanco)
+                .unwrap_or(PoliticaBlanco::Hostiles);
             let cadencia_cobro = ataque_ref.map(|ataque| ataque.cadencia);
             let coste = ataque_ref
                 .map(|ataque| crate::mundo::CosteDisparo::de(ataque))
@@ -3136,7 +3136,8 @@ impl Mundo {
                 bando_dueño,
                 target,
                 dominios_ataque,
-                admite_mismo_bando,
+                politica_blanco,
+                efectos: plantilla.efectos.clone(),
                 destino: destino_punto,
             });
             aplicar_empuje(self, dueño, dir, empuje);
@@ -3373,8 +3374,7 @@ impl Mundo {
                         continue;
                     }
                     if !self.admite_bando_ataque(
-                        false,
-                        proyectil.admite_mismo_bando,
+                        proyectil.politica_blanco,
                         bando_dueño,
                         entidad.bando.as_deref(),
                     ) {
@@ -3476,16 +3476,25 @@ impl Mundo {
 
         let mut danio: HashMap<usize, i32> = HashMap::new();
         let mut agresor: HashMap<usize, Option<Id>> = HashMap::new();
+        let mut impactos_efectos: Vec<(Id, Vec<EfectoDef>, Option<Id>)> = Vec::new();
         let mut proyectiles_destruidos: HashSet<usize> = HashSet::new();
         for (p_idx, e_idx, _) in impactos {
             // El hecho se emite una vez por impacto; el agresor del
             // desenlace (si muere) es el primero del tick, no el último
             // azaroso de un mapa.
-            let (agresor_id, cantidad, tipo) = {
+            let (agresor_id, cantidad, tipo, efectos) = {
                 let proyectil = &self.proyectiles[p_idx];
-                (proyectil.dueño, proyectil.danio, proyectil.canal.clone())
+                (
+                    proyectil.dueño,
+                    proyectil.danio,
+                    proyectil.canal.clone(),
+                    proyectil.efectos.clone(),
+                )
             };
             let victima = self.entidades[e_idx].id;
+            if !efectos.is_empty() {
+                impactos_efectos.push((victima, efectos, agresor_id));
+            }
             // Misma puerta que instantáneo/área/cron: resistencias y
             // capas ordenadas se resuelven por impacto antes de acumular.
             let cantidad = self.resolver_golpe(e_idx, cantidad, tipo.as_deref());
@@ -3519,7 +3528,7 @@ impl Mundo {
             Option<String>,
             ImpactoArea,
             Option<String>,
-            bool,
+            PoliticaBlanco,
         )> = Vec::new();
         for (idx, proyectil) in self.proyectiles.iter().enumerate() {
             if proyectiles_destruidos.contains(&idx) {
@@ -3554,9 +3563,9 @@ impl Mundo {
                     proyectil.pos
                 };
                 indices_explosion.push(idx);
-                let admite_mismo_bando = area
-                    .admite_mismo_bando
-                    .unwrap_or(proyectil.admite_mismo_bando);
+                let politica_blanco = area
+                    .politica_blanco
+                    .unwrap_or(proyectil.politica_blanco);
                 let bando_dueño = proyectil.bando_dueño.clone().or_else(|| {
                     proyectil.dueño.and_then(|id| {
                         self.indice_por_id(id)
@@ -3570,7 +3579,7 @@ impl Mundo {
                     bando_dueño,
                     area,
                     plantilla.canal.clone(),
-                    admite_mismo_bando,
+                    politica_blanco,
                 ));
             }
         }
@@ -3640,10 +3649,21 @@ impl Mundo {
         for (pos, drops) in botines {
             self.soltar_drops(pos, &drops);
         }
+        // Efectos de impacto directo del proyectil: se aplican al cuerpo
+        // que sigue vivo tras el daño (cura, HoT/DoT, buffs). El área de
+        // `al_expirar` es un eje aparte con sus propios `efectos`.
+        for (victima, efectos, agresor) in impactos_efectos {
+            if self.indice_por_id(victima).is_none() {
+                continue;
+            }
+            for efecto in &efectos {
+                self.aplicar_efecto(victima, efecto, agresor);
+            }
+        }
 
         // después de los impactos para no mezclar índices de muertos.
         let mut rejilla_area: Option<RejillaArea> = None;
-        for (centro, dueño, bando_dueño, area, tipo, admite_mismo_bando) in explosiones {
+        for (centro, dueño, bando_dueño, area, tipo, politica_blanco) in explosiones {
             let rehacer = rejilla_area.as_ref().is_none_or(|r| {
                 r.entidades_len != self.entidades.len() || r.siguiente_id != self.siguiente_id
             });
@@ -3662,7 +3682,7 @@ impl Mundo {
                 bando_dueño,
                 &area.efectos,
                 area.bloquea,
-                admite_mismo_bando,
+                politica_blanco,
                 rejilla_area.as_ref(),
             );
         }
