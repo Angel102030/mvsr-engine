@@ -250,8 +250,8 @@ impl Mapa {
                 linea.chars().count(),
                 linea
             );
-            for glifo in linea.chars() {
-                let solida = bloquea.contains(&glifo);
+            for caracter in linea.chars() {
+                let solida = bloquea.contains(&caracter);
                 ids.push(if solida { 1 } else { 0 });
                 celdas.push(solida);
             }
@@ -1127,7 +1127,7 @@ mod pruebas {
 
     #[test]
     fn chars_multibyte_cuentan_bien() {
-        // Un glifo ancho vale una celda: `chars` ya lo garantiza.
+        // Un carácter ancho vale una celda: `chars` ya lo garantiza.
         let mapa = Mapa::desde_texto("░░█\n░░░\n", "█").unwrap();
         assert!(mapa.es_solida(2, 0));
         assert!(!mapa.es_solida(1, 0));

@@ -66,9 +66,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [220, 220, 220],
         "pos": [2560, 2560],
         "vel": [0, 0],
         "vel_max": 1024,

@@ -51,7 +51,6 @@
     "entities": [
       {
         "id": "humano_azul",
-        "name": "Caza humano (azul)",
         "pos": [
           4608,
           8704
@@ -138,7 +137,6 @@
       },
       {
         "id": "caza_azul",
-        "name": "Caza bot azul",
         "pos": [
           4608,
           20992
@@ -225,7 +223,6 @@
       },
       {
         "id": "caza_rojo",
-        "name": "Caza bot rojo",
         "pos": [
           60928,
           20992
@@ -312,7 +309,6 @@
       },
       {
         "id": "aa_azul",
-        "name": "AA azul",
         "pos": [
           6656,
           37376
@@ -354,7 +350,6 @@
       },
       {
         "id": "aa_rojo",
-        "name": "AA rojo",
         "pos": [
           58880,
           37376
@@ -400,7 +395,6 @@
   "plantillas": [
     {
       "id": "señuelo_azul",
-      "name": "Señuelo azul",
       "pos": [
         0,
         0
@@ -425,7 +419,6 @@
     },
     {
       "id": "señuelo_rojo",
-      "name": "Señuelo rojo",
       "pos": [
         0,
         0

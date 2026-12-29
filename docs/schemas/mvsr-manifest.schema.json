@@ -41,15 +41,6 @@
       "minimum": 0,
       "default": 0
     },
-    "pack_frontend": {
-      "type": "string",
-      "description": "Pack sidecar de presentación para clientes (rutas de sprites/atlas). Ausente = el cliente no tiene pack para este juego."
-    },
-    "vista_entidades_globales": {
-      "type": "boolean",
-      "default": false,
-      "description": "Opt-in de vista: publicar entidades y proyectiles fuera del cuadrado de celdas `radio` (las celdas siguen acotadas por radio para interacción/FOV). Para labs de mapas enormes con terreno en chunks; no cambia simulación ni motor."
-    },
     "capas_z": {
       "type": "boolean",
       "default": false,
@@ -130,15 +121,6 @@
             "type": "integer",
             "minimum": 0,
             "description": "Coste de vista al cruzar la celda (visión atenuada); ausente = 0 si ve. Un tile sólido sin coste sigue bloqueando por `ve`."
-          },
-          "gfx": {
-            "type": "string",
-            "description": "Sprite de presentación de la celda (ruta relativa al manifiesto); el driver lo pinta por celda y cae al color si falta. Metadato de presentación: el motor no lo interpreta."
-          },
-          "gfx_trans": {
-            "type": "object",
-            "additionalProperties": { "type": "string" },
-            "description": "Sprites de transición de autotiling por clase vecina (ruta relativa al manifiesto); el driver elige la pieza de borde cuando un vecino es de otra clase. Metadato de presentación."
           },
           "resistencias": {
             "type": "object",
@@ -279,18 +261,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "Nombre de presentación; el id es la clave del catálogo."
-          },
-          "symbol": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1,
-            "default": "%",
-            "description": "Glifo de respaldo."
-          },
-          "color": {
-            "type": "string",
-            "description": "Nombre de color de `ColorName`."
+            "description": "Nombre del ítem; el id es la clave del catálogo."
           },
           "description": {
             "type": "string",
@@ -490,7 +461,7 @@
           "_comentario": {}
         }
       },
-      "description": "Ítems de MVS-R: modelo propio y cerrado (name, symbol, color, description, heal, give_vars, tags, modificadores, capas, ataque, uso, efecto, usar_cerca_defs, usar_cerca_radio, dimensiones, _comentario). Los campos de otros modelos (slot, bonos, capacidad_extra, effect, zone, produce) no se aceptan; el faro los rechaza."
+      "description": "Ítems de MVS-R: modelo propio y cerrado (name, description, heal, give_vars, tags, modificadores, capas, ataque, uso, efecto, usar_cerca_defs, usar_cerca_radio, dimensiones, _comentario). Los campos de otros modelos (slot, bonos, capacidad_extra, effect, zone, produce) no se aceptan; el faro los rechaza."
     },
     "proyectiles": {
       "type": "array",
@@ -504,9 +475,6 @@
         ],
         "properties": {
           "id": {
-            "type": "string"
-          },
-          "gfx": {
             "type": "string"
           },
           "vel": {
@@ -658,13 +626,6 @@
         }
       },
       "description": "Plantillas de proyectiles. Opcional; ausente = no hay proyectiles declarados."
-    },
-    "sprites": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      },
-      "description": "Tiles del mapa (wall/floor) y otros sprites del juego: nombre -> ruta relativa a la raíz del contenido (ej. gfx/wall.png). Opcional; ausente = fallback ASCII."
     },
     "solidos": {
       "type": "string",
@@ -1244,28 +1205,6 @@
                 "default": 1,
                 "description": "Masa para el reparto del empuje por solape: en un par, la parte que mueve cada cuerpo es proporcional a la masa del otro (masas iguales = mitad/mitad; `anclado` recibe 0). El faro rechaza <= 0."
               },
-              "gfx": {
-                "type": "string",
-                "description": "Sprite del def, ruta relativa a la raíz del contenido (ej. gfx/ogro.png). Opcional; ausente = glifo ASCII."
-              },
-              "gfx_torreta": {
-                "type": "string",
-                "description": "Sprite de la capa de torreta; el cliente lo dibuja rotado por el rumbo de cada punto de disparo sobre el casco."
-              },
-              "gfx_animacion": {
-                "type": "object",
-                "required": ["frames"],
-                "additionalProperties": false,
-                "properties": {
-                  "frames": { "type": "integer", "minimum": 1 },
-                  "fps": { "type": "number", "minimum": 0 }
-                },
-                "description": "Animación por frames del sprite del def (`frames` y `fps` opcional, default 6)."
-              },
-              "name": {
-                "type": "string",
-                "description": "Nombre de presentación; el panel/driver lo muestra en vez del id. Ausente = id."
-              },
               "bando": {
                 "type": "string",
                 "description": "Bando declarado; debe existir en `stocks`. Ausente = sin equipo."
@@ -1291,19 +1230,6 @@
                   }
                 },
                 "description": "Recetas de producción."
-              },
-              "symbol": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1,
-                "description": "Glifo de presentación del def. Viaja con `color`."
-              },
-              "color": {
-                "type": "array",
-                "items": { "type": "integer", "minimum": 0, "maximum": 255 },
-                "minItems": 3,
-                "maxItems": 3,
-                "description": "Color RGB opaco del glifo. Viaja con `symbol`."
               },
               "vars": {
                 "type": "object",
@@ -1404,13 +1330,6 @@
         "items": { "type": "string", "minLength": 1 }
       }
     },
-    "hud_vars": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Variables declaradas en `vars` que el HUD pinta (en el orden dado). Sin esto el HUD no cambia."
-    },
     "modificadores_globales": {
       "type": "array",
       "minItems": 1,
@@ -1480,8 +1399,6 @@
           "pos": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
           "capa": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Capa de nacimiento de la plantilla (solo con `capas_z`); ausente = default del modo al engendrar." },
           "cruza_capas": { "type": "boolean", "default": false, "description": "Puede cruzar capas por bordes no sellados sin conector (solo con `capas_z`)." },
-          "gfx": { "type": "string" },
-          "gfx_torreta": { "type": "string", "description": "Sprite de la capa de torreta; el cliente lo dibuja rotado por el rumbo de cada punto de disparo sobre el casco." },
           "genera": {
             "type": "object",
             "required": ["stock", "cantidad", "cada"],
@@ -1494,24 +1411,8 @@
             "additionalProperties": false,
             "description": "Generación pasiva: cada `cada` ticks el cuerpo abona `cantidad` al stock `stock` de su bando. El motor la tickea; el acumulador viaja en el save (v41)."
           },
-          "gfx_animacion": {
-            "type": "object",
-            "required": ["frames"],
-            "properties": {
-              "frames": { "type": "integer", "minimum": 2, "description": "Frames en fila de la hoja del sprite." },
-              "fps": { "type": "number", "minimum": 0, "default": 6, "description": "Cadencia de animación (frames/segundo)." }
-            },
-            "additionalProperties": false,
-            "description": "Animación por frames de la hoja del sprite; ausente = sprite de un frame."
-          },
-          "name": {
-            "type": "string",
-            "description": "Nombre de presentación; el panel/driver lo muestra en vez del id. Ausente = id."
-          },
           "bando": { "type": "string", "description": "Bando declarado; debe existir en `stocks`." },
           "produce": { "type": "array", "description": "Recetas de producción." },
-          "symbol": { "type": "string", "minLength": 1, "maxLength": 1 },
-          "color": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "minItems": 3, "maxItems": 3 },
           "radio": { "type": "integer", "minimum": 0 },
           "masa": { "type": "integer", "minimum": 1, "default": 1, "description": "Masa para el reparto del empuje por solape (default 1; el faro rechaza <= 0)." },
           "traspasable": { "type": "boolean", "default": false, "description": "Cuerpo traspasable: los demás cuerpos lo atraviesan (física cuerpo-cuerpo)." },

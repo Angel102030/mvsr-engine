@@ -24,22 +24,18 @@
   "items": {
     "rama": {
       "name": "Rama",
-      "symbol": "/",
       "description": "Rama seca."
     },
     "fibra": {
       "name": "Fibra",
-      "symbol": "x",
       "description": "Fibra vegetal."
     },
     "madera": {
       "name": "Madera",
-      "symbol": "w",
       "description": "Tronco."
     },
     "antorcha": {
       "name": "Antorcha",
-      "symbol": "!",
       "description": "Antorcha de rama y fibra. Al usarla prende 240 ticks.",
       "give_vars": {
         "antorcha_activa": 240
@@ -47,7 +43,6 @@
     },
     "vendaje": {
       "name": "Vendaje",
-      "symbol": "+",
       "description": "Cura 3 HP.",
       "heal": 3
     }
@@ -56,12 +51,6 @@
     "entities": [
       {
         "id": "jugador",
-        "symbol": "@",
-        "color": [
-          220,
-          220,
-          220
-        ],
         "pos": [
           2560,
           4608
@@ -82,12 +71,6 @@
       },
       {
         "id": "mesa",
-        "symbol": "m",
-        "color": [
-          170,
-          130,
-          80
-        ],
         "pos": [
           3584,
           4608

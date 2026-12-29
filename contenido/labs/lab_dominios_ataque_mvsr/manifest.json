@@ -26,7 +26,6 @@
     "entities": [
       {
         "id": "canon",
-        "name": "Cañón AA",
         "pos": [1536, 1536],
         "hp": 10,
         "radio": 200,
@@ -51,7 +50,6 @@
       },
       {
         "id": "tanque_rojo",
-        "name": "Tanque rojo",
         "pos": [3584, 1536],
         "hp": 10,
         "radio": 200,
@@ -60,7 +58,6 @@
       },
       {
         "id": "volador_rojo",
-        "name": "Volador rojo",
         "pos": [7680, 1536],
         "hp": 10,
         "radio": 200,

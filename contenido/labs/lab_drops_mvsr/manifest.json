@@ -23,12 +23,10 @@
   "items": {
     "rama": {
       "name": "Rama",
-      "symbol": "/",
       "description": "Botín de la rata."
     },
     "madera": {
       "name": "Madera",
-      "symbol": "=",
       "description": "Botín de la rata."
     }
   },

@@ -17,8 +17,6 @@
       {
         "id": "unidad",
         "bando": "azul",
-        "symbol": "u",
-        "color": [120, 190, 255],
         "pos": [1536, 1536],
         "vel": [0, 0],
         "vel_max": 2048,

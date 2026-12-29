@@ -99,12 +99,6 @@
     "entities": [
       {
         "id": "jugador",
-        "symbol": "@",
-        "color": [
-          220,
-          220,
-          220
-        ],
         "pos": [
           1536,
           1536

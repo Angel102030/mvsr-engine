@@ -84,10 +84,8 @@ MVS-R.
   `{ "<id>": { "name"?, "blocks" } }`; `blocks` default `false`.
   `tile_ids` es el puente de autoría `{ "<carácter>": "<id>" }`. El
   compilador asigna IDs `u16` por orden lexicográfico del id (empezando
-  en 1) y materializa `blocks` como `FLAG_SOLIDO`. Los drivers de
-  terminal y gráfico usan ese carácter como glifo de presentación (el
-  menor por id, determinista); un id sin glifo cae al bloque de lo
-  sólido o al vacío. No es contrato de acciones ni del save. El catálogo se carga
+  en 1) y materializa `blocks` como `FLAG_SOLIDO`. No es contrato de
+  acciones ni del save. El catálogo se carga
   en `Mundo` como contenido; no viaja en el save. `tiles` y `tile_ids`
   van juntos y no se mezclan con `solidos`. Sin `tiles`, el mapeo global
   de caracteres y `solidos` conserva exactamente el comportamiento anterior.
@@ -190,7 +188,7 @@ MVS-R.
 
   **Acciones de celda desde contenido.** `cron.hacer` y
   `eventos.hacer` aceptan `var_celda` y `set_tile` con el **id
-  canónico** del catálogo (no el glifo de `tile_ids`):
+  canónico** del catálogo (no el carácter de `tile_ids`):
   `{"action":"var_celda","x":1,"y":1,"var":"vida","add":-1}` (exactamente
   uno de `set`/`add`), `{"action":"set_tile","x":4,"y":1,"tile":"muro"}`
   y el barrido `{"action":"set_tile","si_tile":"tocon","tile":"arbol"}`.
@@ -568,9 +566,6 @@ planas con tope y operadores.
   motor (`muerte`/`aparicion`/`fin_ruta`) conviven con los del
   contenido; sin acción declarada no hay noticia: el motor no
   inventa mensajes para el feed.
-- **HUD**: `hud_vars: ["creditos"]` en el manifiesto — la columna que el
-  driver pinta (en orden declarado). Sin `hud_vars`, el HUD no cambia.
-  El rayi pinta `creditos 20/9999`; el terminal **no** pinta HUD.
 - **Ambiente global**: `modificadores_globales` en la raíz declara
   hasta 64 reglas `{cuando, aplica?, bandos?, modificadores}`. Si
   `cuando` (condición de vars globales, sin `count`) se cumple, los
@@ -588,8 +583,8 @@ planas con tope y operadores.
   filtrar por dominio o tag, se añade un contrato explícito. Es
   contenido: se rehidrata del manifiesto y no viaja en el save.
 - **Save (v7)**: vars globales viajan en el sobre (`vars` +
-  `vars_globales_def` + `hud_vars`); vars de entidad viajan con cada
-  entidad (`vars` + `vars_def`). Unsave viejo (v6) las omite →
+  `vars_globales_def`); vars de entidad viajan con cada
+  entidad (`vars` + `vars_def`). Un save viejo (v6) las omite →
   estado vacío e `init`.
 
 ### FSM acotada por def (FSM v1)
@@ -866,15 +861,14 @@ capacidad/equipo. Un campo desconocido es error de carga.
 "items": {
   "ancla": {
     "name": "Ancla vieja",
-    "symbol": "A",
     "description": "Ancla de hierro oxidada."
   }
 }
 ```
 
 - Campos: `name` obligatorio (string no vacío; un ítem sin nombre es
-  error duro de carga), `symbol` default `%`, `color` y `description`
-  opcionales, `heal` y `give_vars` (los efectos de uso),
+  error duro de carga), `description` opcional, `heal` y `give_vars`
+  (los efectos de uso),
   `_comentario` de autoría. El modelo suma:
   `tags` (array de strings de contenido; los contenedores de equipo filtran
   por ellas), `modificadores` (`{stat, op, valor}`),
@@ -990,7 +984,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v67).
+  estado y viajan en el save (desde v12; hoy v68).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1077,49 +1071,13 @@ en `pantalla::ambiente`):
   mapa (espejo del feed de ELB), con lo nuevo primero. Mismo
   parse estricto que `ambiente`; sin bloque, defaults.
 
-### Sprites del contenido (ratificado 2026-11-14)
-
-Opcionalmente, un juego MVS-R puede declarar sprites; lo no declarado
-se renderiza en **glifo ASCII puro** (muro `#`, jugador `@`, ogro `o`,
-jabalí `j`) — el glifo es la capa base del driver gráfico, nunca una
-subclase de fallback degradado. La convención es `gfx/<nombre>.png`
-relativo a la raíz del contenido:
-
-- `sprites` (objeto, opcional) en el manifiesto: pares
-  `nombre -> ruta relativa a la raíz del contenido` (ej.
-  `{"wall": "gfx/wall.png", "floor": "gfx/floor.png"}`). Hoy el driver
-  lee `wall` y `floor` si existen.
-- `gfx` (string, opcional) en cada entrada del `spawn` o `plantillas`:
-  ruta relativa a la raíz del contenido para el sprite del def (ej.
-  `"gfx": "gfx/ogro.png"`). Si falta o el archivo no carga, el def se
-  pinta con su glifo.
-- `gfx_torreta` (string, opcional) en la misma entrada: sprite de la
-  capa de torreta; el driver RTS la dibuja rotada por el rumbo de cada
-  punto de disparo sobre el sprite del cuerpo (sin ella, marca
-  circulare). Y `tiles.<id>.gfx`: sprite de la celda (el driver RTS
-  lo pinta por celda con fallback al color por clase).
-- `symbol` (string de un carácter) + `color` (`[r, g, b]`, 0..255)
-  opcionales y **juntos** en cada entrada de `spawn`/`plantillas`: el
-  glifo y color de presentación cuando no hay sprite. El contenido es la
-  única autoridad; el driver no conoce ids. Declarar uno sin el otro es
-  error duro de carga.
-
-PNG con alfa para cuerpos/fondos transparentes; los tiles se dibujan
-centímetros exactos a la celda (24px hoy).
-- `pack_frontend` (string, opcional, raíz): ruta a un pack de
-  presentación sidecar para clientes que lo usen; presentación pura.
-- `vista_entidades_globales` (bool, opcional, raíz, default `false`):
-  opt-in de vista para clientes: publicar entidades y proyectiles fuera
-  del cuadrado de celdas `radio` (las celdas siguen acotadas por
-  `radio` para interacción/FOV). No cambia el motor ni la simulación.
-
 ### Proyectiles
 
 Un manifiesto MVS-R puede declarar **plantillas de proyectil**:
 
 ```json
 "proyectiles": [
-  { "id": "piedra", "gfx": "gfx/piedra.png", "vel": 4096, "ttl": 120, "danio": 1, "radio": 128 }
+  { "id": "piedra", "vel": 4096, "ttl": 120, "danio": 1, "radio": 128 }
 ]
 ```
 
@@ -1425,7 +1383,7 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 
 `giro` significaba agilidad; el nombre lo toma la orientación. El JSON del contenido habla de `agilidad`.
 
-**Facing persistente:** el casco conserva el último rumbo deseado al terminar una ruta (`MoverA`) o perder el destino/objetivo; no vuelve a un `rumbo_deseado` viejo (p. ej. el 0 del este). Mientras no haya `Rumbo` manual, el destino/cobertura actualiza `rumbo_deseado`; `Orden::Rumbo` sigue siendo el que lo fija a mano y `Velocidad` lo libera. El FE dibuja el `rumbo` autoritativo de `EntidadVistaDto` para los sprites con `rota_con: "casco"` y no infiere el facing de la velocidad.
+**Facing persistente:** el casco conserva el último rumbo deseado al terminar una ruta (`MoverA`) o perder el destino/objetivo; no vuelve a un `rumbo_deseado` viejo (p. ej. el 0 del este). Mientras no haya `Rumbo` manual, el destino/cobertura actualiza `rumbo_deseado`; `Orden::Rumbo` sigue siendo el que lo fija a mano y `Velocidad` lo libera. El FE dibuja el `rumbo` autoritativo de `EntidadVistaDto` para las entidades con `rota_con: "casco"` y no infiere el facing de la velocidad.
 
 **`avanza` y giro:** un cuerpo `avanza` que puede frenar (`vel_min == 0`) y no tiene `Rumbo` manual:
 - **Detenido** (magnitud de velocidad `<= 8`): si el destino queda a más de 16/1024 (~5.6°) del morro y `giro_en_sitio` es true, gira en el sitio (velocidad deseada 0) hasta alinearse y arranca.
@@ -1506,7 +1464,7 @@ bloquea exactamente en el borde.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v67)
+### Save MVS-R (v1–v68)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1517,7 +1475,7 @@ en las áreas guardadas, lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1); aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47 = `capa` por entidad y camino `[x,y,capa]`; aditivo, ausente en v≤46 = cima; v48 = `capa` en drops por celda; aditivo, ausente en v≤47 = cima al cargar sobre manifiesto; v49 = `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo, ausente en v≤48 = centro de la cima; v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47 = `capa` por entidad y camino `[x,y,capa]`; aditivo, ausente en v≤46 = cima; v48 = `capa` en drops por celda; aditivo, ausente en v≤47 = cima al cargar sobre manifiesto; v49 = `z`/`vz` en proyectiles en vuelo y `vel_z_inicial` en plantillas; aditivo, ausente en v≤48 = centro de la cima; v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = `admite_mismo_bando` en ataques, áreas y proyectiles en vuelo; aditivo, ausente = `false` (solo hostiles); v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0)); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1533,7 +1491,7 @@ ganan `torretas`; proyectiles ganan `dueño`; esquema aditivo sin
 migración. **v6**: entidades ganan `perseguir_lock`,
 las torretas su `objetivo` y `lock`, proyectiles su `target`;
 esquema aditivo sin migración. **v7**: vars de mundo
-(`vars`, `vars_globales_def`, `hud_vars`) y vars de entidad (`vars`,
+(`vars`, `vars_globales_def`) y vars de entidad (`vars`,
 `vars_def`); esquema aditivo sin migración. **v8**:
 `def` por entidad (id del spawn-def del que nació); la elección
 Cercano usa pertenencia de def, no nombre único. **v9**: `anclado` por entidad (el solape no lo empuja); esquema aditivo
@@ -1602,7 +1560,8 @@ transporte y rumbo manual; aditivos. **v56–v67**: filtros de bando,
 `bando_dueño` del tirador; todos
 aditivos con defaults al leer saves viejos (detalle completo en
 `motor-reloj/src/save.rs` y en `docs/schemas/mvsr-save.schema.json`).
-`cargar()` acepta 1–67 (con defaults; lo no declarado es inmortal/
+**v68**: sale el orden HUD del escritor; aditivo al leer saves viejos.
+`cargar()` acepta 1–68 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
 versión es error duro — nada migra en silencio.
 

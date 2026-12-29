@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{ensure, Context};
 use serde::{Deserialize, Serialize};
-use vocabulario::color::ColorName;
 
 use crate::mundo::{AtaqueDef, CapaDef, EfectoDef};
 
@@ -54,13 +53,8 @@ pub enum EfectoUso {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ItemDef {
-    /// Nombre de presentación; el ID es la clave del catálogo.
+    /// Nombre del ítem; el ID es la clave del catálogo.
     pub name: String,
-    /// Glifo de respaldo; el color viaja aparte y el driver cae a gris.
-    #[serde(default = "simbolo_por_defecto")]
-    pub symbol: char,
-    #[serde(default)]
-    pub color: Option<ColorName>,
     #[serde(default)]
     pub description: String,
     /// Curación de hp al usar; 0 = no cura.
@@ -112,10 +106,6 @@ pub struct ItemDef {
     /// Comentario de autoría; no viaja al mundo.
     #[serde(default, rename = "_comentario")]
     pub comentario: Option<serde_json::Value>,
-}
-
-fn simbolo_por_defecto() -> char {
-    '%'
 }
 
 fn radio_cerca_por_defecto() -> u32 {
@@ -201,7 +191,6 @@ mod pruebas {
     fn acepta_el_subconjunto_y_rechaza_campos_ajenos() {
         let item: ItemDef = serde_json::from_value(serde_json::json!({
             "name": "Baya",
-            "symbol": "b",
             "heal": 2,
             "give_vars": { "hambre": 15 },
             "_comentario": "comida"

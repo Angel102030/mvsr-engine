@@ -166,7 +166,6 @@ fn medir(total: usize) -> (f64, f64, usize) {
                 danio: 1,
                 canal: None,
                 radio: 128,
-                gfx: None,
                 guiado: None,
                 fric: 0,
                 colision: Colision::Todo,
@@ -189,7 +188,6 @@ fn medir(total: usize) -> (f64, f64, usize) {
                 danio: 4,
                 canal: None,
                 radio: 192,
-                gfx: None,
                 guiado: None,
                 fric: 0,
                 colision: Colision::Todo,
@@ -401,7 +399,7 @@ fn l3_terreno_sintetico_10000() {
             // materializacion en 256 MB (ids u16 + flags): a 10000²
             // son ~300 MB y la cabecera lo rechaza. El techo actual
             // de mapa plano es ~9200²; 10k² exige subir el presupuesto
-            // con una representacion runtime por chunks/sparse.
+            // con una forma runtime por chunks/sparse.
             println!(
                 "L3 BLOQUEADO por presupuesto de formato: {e} (tras compilar {:.0}ms)",
                 t.elapsed().as_secs_f64() * 1e3

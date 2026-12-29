@@ -54,65 +54,6 @@ pub struct FinJuego {
     pub derrota: Option<FinCondicion>,
 }
 
-/// Metadata de presentación ya extraída del contenido:
-/// el driver no relee `manifest.json` para sprites ni gfx.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Presentacion {
-    pub pared: Option<String>,
-    pub piso: Option<String>,
-    /// `gfx` por id de spawn/plantilla.
-    pub cuerpos: HashMap<String, String>,
-    /// `gfx_torreta` por id de spawn/plantilla (capa de torreta: se
-    /// dibuja rotada por el rumbo de cada punto de disparo sobre el
-    /// sprite del cuerpo).
-    pub torretas_gfx: HashMap<String, String>,
-    /// `gfx` por id de proyectil.
-    pub proyectiles: HashMap<String, String>,
-    /// Glifo y color por id de spawn/plantilla.
-    pub glifos: HashMap<String, Glifo>,
-    /// Nombre de presentación por id de spawn/plantilla: el panel
-    /// y los drivers muestran «Lobo», no `lobo_01`; ausente = el id.
-    pub nombres: HashMap<String, String>,
-    /// Glifo de presentación por id de tile: se invierte del
-    /// `tile_ids` de autoría (el menor carácter por id). El motor no
-    /// guarda glifos de tile; el driver los resuelve por id.
-    pub tiles: HashMap<String, char>,
-    /// `gfx` por id de tile: ruta del sprite de la celda, tal como la
-    /// declara el contenido en `tiles[].gfx`.
-    pub tiles_gfx: HashMap<String, String>,
-    /// Animación por frames por id de def:
-    /// `(frames, fps×1000)` desde `gfx_animacion` del contenido.
-    /// Ausente = sprite de un frame (la textura entera).
-    pub animaciones: HashMap<String, (u32, u32)>,
-    /// Destinos de transición por evento (`Orden::Transicion`) por
-    /// id de def vigente (FSM v1): el driver ofrece el botón solo
-    /// cuando la selección tiene arista declarada.
-    pub fsm_evento: HashMap<String, Vec<String>>,
-    /// Transiciones de autotiling por par `(clase, vecino)`: el
-    /// driver dibuja la pieza de transición en los bordes entre
-    /// clases en vez de la muestra plana.
-    pub tiles_trans_gfx: HashMap<(String, String), String>,
-    /// Pack sidecar de presentación declarado por el contenido
-    /// (`"pack_frontend"`): metadata para clientes
-    /// para que el FE lo cargue solo. Presentación pura; el motor no
-    /// lo lee para simular.
-    pub pack_frontend: Option<String>,
-    /// Opt-in (`"vista_entidades_globales": true`): la vista del
-    /// servidor publica entidades y proyectiles fuera del cuadrado de
-    /// celdas `radio` (las celdas siguen acotadas por radio para
-    /// interacción/FOV). Para labs de mapas enormes con terreno en
-    /// chunks; no cambia la simulación ni el motor.
-    pub vista_entidades_globales: bool,
-}
-
-/// El glifo y el color de presentación de un def, ya resueltos desde el
-/// contenido. `color` es RGB opaco.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Glifo {
-    pub symbol: char,
-    pub color: [u8; 3],
-}
-
 pub struct Manifiesto {
     pub hz: u64,
     pub mundo: Mundo,
@@ -136,8 +77,6 @@ pub struct Manifiesto {
     /// Directorio del manifiesto: base para resolver rutas relativas.
     /// Vacío cuando se cargó desde memoria (`cargar_desde_memoria`).
     pub dir: PathBuf,
-    /// Metadata de presentación extraída del contenido.
-    pub presentacion: Presentacion,
     /// Recetas de producción declaradas (`produce:`), por def de
     /// productor. Dato público para que los clientes (driver,
     /// clientes) compongan la producción con primitivas
@@ -471,12 +410,7 @@ struct Entrada {
     /// Recetas de producción: qué puede producir este def.
     #[serde(default)]
     produce: Option<Vec<RecetaJson>>,
-    /// Glifo de presentación; viaja con `color`.
-    #[serde(default)]
-    symbol: Option<char>,
-    /// Color RGB opaco del glifo; viaja con `symbol`.
-    #[serde(default)]
-    color: Option<[u8; 3]>,    /// Obras que el cuerpo puede engendrar a cambio de una var global
+    /// Obras que el cuerpo puede engendrar a cambio de una var global
     /// El def debe existir en spawn/plantillas.
     #[serde(default)]
     engendrables: Vec<crate::mundo::Engendrable>,
@@ -491,16 +425,6 @@ struct Entrada {
     /// HP al transformarse en el sitio hacia esta def.
     #[serde(default)]
     hp_al_transformar: crate::mundo::HpAlTransformar,
-    /// Presentación leída del JSON crudo por `glifos_de`; se aceptan
-    /// aquí para que el cierre de campos no las confunda con typos.
-    #[serde(default, rename = "gfx")]
-    _gfx: Option<String>,
-    #[serde(default, rename = "gfx_torreta")]
-    _gfx_torreta: Option<String>,
-    #[serde(default, rename = "gfx_animacion")]
-    _gfx_animacion: Option<serde_json::Value>,
-    #[serde(default, rename = "name")]
-    _name: Option<String>,
 }
 
 /// Generación pasiva declarada en la plantilla.
@@ -679,8 +603,6 @@ struct ProyectilJson {
     canal: Option<String>,
     #[serde(default = "radio_proy_de_def")]
     radio: i32,
-    #[serde(default)]
-    gfx: Option<String>,
     /// Cadencia de viraje hacia el target (rumbo/tick) — guiado; ausente
     /// = balístico.
     #[serde(default)]
@@ -779,8 +701,6 @@ const CLAVES_RAIZ: &[&str] = &[
     "engine",
     "tick_hz",
     "seed",
-    "pack_frontend",
-    "vista_entidades_globales",
     "capas_z",
     "dominios",
     "capacidades",
@@ -790,13 +710,11 @@ const CLAVES_RAIZ: &[&str] = &[
     "tile_ids",
     "items",
     "proyectiles",
-    "sprites",
     "solidos",
     "spawn",
     "vars",
     "stocks",
     "equipos",
-    "hud_vars",
     "modificadores_globales",
     "ruta",
     "plantillas",
@@ -894,8 +812,7 @@ fn cargar_manifiesto_texto(
     // duro de carga en cualquier seccion (no aviso del pase crudo):
     // el contrato ya no las acepta y fingir que cargan es la deriva
     // que el candado existe para cortar. `_comentario` ya salio
-    // arriba; `name`/`gfx` de presentacion siguen tolerados por
-    // serlos (se leen del valor crudo en la presentacion).
+    // arriba.
     fn rechazar_claves_retiradas(v: &serde_json::Value, ruta: &str, id_juego: &str) -> anyhow::Result<()> {
         const RETIRADAS: &[&str] = &[
             "regenera_hp", "escudo_max", "escudo_regen", "escudo_lleno_al_nacer",
@@ -1392,7 +1309,6 @@ fn cargar_manifiesto_texto(
         .transpose()
         .with_context(|| format!("{id_juego}: 'plantillas' inválido"))?
         .unwrap_or_default();
-    let glifos = glifos_de(id_juego, &plantillas_json, &spawn.entities)?;
     // Tags por def: registro temprano — se fijan antes de
     // crear spawns y registrarse queda igual post-clonado.
     let mut tags_spawn: HashMap<String, Vec<String>> = HashMap::new();
@@ -1652,23 +1568,6 @@ fn cargar_manifiesto_texto(
             Some(s.to_string())
         }
     };
-    // Sprites de celda desde el catálogo ya deserializado (una sola
-    // lectura de `tiles[].gfx`: TileDef.gfx es el dato, Presentacion
-    // solo lo expone por id — panel driver1: dos lecturas del mismo
-    // dato en crudo y en catálogo era duplicidad muerta).
-    let tiles_gfx: HashMap<String, String> = mundo
-        .tiles()
-        .iter()
-        .filter_map(|(_, def)| def.gfx.as_ref().map(|gfx| (def.id.clone(), gfx.clone())))
-        .collect();
-    let mut tiles_trans_gfx: HashMap<(String, String), String> = HashMap::new();
-    for (_, def) in mundo.tiles().iter() {
-        if let Some(trans) = &def.gfx_trans {
-            for (vecino, gfx) in trans {
-                tiles_trans_gfx.insert((def.id.clone(), vecino.clone()), gfx.clone());
-            }
-        }
-    }
     Ok(Manifiesto {
         hz,
         mundo: mundo
@@ -1684,147 +1583,8 @@ fn cargar_manifiesto_texto(
         ayuda,
         items,
         dir: base,
-        presentacion: armar_presentacion(&valor, glifos, tiles_gfx, tiles_trans_gfx),
         produccion: recetas,
     })
-}
-
-/// Resuelve `symbol`/`color` de cada def. Los dos campos viajan juntos:
-/// un glifo sin color (o al revés) es error de autor, no un default
-/// silencioso.
-fn glifos_de(
-    id_juego: &str,
-    plantillas: &[Entrada],
-    spawn: &[Entrada],
-) -> anyhow::Result<HashMap<String, Glifo>> {
-    let mut glifos = HashMap::new();
-    for entrada in plantillas.iter().chain(spawn.iter()) {
-        let glifo = match (entrada.symbol, entrada.color) {
-            (Some(symbol), Some(color)) => Some(Glifo { symbol, color }),
-            (None, None) => None,
-            (Some(_), None) => bail!(
-                "{id_juego}: el def '{}' declara `symbol` sin `color`",
-                entrada.id
-            ),
-            (None, Some(_)) => bail!(
-                "{id_juego}: el def '{}' declara `color` sin `symbol`",
-                entrada.id
-            ),
-        };
-        if let Some(glifo) = glifo {
-            glifos.insert(entrada.id.clone(), glifo);
-        }
-    }
-    Ok(glifos)
-}
-
-/// Extrae la metadata de presentación del manifiesto crudo. Es
-/// tolerante: un gfx ausente simplemente no entra; el driver cae a
-/// glifo y no hay error de carga.
-fn armar_presentacion(
-    valor: &serde_json::Value,
-    glifos: HashMap<String, Glifo>,
-    tiles_gfx: HashMap<String, String>,
-    tiles_trans_gfx: HashMap<(String, String), String>,
-) -> Presentacion {
-    let mut cuerpos = HashMap::new();
-    let mut animaciones: HashMap<String, (u32, u32)> = HashMap::new();
-    let mut fsm_evento: HashMap<String, Vec<String>> = HashMap::new();
-    let mut torretas_gfx = HashMap::new();
-    let mut nombres = HashMap::new();
-    for seccion in ["spawn", "plantillas"] {
-        // `spawn` es `{entities: [...]}`; `plantillas` es una lista
-        // directa. Aceptar ambas formas evita perder los gfx de torre y
-        // tanque (el bug que tenía el driver al releer el JSON).
-        let entradas = valor[seccion]
-            .as_array()
-            .or_else(|| valor[seccion]["entities"].as_array());
-        for entrada in entradas.into_iter().flatten() {
-            let Some(id) = entrada["id"].as_str() else {
-                continue;
-            };
-            if let Some(gfx) = entrada["gfx"].as_str() {
-                cuerpos.insert(id.to_string(), gfx.to_string());
-            }
-            if let Some(gfx) = entrada["gfx_torreta"].as_str() {
-                torretas_gfx.insert(id.to_string(), gfx.to_string());
-            }
-            if let Some(frames) = entrada["gfx_animacion"]["frames"].as_u64()
-                && frames > 1
-            {
-                let fps_milli = (entrada["gfx_animacion"]["fps"].as_f64().unwrap_or(6.0) * 1000.0)
-                    .round() as u32;
-                animaciones.insert(id.to_string(), (frames as u32, fps_milli.max(1)));
-            }
-            if let Some(transiciones) = entrada["fsm"]["transiciones"].as_array() {
-                let destinos: Vec<String> = transiciones
-                    .iter()
-                    .filter(|t| t["desde"].as_str() == Some(id) && t["cuando"]["evento"].as_bool() == Some(true))
-                    .filter_map(|t| t["a"].as_str().map(str::to_string))
-                    .collect();
-                if !destinos.is_empty() {
-                    fsm_evento.insert(id.to_string(), destinos);
-                }
-            }
-            if let Some(nombre) = entrada["name"].as_str() {
-                let nombre = nombre.trim();
-                if !nombre.is_empty() {
-                    nombres.insert(id.to_string(), nombre.to_string());
-                }
-            }
-        }
-    }
-    let proyectiles = valor["proyectiles"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|def| {
-            Some((
-                def["id"].as_str()?.to_string(),
-                def["gfx"].as_str()?.to_string(),
-            ))
-        })
-        .collect();
-    // Presentación del terreno: el motor no guarda glifos de
-    // tile; el driver los resuelve por id. `tile_ids` es el único glifo
-    // de autoría; con varios caracteres por id se elige el menor para
-    // que dos corridas pínten lo mismo.
-    let mut tiles: HashMap<String, char> = HashMap::new();
-    for (glifo, id) in valor["tile_ids"].as_object().into_iter().flatten() {
-        let (Some(id), Some(simbolo)) = (id.as_str(), glifo.chars().next()) else {
-            continue;
-        };
-        tiles
-            .entry(id.to_string())
-            .and_modify(|elegido| {
-                if simbolo < *elegido {
-                    *elegido = simbolo;
-                }
-            })
-            .or_insert(simbolo);
-    }
-    Presentacion {
-        pared: valor["sprites"]["wall"].as_str().map(str::to_string),
-        piso: valor["sprites"]["floor"].as_str().map(str::to_string),
-        cuerpos,
-        torretas_gfx,
-        proyectiles,
-        glifos,
-        nombres,
-        tiles,
-        tiles_gfx,
-        tiles_trans_gfx,
-        animaciones,
-        fsm_evento,
-        pack_frontend: valor["pack_frontend"]
-            .as_str()
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
-        vista_entidades_globales: valor["vista_entidades_globales"]
-            .as_bool()
-            .unwrap_or(false),
-    }
 }
 
 /// Valida la forma de una lista de capas (defs de cuerpo e ítems):
@@ -2933,7 +2693,6 @@ fn armar_proyectil(
         danio: d.danio,
         canal: d.canal,
         radio: d.radio,
-        gfx: d.gfx,
         guiado: d.guiado,
         fric: d.fric,
         vel_inicial: d.vel_inicial,
@@ -3890,14 +3649,14 @@ fn cargar_tiles(
             serde_json::from_value(crudo_ids.clone())
                 .with_context(|| format!("{id_juego}: 'tile_ids' inválido"))?;
         ensure!(!ids.is_empty(), "{id_juego}: `tile_ids` vacío");
-        for (glifo, id) in &ids {
-            let mut chars = glifo.chars();
+        for (caracter, id) in &ids {
+            let mut chars = caracter.chars();
             let Some(simbolo) = chars.next() else {
                 bail!("{id_juego}: `tile_ids` trae un símbolo vacío");
             };
             ensure!(
                 chars.next().is_none() && simbolo != '\r' && simbolo != '\n',
-                "{id_juego}: cada clave de `tile_ids` debe ser un carácter: '{glifo}'"
+                "{id_juego}: cada clave de `tile_ids` debe ser un carácter: '{caracter}'"
             );
             ensure!(
                 catalogo.values().any(|tile| tile.id == *id),
@@ -3916,39 +3675,22 @@ fn id_tile_valido(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// Carga las vars globales del manifiesto (definiciones + init) y
-/// valida que `hud_vars` solo nombre vars declaradas.
+/// Carga las vars globales del manifiesto (definiciones + init).
 fn cargar_vars_globales(
     id_juego: &str,
     mundo: crate::Mundo,
     valor: &serde_json::Value,
 ) -> anyhow::Result<crate::Mundo> {
     let crudo = valor.pointer("/vars");
-    let hud: Vec<String> = valor
-        .pointer("/hud_vars")
-        .and_then(serde_json::Value::as_array)
-        .map(|a| a.iter().filter_map(serde_json::Value::as_str).map(str::to_string).collect())
-        .unwrap_or_default();
     let defs = match crudo {
         Some(crudo) => {
             let jsons: HashMap<String, VarDefJson> = serde_json::from_value(crudo.clone())
                 .with_context(|| format!("{id_juego}: 'vars' inválido"))?;
             armar_vars(id_juego, "vars globales", Some(jsons))?
         }
-        None => {
-            if !hud.is_empty() {
-                bail!("{id_juego}: 'hud_vars' declara vars pero el manifiesto no trae 'vars'");
-            }
-            HashMap::new()
-        }
+        None => HashMap::new(),
     };
-    for nombre in &hud {
-        ensure!(
-            defs.contains_key(nombre),
-            "{id_juego}: 'hud_vars' nombra '{nombre}', que no está declarada en 'vars'"
-        );
-    }
-    Ok(mundo.con_vars_globales(defs.into_iter().collect(), hud))
+    Ok(mundo.con_vars_globales(defs.into_iter().collect()))
 }
 
 /// Carga los stocks por bando: `stocks: {bando: {var: {init,min,max}}}`.
@@ -4149,7 +3891,7 @@ fn compilar_accion_noticia(
 
 /// Compila una acción de celda declarada. Devuelve `None` para
 /// las acciones del vocabulario compartido (`set_var`, `add_var`, …).
-/// Los ids son canónicos: el glifo de `tile_ids` es solo del mapa.
+/// Los ids son canónicos: el carácter de `tile_ids` es solo del mapa.
 fn compilar_accion_celda(
     id_juego: &str,
     contexto: &str,
@@ -5891,39 +5633,6 @@ mod pruebas {
     }
 
     #[test]
-    fn el_faro_rechaza_hud_vars_sin_def() {
-        // 'hud_vars' sin 'vars' → error duro.
-        let valor = serde_json::json!({
-            "id": "lab", "name": "lab", "version": "0.1.0",
-            "engine": "mvsr",
-            "hud_vars": ["creditos"],
-            "spawn": { "entities": [] },
-        });
-        assert!(cargar_vars_globales("lab", Mundo::nuevo(1), &valor).is_err());
-        // y con def pero nombre distinto también falla.
-        let valor = serde_json::json!({
-            "id": "lab", "engine": "mvsr",
-            "vars": { "creditos": { "init": 3 } },
-            "hud_vars": ["hambre"],
-            "spawn": { "entities": [] },
-        });
-        assert!(cargar_vars_globales("lab", Mundo::nuevo(1), &valor).is_err());
-        // y el caso feliz pasa.
-        let valor = serde_json::json!({
-            "id": "lab", "engine": "mvsr",
-            "vars": { "creditos": { "init": 3, "min": 0, "max": 9 } },
-            "hud_vars": ["creditos"],
-            "spawn": { "entities": [] },
-        });
-        let mundo = cargar_vars_globales("lab", Mundo::nuevo(1), &valor).unwrap();
-        assert_eq!(camino_credito(&mundo), Some(3));
-    }
-
-    fn camino_credito(mundo: &Mundo) -> Option<i64> {
-        mundo.vars().get("creditos").copied()
-    }
-
-    #[test]
     fn el_faro_rechaza_spawns_invalidos_en_cron() {
         let spawn_names = ["jugador", "ogro", "jabali"]
             .iter()
@@ -6710,26 +6419,11 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&ruta);
     }
     #[test]
-    fn el_td_declara_presentacion_sin_releer_el_manifiesto() {
+    fn el_td_carga_sus_engendrables() {
         let raiz = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../contenido");
         asegurar_mapas();
         let manifiesto = cargar(&raiz, "lab_td_mvsr").expect("carga el TD");
         assert!(manifiesto.dir.ends_with("labs/lab_td_mvsr"));
-        assert_eq!(manifiesto.presentacion.pared.as_deref(), Some("gfx/wall.png"));
-        assert_eq!(manifiesto.presentacion.piso.as_deref(), Some("gfx/floor.png"));
-        assert_eq!(
-            manifiesto.presentacion.cuerpos.get("cristal").map(String::as_str),
-            Some("gfx/cristal.png")
-        );
-        assert_eq!(
-            manifiesto.presentacion.cuerpos.get("torre").map(String::as_str),
-            Some("gfx/torre.png"),
-            "las plantillas también aportan gfx"
-        );
-        assert_eq!(
-            manifiesto.presentacion.proyectiles.get("piedra").map(String::as_str),
-            Some("gfx/piedra.png")
-        );
         let jugador = manifiesto
             .mundo
             .entidades()
@@ -6743,9 +6437,6 @@ mod pruebas {
             .expect("la torre es engendrable");
         assert_eq!(torre.costo, 30);
         assert_eq!(torre.var, "creditos");
-        let cristal = manifiesto.presentacion.glifos.get("cristal").expect("glifo del cristal");
-        assert_eq!(cristal.symbol, '◆');
-        assert_eq!(cristal.color, [130, 220, 255]);
     }
 
     #[test]
@@ -7497,7 +7188,6 @@ mod pruebas {
             "items": {
                 "arma_prueba": {
                     "name": "Arma",
-                    "symbol": "x",
                     "tags": ["arma"],
                     "ataque": {
                         "id": "perdigon",
@@ -7567,7 +7257,6 @@ mod pruebas {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -7616,7 +7305,6 @@ mod pruebas {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -7903,7 +7591,6 @@ mod pruebas {
         asegurar_mapas();
         let manifiesto = cargar(&raiz, "lab_td_mvsr").expect("carga lab_td_mvsr");
         assert!(manifiesto.dir.ends_with("labs/lab_td_mvsr"));
-        assert!(!manifiesto.presentacion.cuerpos.is_empty());
     }
 
     #[test]
@@ -8119,22 +7806,6 @@ mod pruebas {
     }
 
     #[test]
-    fn glifo_sin_color_es_error_duro() {
-        let ruta = std::env::temp_dir().join("mvsr-glifo-sin-color");
-        let _ = std::fs::remove_dir_all(&ruta);
-        let casa = ruta.join("labs").join("x");
-        std::fs::create_dir_all(&casa).unwrap();
-        std::fs::write(
-            casa.join("manifest.json"),
-            r#"{"id":"x","engine":"mvsr","version":"0","name":"x","description":"x","spawn":{"entities":[{"id":"a","pos":[0,0],"symbol":"@"}]}}"#,
-        )
-        .unwrap();
-        let error = cargar(&ruta, "x").err().expect("symbol sin color es error duro");
-        assert!(error.to_string().contains("symbol"), "{error}");
-        let _ = std::fs::remove_dir_all(&ruta);
-    }
-
-    #[test]
     fn stocks_por_bando_cargan_y_validan() {
         let valor = serde_json::json!({
             "stocks": {"azul": {"chatarra": {"init": 10, "min": 0, "max": 50}}}
@@ -8285,7 +7956,6 @@ mod pruebas {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -8341,9 +8011,6 @@ mod pruebas {
         escribir("", r#","velmax":3"#);
         let error = cargar(&ruta, "x").err().expect("campo desconocido en spawn");
         assert!(format!("{error:#}").contains("velmax"), "{error:#}");
-        // La presentación que el driver lee del JSON crudo sigue aceptada.
-        escribir("", r#","gfx":"gfx/a.png","gfx_torreta":"gfx/t.png","gfx_animacion":{"frames":4,"fps":6.0},"name":"A""#);
-        cargar(&ruta, "x").unwrap_or_else(|error| panic!("presentación del spawn carga: {error:#}"));
         let _ = std::fs::remove_dir_all(&ruta);
     }
 
@@ -8738,9 +8405,7 @@ mod pruebas {
             schema["properties"]["_comentario"].is_object(),
             "el schema admite el comentario de autoría en la raíz"
         );
-        let entrada = &schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"];
-        assert!(entrada["gfx_torreta"].is_object());
-        assert!(entrada["gfx_animacion"].is_object());
+
         assert!(
             schema["$defs"]["accionVarEvento"]["properties"]["scope"].is_object(),
             "eventos admite add_var con scope propio"

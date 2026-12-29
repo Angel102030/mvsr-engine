@@ -58,7 +58,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
         "pos": [
           8704,
           6656
@@ -72,7 +71,6 @@
       },
       {
         "id": "vigilante",
-        "name": "Vigilante aéreo",
         "pos": [
           4608,
           6656

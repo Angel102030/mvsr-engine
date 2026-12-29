@@ -58,13 +58,6 @@
     {
       "id": "soldado_azul",
       "bando": "azul",
-      "name": "Soldado",
-      "symbol": "s",
-      "color": [
-        90,
-        170,
-        255
-      ],
       "pos": [
         0,
         0
@@ -83,13 +76,6 @@
     {
       "id": "pesado",
       "bando": "azul",
-      "name": "Soldado",
-      "symbol": "s",
-      "color": [
-        90,
-        170,
-        255
-      ],
       "pos": [
         0,
         0
@@ -108,13 +94,6 @@
     {
       "id": "tanque",
       "bando": "azul",
-      "name": "Tanque (no cabe)",
-      "symbol": "T",
-      "color": [
-        120,
-        130,
-        90
-      ],
       "pos": [
         0,
         0
@@ -136,13 +115,6 @@
       {
         "id": "jugador",
         "bando": "azul",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [
-          255,
-          220,
-          120
-        ],
         "pos": [
           20992,
           61952
@@ -159,13 +131,6 @@
       {
         "id": "camion",
         "bando": "azul",
-        "name": "Camion de tropas",
-        "symbol": "C",
-        "color": [
-          74,
-          222,
-          128
-        ],
         "pos": [
           31232,
           61952

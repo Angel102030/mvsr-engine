@@ -10,14 +10,10 @@
   "vars": {
     "frio": { "init": 0, "min": 0, "max": 100 }
   },
-  "hud_vars": ["frio"],
   "spawn": {
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [233, 207, 110],
         "pos": [1024, 1024],
         "vel": [0, 0],
         "hp": 10,
@@ -25,9 +21,6 @@
       },
       {
         "id": "nube",
-        "name": "Nube",
-        "symbol": "~",
-        "color": [180, 200, 230],
         "pos": [2048, 1024],
         "vel": [0, 0],
         "radio": 512,

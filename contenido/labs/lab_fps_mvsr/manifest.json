@@ -53,9 +53,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [233, 207, 110],
         "pos": [3584, 6656],
         "vel": [0, 0],
         "vel_max": 2048,
@@ -79,9 +76,6 @@
       },
       {
         "id": "blanco_a",
-        "name": "Blanco norte",
-        "symbol": "o",
-        "color": [220, 90, 90],
         "pos": [12800, 3584],
         "vel": [0, 0],
         "anclado": true,
@@ -89,9 +83,6 @@
       },
       {
         "id": "blanco_b",
-        "name": "Blanco sur",
-        "symbol": "o",
-        "color": [220, 90, 90],
         "pos": [12800, 9728],
         "vel": [0, 0],
         "anclado": true,
@@ -99,9 +90,6 @@
       },
       {
         "id": "blanco_c",
-        "name": "Blanco este",
-        "symbol": "o",
-        "color": [220, 90, 90],
         "pos": [19968, 6656],
         "vel": [0, 0],
         "anclado": true,

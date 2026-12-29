@@ -45,12 +45,6 @@ struct TileAutor {
     /// Resistencias por canal; el binario no las lleva.
     #[serde(default, rename = "resistencias")]
     _resistencias: Option<serde_json::Value>,
-    /// Sprite de presentación de la celda; el binario no lo lleva.
-    #[serde(default, rename = "gfx")]
-    _gfx: Option<serde_json::Value>,
-    /// Sprites de transición de autotiling; el binario no los lleva.
-    #[serde(default, rename = "gfx_trans")]
-    _gfx_trans: Option<serde_json::Value>,
     /// Superficie de capa; la resuelve el faro, no el binario.
     #[serde(default, rename = "superficie")]
     _superficie: Option<serde_json::Value>,
@@ -267,14 +261,14 @@ fn compilar_catalogo(
     }
     let mut id_de = BTreeMap::new();
     let mut bloquea = HashSet::new();
-    for (glifo, id) in tile_ids {
-        let mut chars = glifo.chars();
+    for (caracter, id) in tile_ids {
+        let mut chars = caracter.chars();
         let Some(simbolo) = chars.next() else {
             anyhow::bail!("`tile_ids` trae un símbolo vacío");
         };
         ensure!(
             chars.next().is_none() && simbolo != '\r' && simbolo != '\n',
-            "cada clave de `tile_ids` debe ser un carácter: '{glifo}'"
+            "cada clave de `tile_ids` debe ser un carácter: '{caracter}'"
         );
         let id_num = id_por_nombre
             .get(id)
@@ -520,8 +514,6 @@ mod pruebas {
                     _vista: None,
                     _costo_vista: None,
                     _resistencias: None,
-                    _gfx: None,
-                    _gfx_trans: None,
                     _superficie: None,
                     _conecta_capa: None,
                 },
@@ -538,8 +530,6 @@ mod pruebas {
                     _vista: None,
                     _costo_vista: None,
                     _resistencias: None,
-                    _gfx: None,
-                    _gfx_trans: None,
                     _superficie: None,
                     _conecta_capa: None,
                 },

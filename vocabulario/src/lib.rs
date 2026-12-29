@@ -6,13 +6,11 @@
 #![forbid(unsafe_code)]
 
 pub mod casilla;
-pub mod color;
 pub mod def;
 pub mod events;
 pub mod id;
 pub mod vari;
 
 pub use casilla::{CasillaAlCero, CasillaDef, ContenedorDef};
-pub use color::ColorName;
 pub use id::EntityId;
 pub use vari::{VarDef, VarLimite};

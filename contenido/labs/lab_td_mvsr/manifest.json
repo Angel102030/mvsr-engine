@@ -9,14 +9,9 @@
   "jugador": "jugador",
   "mapa": "maps/arena.map",
   "solidos": "#",
-  "sprites": {
-    "wall": "gfx/wall.png",
-    "floor": "gfx/floor.png"
-  },
   "proyectiles": [
     {
       "id": "piedra",
-      "gfx": "gfx/piedra.png",
       "vel": 4096,
       "ttl": 120,
       "danio": 1,
@@ -24,7 +19,6 @@
     },
     {
       "id": "misil",
-      "gfx": "gfx/piedra.png",
       "vel": 4096,
       "ttl": 180,
       "danio": 2,
@@ -37,12 +31,6 @@
     "entities": [
       {
         "id": "cristal",
-        "symbol": "◆",
-        "color": [
-          130,
-          220,
-          255
-        ],
         "pos": [
           27136,
           13824
@@ -52,17 +40,10 @@
           0
         ],
         "hp": 1000,
-        "anclado": true,
-        "gfx": "gfx/cristal.png"
+        "anclado": true
       },
       {
         "id": "jugador",
-        "symbol": "@",
-        "color": [
-          233,
-          207,
-          110
-        ],
         "pos": [
           27136,
           14848
@@ -108,12 +89,6 @@
   "plantillas": [
     {
       "id": "torre",
-      "symbol": "T",
-      "color": [
-        190,
-        210,
-        160
-      ],
       "pos": [
         0,
         0
@@ -122,7 +97,6 @@
         0,
         0
       ],
-      "gfx": "gfx/torre.png",
       "torretas": [
         {
           "offset": [
@@ -151,12 +125,6 @@
     },
     {
       "id": "tanque",
-      "symbol": "M",
-      "color": [
-        160,
-        180,
-        110
-      ],
       "pos": [
         0,
         0
@@ -165,7 +133,6 @@
         0,
         0
       ],
-      "gfx": "gfx/tanque.png",
       "hp": 50,
       "torretas": [
         {
@@ -195,12 +162,6 @@
     },
     {
       "id": "jabali",
-      "symbol": "j",
-      "color": [
-        217,
-        140,
-        60
-      ],
       "tags": [
         "enemigo"
       ],
@@ -212,7 +173,6 @@
         0,
         0
       ],
-      "gfx": "gfx/jabali.png",
       "vel_max": 2560,
       "agilidad": 128,
       "hp": 1,
@@ -220,12 +180,6 @@
     },
     {
       "id": "ogro",
-      "symbol": "o",
-      "color": [
-        196,
-        90,
-        64
-      ],
       "tags": [
         "enemigo"
       ],
@@ -237,7 +191,6 @@
         0,
         0
       ],
-      "gfx": "gfx/ogro.png",
       "vel_max": 1792,
       "agilidad": 384,
       "hp": 2,
@@ -245,12 +198,6 @@
     },
     {
       "id": "ogro2",
-      "symbol": "o",
-      "color": [
-        196,
-        90,
-        64
-      ],
       "tags": [
         "enemigo"
       ],
@@ -262,7 +209,6 @@
         0,
         0
       ],
-      "gfx": "gfx/ogro.png",
       "vel_max": 1792,
       "agilidad": 384,
       "hp": 2,
@@ -673,10 +619,6 @@
       "mensaje": "¡Limpiaste las ocho oleadas!"
     }
   },
-  "hud_vars": [
-    "creditos",
-    "oleadas_hechas"
-  ],
   "recompensa_kill": 4,
   "recompensa_oleada": 15,
   "bandas": {

@@ -538,7 +538,6 @@ fn el_impacto_directo_dana_el_muro_y_el_al_cero_lo_derrumba() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -599,7 +598,6 @@ fn el_proyectil_rapido_no_atraviesa_un_muro_de_una_celda() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -649,7 +647,6 @@ fn la_bala_rapida_pega_al_primer_cuerpo_y_el_muro_delante_tapa() {
         danio: 10,
         canal: None,
         radio: 96,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -745,7 +742,6 @@ fn el_proyectil_rapido_pega_antes_de_salir_por_el_borde_z() {
             danio: 10,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -804,7 +800,6 @@ fn el_proyectil_rapido_pega_antes_de_la_losa_sellada() {
             danio: 10,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -854,7 +849,6 @@ fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Ninguna,
@@ -1084,7 +1078,6 @@ fn el_disparo_manual_no_lo_pisa_la_ia_de_la_torreta() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -2654,7 +2647,6 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -2917,7 +2909,6 @@ fn el_proyectil_de_carga_nace_con_el_dano_escalado() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -3742,7 +3733,6 @@ fn el_quieto_con_objetivo_dispara_plantado() {
         danio: 2,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -4002,7 +3992,6 @@ fn el_danio_tipado_respeta_resistencias_en_instantaneo_y_proyectil() {
         danio: 2,
         canal: Some("fuego".into()),
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -4169,7 +4158,6 @@ fn el_impacto_directo_tipado_respeta_la_resistencia_de_la_celda() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -4269,7 +4257,6 @@ fn el_area_al_expirar_respeta_el_canal_de_la_plantilla() {
         danio: 0,
         canal: Some("fuego".into()),
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Ninguna,
@@ -6436,7 +6423,6 @@ fn la_vz_se_conserva_sin_fric_y_decae_con_fric() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric,
             colision: Colision::Todo,
@@ -6492,7 +6478,6 @@ fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -6515,7 +6500,6 @@ fn el_proyectil_con_rampa_nace_lento_y_topa_en_su_velocidad() {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -6593,7 +6577,6 @@ fn el_proyectil_con_rampa_desde_cero_acelera_en_el_rumbo_del_disparo() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::SoloObjetivo,
@@ -6652,7 +6635,6 @@ fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -6767,7 +6749,6 @@ fn el_misil_guiado_vira_hacia_el_intercepto_y_pega() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: Some(1024),
         fric: 0,
         colision: Colision::Todo,
@@ -6997,8 +6978,7 @@ fn engenderar_fracasos_y_engenderada_real() {
 #[test]
 fn cron_de_tick_engendra_una_sola_vez() {
     let mut mundo = Mundo::nuevo(1)
-        .con_vars_globales(
-            vec![(
+        .con_vars_globales(vec![(
                 "hechas".to_string(),
                 VarDef {
                     cuenta_regresiva: false,
@@ -7007,9 +6987,7 @@ fn cron_de_tick_engendra_una_sola_vez() {
                     min: Some(0),
                     max: None,
                 },
-            )],
-            Vec::new(),
-        )
+            )])
         .con_cron(vec![CronEntry {
             cadencia: CadenciaCron::Tick(2),
             cuando: None,
@@ -7123,7 +7101,6 @@ fn perseguir_cercano_re_elege_cuando_muere_la_presa() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -7209,7 +7186,6 @@ fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>)
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: Some(64),
         fric: 0,
         colision,
@@ -7410,7 +7386,6 @@ fn misil_guiado_vira_y_choca_con_su_target() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: Some(64),
         fric: 0,
         colision: Colision::SoloObjetivo,
@@ -7517,7 +7492,6 @@ fn misil_guiado_no_choca_con_terceros_en_el_camino() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: Some(64),
         fric: 0,
         colision: Colision::SoloObjetivo,
@@ -7649,7 +7623,6 @@ fn el_disparo_manual_hereda_la_presa_del_punto() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::SoloObjetivo,
@@ -7758,7 +7731,6 @@ fn punto_ia_dispara_y_la_bala_lleva_el_target() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -7850,7 +7822,6 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -7946,7 +7917,6 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8050,7 +8020,6 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8207,7 +8176,6 @@ fn punto_suelta_lock_cuando_la_presa_sale_del_rango() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8311,7 +8279,6 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8407,7 +8374,6 @@ fn proyectil_impacta_y_despawna_a_hp_cero() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8468,7 +8434,6 @@ fn proyectil_en_vuelo_cuenta_su_vida() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8500,8 +8465,7 @@ fn proyectil_en_vuelo_cuenta_su_vida() {
 
 #[test]
 fn var_global_set_add_con_clip() {
-    let mut mundo = Mundo::nuevo(1).con_vars_globales(
-        vec![(
+    let mut mundo = Mundo::nuevo(1).con_vars_globales(vec![(
             "creditos".to_string(),
             VarDef {
                 cuenta_regresiva: false,
@@ -8510,9 +8474,7 @@ fn var_global_set_add_con_clip() {
                 min: Some(0),
                 max: Some(99),
             },
-        )],
-        vec!["creditos".to_string()],
-    );
+        )]);
     assert_eq!(mundo.vars().get("creditos"), Some(&20));
     mundo.paso(&[Orden::Var {
         destino: VarDestino::Global,
@@ -8553,10 +8515,6 @@ fn var_global_set_add_con_clip() {
         mundo.vars().get("no_existe"),
         None,
         "var no declarada no existe"
-    );
-    assert_eq!(
-        mundo.vars_hud(),
-        vec![("creditos".to_string(), 0, Some(99))]
     );
 }
 
@@ -8775,7 +8733,6 @@ fn punto_dispara_con_el_rumbo_del_cañon_y_offset_rotado() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8858,7 +8815,6 @@ fn punto_bala_vel_cero_sobre_dueño_no_daña_ni_muere() {
         danio: 1,
         canal: None,
         radio: 409,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -8938,7 +8894,6 @@ fn punto_bala_le_pega_al_vecino_no_al_dueño() {
         danio: 1,
         canal: None,
         radio: 409,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -9112,7 +9067,6 @@ fn cobertura_de_arco_gira_el_casco_sin_parar() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -9449,7 +9403,6 @@ fn mundo_torreta_objetivo(retorno: Option<u32>) -> Mundo {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -10067,7 +10020,6 @@ fn pasajero_no_es_blanco_ni_recibe_dano_directo() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -10366,7 +10318,6 @@ fn disparo_con_indice_o_plantilla_invalida_se_ignora() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -10794,7 +10745,6 @@ fn el_generador_sobre_el_camino_se_rechaza() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -10988,7 +10938,6 @@ fn proyectil_con_friccion_comparte_la_inercia_del_cuerpo() {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric,
             colision: Colision::Todo,
@@ -11077,7 +11026,6 @@ fn el_dano_deja_amenaza_en_la_memoria_de_la_victima() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -11226,7 +11174,6 @@ fn el_dano_dispara_la_reaccion_de_huida() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -11542,7 +11489,6 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
         danio: 1,
         canal: None,
         radio: 200,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::SoloObjetivo,
@@ -11918,7 +11864,7 @@ fn daniar_letal_emite_dano_y_muerte() {
         },
     )];
     let mut mundo = Mundo::nuevo(1)
-        .con_vars_globales(defs, Vec::new())
+        .con_vars_globales(defs)
         .con_eventos(vec![ReglaEventoRuntime {
             cuando: Evento::Dano,
             acciones: vec![AccionEvento::AddVar {
@@ -11956,7 +11902,6 @@ fn la_amenaza_fuera_de_radio_no_dispara_la_reaccion() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -12994,7 +12939,6 @@ fn muerte_por_hp_encola_noticia_y_seq_monotona() {
             danio: 1,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
@@ -14279,8 +14223,7 @@ fn una_bolsa_vacia_no_cambia_el_digest() {
 
 #[test]
 fn usar_item_consume_y_aplica_give_vars() {
-    let mut mundo = Mundo::nuevo(7).con_vars_globales(
-        vec![(
+    let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![(
             "energia".to_string(),
             VarDef {
                 cuenta_regresiva: false,
@@ -14289,9 +14232,7 @@ fn usar_item_consume_y_aplica_give_vars() {
                 min: Some(0),
                 max: Some(100),
             },
-        )],
-        vec![],
-    );
+        )]);
     mundo.items.insert(
         "racion".into(),
         ItemRuntime {
@@ -14339,8 +14280,7 @@ fn usar_item_consume_y_aplica_give_vars() {
 
 #[test]
 fn usar_al_tope_no_consume_ni_muta() {
-    let mut mundo = Mundo::nuevo(7).con_vars_globales(
-        vec![(
+    let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![(
             "energia".to_string(),
             VarDef {
                 cuenta_regresiva: false,
@@ -14349,9 +14289,7 @@ fn usar_al_tope_no_consume_ni_muta() {
                 min: Some(0),
                 max: Some(100),
             },
-        )],
-        vec![],
-    );
+        )]);
     mundo.items.insert(
         "racion".into(),
         ItemRuntime {
@@ -14409,7 +14347,6 @@ fn objetivo_fijo_fuera_de_rango_no_dispara() {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -14516,7 +14453,6 @@ fn el_proyectil_salta_cuerpos_fuera_de_su_dominio() {
         danio: 3,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -14836,7 +14772,6 @@ fn area_al_expirar_dana_solo_a_los_cuerpos_del_radio() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Ninguna,
@@ -14924,7 +14859,6 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Ninguna,
@@ -15061,7 +14995,6 @@ fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Ninguna,
@@ -15143,7 +15076,6 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Ninguna,
@@ -15211,7 +15143,6 @@ fn la_dispersion_angular_acota_el_cono_y_en_cero_no_consume_azar() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Ninguna,
@@ -15263,7 +15194,6 @@ fn el_bloom_sube_con_cada_disparo_escala_el_cono_y_decae_solo() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Ninguna,
@@ -15378,7 +15308,6 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Ninguna,
@@ -15635,7 +15564,6 @@ fn area_al_expirar_no_dana_al_dueno_ni_a_su_bando() {
         danio: 0,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Ninguna,
@@ -15722,7 +15650,6 @@ fn portador_ninguna_con_area_cruza_el_muro_y_revienta() {
             danio: 0,
             canal: None,
             radio: 32,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Ninguna,
@@ -16249,7 +16176,6 @@ fn proyectil_bando(
         danio,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -16344,7 +16270,6 @@ fn area_al_expirar_respeta_politica_de_bando_y_override() {
             danio: 0,
             canal: None,
             radio: 128,
-            gfx: None,
             guiado: None,
             fric: 0,
             colision: Colision::Ninguna,
@@ -17685,10 +17610,7 @@ fn cron_propio_lee_y_drena_la_var_de_la_entidad_asiento() {
         al_cero_entidad: None,
     };
     let construir = |hambre: i64| {
-        let mut mundo = Mundo::nuevo(7).con_vars_globales(
-            vec![("hambre".to_string(), var_def(99))],
-            Vec::new(),
-        );
+        let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![("hambre".to_string(), var_def(99))]);
         let jugador = mundo.engendrar_def(
             Pos::desde_celda(1, 1),
             (0, 0),
@@ -17749,13 +17671,10 @@ fn usar_item_aplica_give_vars_a_la_var_propia_y_cae_a_global() {
         cuenta_regresiva: false,
         al_cero_entidad: None,
     };
-    let mut mundo = Mundo::nuevo(7).con_vars_globales(
-        vec![
+    let mut mundo = Mundo::nuevo(7).con_vars_globales(vec![
             ("energia".to_string(), var_def(0)),
             ("hambre".to_string(), var_def(80)),
-        ],
-        Vec::new(),
-    );
+        ]);
     mundo.items.insert(
         "racion".into(),
         ItemRuntime {
@@ -18245,7 +18164,6 @@ fn plantilla_piedra_prueba() -> ProyectilDef {
         danio: 1,
         canal: None,
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -18826,7 +18744,6 @@ fn hp_none_no_drena_capas_y_proyectil_usa_el_mismo_resolver() {
         danio: 10,
         canal: Some("perforante".into()),
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -18909,7 +18826,6 @@ fn hp_none_no_drena_capas_y_proyectil_usa_el_mismo_resolver() {
         danio: 10,
         canal: Some("perforante".into()),
         radio: 128,
-        gfx: None,
         guiado: None,
         fric: 0,
         colision: Colision::Todo,
@@ -19460,7 +19376,7 @@ fn item_con_efecto_cura_y_var_al_tope_se_consume_igual() {
         al_cero_entidad: None,
     };
     let mut mundo = Mundo::nuevo(7)
-        .con_vars_globales(vec![("energia".to_string(), var)], vec![])
+        .con_vars_globales(vec![("energia".to_string(), var)])
         .con_items(&items);
     let id = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -19590,7 +19506,7 @@ fn usar_cerca_defs_exige_alguna_def_declarada_a_radio() {
         al_cero_entidad: None,
     };
     let mut mundo = Mundo::nuevo(7)
-        .con_vars_globales(vec![("combustible".to_string(), var)], vec![])
+        .con_vars_globales(vec![("combustible".to_string(), var)])
         .con_items(&items);
     let actor = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -19665,7 +19581,7 @@ fn usar_cerca_defs_no_cuenta_pos_residual_de_embarcados() {
         al_cero_entidad: None,
     };
     let mut mundo = Mundo::nuevo(7)
-        .con_vars_globales(vec![("combustible".to_string(), var)], vec![])
+        .con_vars_globales(vec![("combustible".to_string(), var)])
         .con_items(&items);
     let actor = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -19735,7 +19651,7 @@ fn usar_cerca_defs_no_se_cuenta_a_si_mismo_ni_desborda() {
         al_cero_entidad: None,
     };
     let mut mundo = Mundo::nuevo(7)
-        .con_vars_globales(vec![("combustible".to_string(), var)], vec![])
+        .con_vars_globales(vec![("combustible".to_string(), var)])
         .con_items(&items);
     let actor = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -19991,7 +19907,7 @@ fn modificadores_globales_aplican_por_aplica_bando_stats_y_radio() {
         },
     ];
     let mut mundo = Mundo::nuevo(7)
-        .con_vars_globales(vec![("clima".to_string(), var(0))], vec![])
+        .con_vars_globales(vec![("clima".to_string(), var(0))])
         .con_modificadores_globales(reglas);
     let jugador = mundo.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -20096,8 +20012,7 @@ fn modificadores_globales_van_tras_tile_y_antes_de_efectos() {
         solo_avanza: false,
     });
     mundo = mundo
-        .con_vars_globales(
-            vec![(
+        .con_vars_globales(vec![(
                 "clima".into(),
                 VarDef {
                     init: 1,
@@ -20106,9 +20021,7 @@ fn modificadores_globales_van_tras_tile_y_antes_de_efectos() {
                     cuenta_regresiva: false,
                     al_cero_entidad: None,
                 },
-            )],
-            vec![],
-        )
+            )])
         .con_modificadores_globales(vec![ModificadorGlobal {
             cuando: Condition::Var {
                 var: "clima".into(),
@@ -20161,8 +20074,7 @@ fn modificadores_globales_van_tras_tile_y_antes_de_efectos() {
 fn modificadores_globales_se_reevaluan_con_cron() {
     use crate::item::{Modificador, Op, Stat};
     let mut mundo = Mundo::nuevo(7)
-        .con_vars_globales(
-            vec![(
+        .con_vars_globales(vec![(
                 "clima".into(),
                 VarDef {
                     init: 0,
@@ -20171,9 +20083,7 @@ fn modificadores_globales_se_reevaluan_con_cron() {
                     cuenta_regresiva: false,
                     al_cero_entidad: None,
                 },
-            )],
-            vec![],
-        )
+            )])
         .con_modificadores_globales(vec![ModificadorGlobal {
             cuando: Condition::Var {
                 var: "clima".into(),
@@ -20250,7 +20160,7 @@ fn modificadores_globales_se_rehidratan_al_cargar_sobre() {
         }]
     };
     let mut fresco = Mundo::nuevo(7)
-        .con_vars_globales(vec![("clima".into(), var())], vec![])
+        .con_vars_globales(vec![("clima".into(), var())])
         .con_modificadores_globales(reglas());
     let _ = fresco.engendrar_def(
         Pos::desde_celda(0, 0),
@@ -20267,7 +20177,7 @@ fn modificadores_globales_se_rehidratan_al_cargar_sobre() {
         "el manifiesto inicial cachea la máscara inactiva"
     );
     let mut guardado = Mundo::nuevo(7)
-        .con_vars_globales(vec![("clima".into(), var())], vec![])
+        .con_vars_globales(vec![("clima".into(), var())])
         .con_modificadores_globales(reglas());
     guardado.fijar_var_global("clima", VarOp::Set, 1);
     let _ = guardado.engendrar_def(

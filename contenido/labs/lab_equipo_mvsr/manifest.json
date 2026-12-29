@@ -66,7 +66,6 @@
   "items": {
     "hacha": {
       "name": "Hacha",
-      "symbol": "/",
       "description": "Hacha de mano. Tajo corto que limpia alrededor. Masa 2.",
       "tags": [
         "herramienta",
@@ -91,7 +90,6 @@
     },
     "pico": {
       "name": "Pico",
-      "symbol": "T",
       "description": "Pico de piedra. Golpe corto y seco. Masa 2.",
       "tags": [
         "herramienta",
@@ -111,7 +109,6 @@
     },
     "baya": {
       "name": "Baya",
-      "symbol": "%",
       "description": "Baya agria; cura 1. Masa 1.",
       "tags": [
         "comida"
@@ -123,7 +120,6 @@
     },
     "piedra": {
       "name": "Piedra",
-      "symbol": "o",
       "description": "Piedra suelta; material de trueque. Masa 1.",
       "tags": [
         "material"
@@ -134,7 +130,6 @@
     },
     "racion": {
       "name": "Ración",
-      "symbol": "=",
       "description": "Comida de la mesa; cura 2. Masa 1.",
       "tags": [
         "comida"
@@ -149,13 +144,6 @@
     "entities": [
       {
         "id": "jugador",
-        "name": "Jugador",
-        "symbol": "@",
-        "color": [
-          220,
-          220,
-          220
-        ],
         "pos": [
           2560,
           3584
@@ -211,13 +199,6 @@
       },
       {
         "id": "lobo",
-        "name": "Lobo",
-        "symbol": "w",
-        "color": [
-          160,
-          90,
-          70
-        ],
         "pos": [
           3584,
           3584
@@ -238,13 +219,6 @@
       },
       {
         "id": "lobo_lejano",
-        "name": "Lobo cercano",
-        "symbol": "w",
-        "color": [
-          160,
-          90,
-          70
-        ],
         "pos": [
           2560,
           4608
@@ -265,13 +239,6 @@
       },
       {
         "id": "cofre",
-        "name": "Cofre",
-        "symbol": "C",
-        "color": [
-          170,
-          130,
-          80
-        ],
         "pos": [
           2560,
           1536
@@ -296,13 +263,6 @@
       },
       {
         "id": "mesa",
-        "name": "Mesa",
-        "symbol": "M",
-        "color": [
-          190,
-          170,
-          120
-        ],
         "pos": [
           2560,
           5632
