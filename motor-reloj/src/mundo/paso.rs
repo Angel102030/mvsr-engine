@@ -1338,7 +1338,7 @@ impl Mundo {
                 let dx = punto.x as i64 - self.entidades[i].pos.x as i64;
                 let dy = punto.y as i64 - self.entidades[i].pos.y as i64;
                 let dist_actual = isqrt(dx * dx + dy * dy);
-                // Pasada (combate aéreo Z0): un cuerpo con piso no
+                // Pasada (combate aéreo): un cuerpo con piso no
                 // puede detenerse en el waypoint — a velocidad de
                 // crucero lo sobrevuela y el umbral de 256 nunca se
                 // cumple, así que orbita el punto para siempre. Si ya
@@ -1674,7 +1674,7 @@ impl Mundo {
             } else {
                 entidad.vel
             };
-            // Piso de velocidad (combate aéreo Z0): solo cuerpos
+            // Piso de velocidad (combate aéreo): solo cuerpos
             // `avanza` con `vel_min > 0` — la deseada nunca cae bajo el
             // piso en la dirección de marcha, y sin orden ni destino el
             // cuerpo sigue al ralentí en vez de frenar a cero. El piso

@@ -589,7 +589,7 @@ pub struct Entidad {
     pub vel: (i32, i32),
     /// Velocidad máxima en magnitud; 0 = sin límite.
     pub vel_max: i32,
-    /// Piso de velocidad sobre el rumbo (combate aéreo Z0); 0 = puede
+    /// Piso de velocidad sobre el rumbo (combate aéreo); 0 = puede
     /// frenar a cero. Solo aplica a cuerpos `avanza`.
     pub vel_min: i32,
     /// Modo de puntería declarado; `None` = el cuerpo no enfoca.

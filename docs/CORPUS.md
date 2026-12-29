@@ -15,7 +15,7 @@
 <!-- tabla:corpus -->
 | id | nombre | qué es | carga |
 |---|---|---|---|
-| `lab_aereo_mvsr` | Combate aéreo Z0 (pilotos bot contra bot) | Dogfight top-down en un solo plano: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en el mismo plano (pre-lock por whitelist e intercepto f… | motor |
+| `lab_aereo_mvsr` | Combate aéreo (pilotos bot contra bot) | Dogfight top-down en un solo plano: cazas que no pueden frenar (vel_min + Avance continuo), cañón de nariz con arco frontal y calor por disparo, misil guiado con rampa que se esquiva girando, AA de tierra y señuelos en el mismo plano (pre-lock por whitelist e intercepto f… | motor |
 | `lab_armadura_mvsr` | Capas de armadura | Capas de absorción ordenadas: el jugador tiene una capa base `escudo` (perforante [0,100], plasma [200,0], default [100,0]) y una coraza equipada que aporta `blindaje` (perforante [50,50]). El cron golpea con perforante cada 5 ticks: el escudo lo deja pasar, el blind… | motor |
 | `lab_batalla_mvsr` | Batalla masiva L1 | Banco de medicion L1 del frente de escala: mapa 1000x1000 tipo ciudad y 1024 soldados (512 por bando) desplegados por cron que persiguen y disparan con perseguir/torretas automaticas del motor, mas un spawn de jugador azul para entrar como un soldado mas (comandante… | motor |
 | `lab_bloom_mvsr` | Bloom: el arma se sobrecalienta y abre el cono | Un tirador automático cuyo cono se abre con el calor: cada disparo suma 256 a su var `precision` por la regla de evento `disparo` (scope propio), la escala multiplicada entra al nacimiento (`dispersion_escala_var`) y la cuenta regresiva devuelve la var a su piso cuan… | motor |

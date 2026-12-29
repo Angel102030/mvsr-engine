@@ -558,9 +558,9 @@
               "type": "array",
               "items": { "type": "integer" },
               "minItems": 2,
-              "maxItems": 2
+              "maxItems": 3
             },
-            "description": "Waypoints de una orden MoverA (v14+): [x, y]; vacío = sin orden. Los saves viejos con un tercer elemento lo ignoran al cargar."
+            "description": "Waypoints de una orden MoverA (v14+): [x, y]; vacío = sin orden. Los saves v47–v68 pueden traer un tercer elemento que el cargador ignora."
           },
           "camino_indice": {
             "type": "integer",

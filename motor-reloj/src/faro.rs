@@ -243,7 +243,7 @@ struct Entrada {
     /// Velocidad máxima (magnitud, unidades 1024). 0 = sin límite.
     #[serde(default)]
     vel_max: i32,
-    /// Piso de velocidad sobre el rumbo (combate aéreo Z0): solo con
+    /// Piso de velocidad sobre el rumbo (combate aéreo): solo con
     /// `avanza`; 0 = el cuerpo puede frenar a cero (legacy).
     #[serde(default)]
     vel_min: i32,

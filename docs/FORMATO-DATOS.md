@@ -1323,7 +1323,7 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 | campo | tipo | defecto | semántica |
 |---|---|---|---|
 | `vel_max` | int ≥ 0 | 0 (= sin límite) | magnitud máxima de velocidad en unidades 1024 |
-| `vel_min` | int ≥ 0 | 0 (= puede frenar) | piso de la velocidad deseada **sobre el rumbo**, solo con `avanza` (combate aéreo Z0); el faro rechaza `vel_min` sin `avanza`, negativo o `> vel_max`; `== vel_max` es velocidad fija |
+| `vel_min` | int ≥ 0 | 0 (= puede frenar) | piso de la velocidad deseada **sobre el rumbo**, solo con `avanza` (combate aéreo); el faro rechaza `vel_min` sin `avanza`, negativo o `> vel_max`; `== vel_max` es velocidad fija |
 | `giro` | int 0..1024 | ausente = sin orientación | cadencia de rotación del facing en unidades de ángulo/tick (1024 = instantánea); presencia = cuerpo orientado; el faro rechaza valores fuera de 0..=1024 |
 | `agilidad` | int 0..1024 | 1024 | corrección de velocidad por tick hacia la deseada (1024 = instantánea; menos = rumbo suave con sobrepaso); el faro rechaza valores fuera de 0..=1024 |
 | `avanza` | bool | false | solo avanza/retrocede sobre su rumbo (carro, caza); requiere `giro` y `vel_max > 0` |
@@ -1361,7 +1361,7 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 - `giro_en_sitio` (default true), `vel_giro` (ausente = sin umbral) y `giro_por_velocidad` (ausente = factor 1024) son campos de def rehidratados al cargar; no viajan en el save. Con `giro_en_sitio: false` tampoco vira parado (velocidad <= 8) cuando el facing llega por `Rumbo` manual: primero tiene que estar en marcha.
 - `masa` (default 1) reparte el empuje por solape en proporcion inversa: masas iguales conservan mitad/mitad, `anclado` sigue recibiendo 0. Campo de def rehidratado al cargar; no viaja en el save.
 
-**`vel_min` + `Avance` continuo (combate aéreo Z0)**: con `vel_min > 0`
+**`vel_min` + `Avance` continuo (combate aéreo)**: con `vel_min > 0`
 el cuerpo `avanza` **no puede frenar**: la velocidad deseada sobre el
 rumbo nunca baja del piso (recortado a la `vel_max` vigente) — en la
 rama de destino la IA pasa de largo sobre su objetivo en vez de
