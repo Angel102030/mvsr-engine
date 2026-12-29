@@ -10,10 +10,9 @@
   "mapa": "maps/destruccion.map",
   "tiles": {
     "floor": {
-      "name": "Piso"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true,
       "casilla": {
         "vars": {
@@ -29,7 +28,7 @@
       }
     },
     "escombro": {
-      "name": "Escombro"
+
     }
   },
   "tile_ids": {

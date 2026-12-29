@@ -8,8 +8,8 @@
   "seed": 11,
   "mapa": "maps/genera.map",
   "tiles": {
-    "prado": { "name": "Prado" },
-    "muro": { "name": "Muro", "blocks": true }
+    "prado": {  },
+    "muro": { "blocks": true }
   },
   "tile_ids": {
     "#": "muro",

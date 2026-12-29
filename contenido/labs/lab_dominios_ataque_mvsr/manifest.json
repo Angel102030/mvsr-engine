@@ -10,10 +10,9 @@
   "dominios": ["tierra", "vuelo"],
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

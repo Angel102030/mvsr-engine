@@ -3403,12 +3403,6 @@ fn cargar_tiles(
                 && (capas_z || (!def.superficie && !def.conecta_capa)),
             "{id_juego}: tile '{id}' usa `superficie`/`conecta_capa` sin `capas_z` o las declara con `blocks` (un sólido no apoya ni conecta)"
         );
-        if let Some(nombre) = &def.name {
-            ensure!(
-                !nombre.trim().is_empty(),
-                "{id_juego}: tile '{id}' con `name` vacío"
-            );
-        }
         if let Some(casilla) = &def.casilla {
             let contexto = format!("tile '{id}'");
             ensure!(
@@ -6451,8 +6445,8 @@ mod pruebas {
             "mapa": "maps/x.map",
             "tiles": {
                 "piso": { "blocks": false },
-                "pared": { "name": "Pared", "blocks": true },
-                "arbol": { "name": "Árbol", "blocks": true }
+                "pared": { "blocks": true },
+                "arbol": { "blocks": true }
             },
             "tile_ids": { "#": "pared", ".": "piso", "T": "arbol" },
             "spawn": { "entities": [] }
@@ -6462,8 +6456,8 @@ mod pruebas {
         let mundo = cargar(&ruta, "x").unwrap().mundo;
         assert_eq!(mundo.tiles().len(), 3);
         assert_eq!(
-            mundo.tile_def(1).and_then(|def| def.name.as_deref()),
-            Some("Árbol")
+            mundo.tile_def(1).map(|def| def.id.as_str()),
+            Some("arbol")
         );
         assert!(mundo.tile_def(2).is_some_and(|def| def.blocks));
         let mapa = mundo.mapa().unwrap();

@@ -9,10 +9,9 @@
   "mapa": "maps/drops.map",
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

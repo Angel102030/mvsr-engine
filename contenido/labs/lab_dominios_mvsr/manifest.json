@@ -10,14 +10,12 @@
   "dominios": ["tierra", "agua", "vuelo"],
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "agua": {
-      "name": "Río",
       "dominios": ["agua", "vuelo"]
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

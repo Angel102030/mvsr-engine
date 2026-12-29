@@ -84,10 +84,6 @@
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string",
-            "description": "Nombre de presentación opcional; el id canónico es la clave del catálogo."
-          },
           "blocks": {
             "type": "boolean",
             "default": false,

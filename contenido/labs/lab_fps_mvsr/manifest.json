@@ -10,14 +10,12 @@
   "mapa": "maps/arena.map",
   "tiles": {
     "floor": {
-      "name": "Piso"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     },
     "caja": {
-      "name": "Caja",
       "blocks": true,
       "casilla": {
         "vars": {

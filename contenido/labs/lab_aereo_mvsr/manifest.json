@@ -14,7 +14,6 @@
   ],
   "tiles": {
     "cielo_abierto": {
-      "name": "Cielo abierto",
       "dominios": [
         "tierra",
         "vuelo"

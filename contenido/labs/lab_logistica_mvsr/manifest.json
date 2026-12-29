@@ -9,10 +9,9 @@
   "mapa": "maps/logistica.map",
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "camino": {
-      "name": "Camino",
       "efecto": {
         "vel_max": 1536,
         "agilidad": 1024,
@@ -20,7 +19,6 @@
       }
     },
     "bosque": {
-      "name": "Bosque",
       "costo_vista": 3,
       "efecto": {
         "vel_max": 768,
@@ -28,7 +26,6 @@
       }
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

@@ -76,7 +76,6 @@ fn tiles_de_casilla() -> TileCatalog {
             1,
             crate::TileDef {
                 id: "floor".into(),
-                name: Some("Piso".into()),
                 blocks: false,
                 casilla: None,
                 efecto: None,
@@ -88,7 +87,6 @@ fn tiles_de_casilla() -> TileCatalog {
             2,
             crate::TileDef {
                 id: "tree".into(),
-                name: Some("Árbol".into()),
                 blocks: true,
                 casilla: Some(crate::CasillaDef {
                     vars: BTreeMap::from([(
@@ -120,7 +118,6 @@ fn tiles_de_casilla() -> TileCatalog {
             3,
             crate::TileDef {
                 id: "stump".into(),
-                name: Some("Tocón".into()),
                 blocks: false,
                 casilla: None,
                 efecto: None,
@@ -164,7 +161,6 @@ fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
             1,
             crate::TileDef {
                 id: "prado".into(),
-                name: None,
                 blocks: false,
                 casilla: None,
                 efecto: None,
@@ -176,7 +172,6 @@ fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
             2,
             crate::TileDef {
                 id: "lodo".into(),
-                name: None,
                 blocks: false,
                 casilla: None,
                 efecto: Some(efecto),
@@ -208,7 +203,6 @@ fn mundo_con_calzada(ancho: usize, alto: usize, efecto: Option<crate::TileEfecto
             1,
             crate::TileDef {
                 id: "prado".into(),
-                name: None,
                 blocks: false,
                 casilla: None,
                 efecto: None,
@@ -220,7 +214,6 @@ fn mundo_con_calzada(ancho: usize, alto: usize, efecto: Option<crate::TileEfecto
             2,
             crate::TileDef {
                 id: "calle".into(),
-                name: None,
                 blocks: false,
                 casilla: None,
                 efecto: efecto.clone(),
@@ -3560,7 +3553,6 @@ fn el_costo_grueso_prefiere_prado_a_lodo() {
             1,
             crate::TileDef {
                 id: "prado".into(),
-                name: None,
                 blocks: false,
                 casilla: None,
                 efecto: None,
@@ -3572,7 +3564,6 @@ fn el_costo_grueso_prefiere_prado_a_lodo() {
             2,
             crate::TileDef {
                 id: "lodo".into(),
-                name: None,
                 blocks: false,
                 casilla: None,
                 efecto: Some(crate::TileEfecto {

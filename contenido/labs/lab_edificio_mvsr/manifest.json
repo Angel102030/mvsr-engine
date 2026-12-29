@@ -11,25 +11,20 @@
   "dominios": ["tierra"],
   "tiles": {
     "suelo": {
-      "name": "Suelo",
       "dominios": ["tierra"]
     },
     "losa": {
-      "name": "Losa",
       "dominios": ["tierra"],
       "superficie": true
     },
     "escalera": {
-      "name": "Escalera",
       "dominios": ["tierra"],
       "conecta_capa": true
     },
     "hueco": {
-      "name": "Hueco",
       "dominios": ["tierra"]
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

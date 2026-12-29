@@ -1906,7 +1906,6 @@ mod pruebas {
             1,
             crate::TileDef {
                 id: "piso".into(),
-                name: Some("Piso".into()),
                 blocks: false,
                 casilla: None,
                 efecto: None,

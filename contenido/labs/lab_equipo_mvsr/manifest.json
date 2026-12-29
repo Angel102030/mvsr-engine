@@ -10,14 +10,12 @@
   "mapa": "maps/equipo.map",
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     },
     "roca": {
-      "name": "Roca",
       "blocks": true,
       "casilla": {
         "vars": {

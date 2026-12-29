@@ -14,33 +14,28 @@
   ],
   "tiles": {
     "suelo": {
-      "name": "Suelo",
       "dominios": [
         "tierra"
       ]
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     },
     "losa": {
-      "name": "Losa",
       "dominios": [
         "tierra"
       ],
       "superficie": true
     },
     "hueco": {
-      "name": "Hueco",
       "dominios": [
         "tierra"
       ]
     },
     "ventana": {
-      "name": "Ventana"
+
     },
     "sillon": {
-      "name": "Sillón",
       "blocks": true
     }
   },

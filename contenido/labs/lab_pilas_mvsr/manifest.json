@@ -10,10 +10,9 @@
   "jugador": "jugador",
   "tiles": {
     "tierra": {
-      "name": "Tierra"
+
     },
     "arbol": {
-      "name": "Árbol",
       "blocks": true,
       "casilla": {
         "vars": {
@@ -26,13 +25,12 @@
       }
     },
     "tocon": {
-      "name": "Tocón"
+
     },
     "piso": {
-      "name": "Piso"
+
     },
     "mirador": {
-      "name": "Mirador",
       "ofertas": [
         {
           "id": "podar",

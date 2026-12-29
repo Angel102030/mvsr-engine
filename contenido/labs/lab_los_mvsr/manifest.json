@@ -10,15 +10,13 @@
   "dominios": ["tierra", "vuelo"],
   "tiles": {
     "prado": {
-      "name": "Prado"
+
     },
     "niebla": {
-      "name": "Niebla",
       "dominios": ["tierra", "vuelo"],
       "vista": ["vuelo"]
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

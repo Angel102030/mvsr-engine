@@ -145,8 +145,6 @@ pub struct TileDef {
     /// la def JSON, pero permite resolver acciones sin adivinar el ID.
     #[serde(skip)]
     pub id: String,
-    #[serde(default)]
-    pub name: Option<String>,
     /// La celda bloquea movimiento/colisión. El compilador lo materializa
     /// como `formato_mapa::FLAG_SOLIDO` en el plano de flags.
     #[serde(default)]

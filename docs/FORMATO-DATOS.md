@@ -81,7 +81,7 @@ MVS-R.
   formato admite hasta 16 estratos.
 
   **Tiles por juego.** `tiles` es un catálogo
-  `{ "<id>": { "name"?, "blocks" } }`; `blocks` default `false`.
+  `{ "<id>": { "blocks" } }`; `blocks` default `false`.
   `tile_ids` es el puente de autoría `{ "<carácter>": "<id>" }`. El
   compilador asigna IDs `u16` por orden lexicográfico del id (empezando
   en 1) y materializa `blocks` como `FLAG_SOLIDO`. No es contrato de
@@ -842,7 +842,7 @@ La pizarra de vars se extiende con esqueleto de spawn dinámico:
   `dano`/`cura`/`add_var` y `modificadores`); `radio > 0`,
   `cada_ticks >= 1` y al menos un efecto son error duro si faltan.
   El campo sigue al cuerpo (velocidad, ruta, `MoverA`) y viaja en el
-  save; no requiere sprite ni verbo nuevo. Una nube de clima se declara
+  save; no requiere nada extra del cliente ni verbo nuevo. Una nube de clima se declara
   `traspasable: true`, `colision_proyectiles: false`, `sin_blanco: true`
   y `sin_efectos: true`.
 - **No se construye sobre el camino**: `Orden::Engendrar` que toque el
@@ -1347,7 +1347,7 @@ al proyectil el **mismo rozamiento por tick que a un cuerpo**
 (`aplicar_friccion`); el proyectil frena y puede quedarse corto.
 Ausente = 0 y el vuelo previo no cambia. `guiado` es la agilidad del
 proyectil (su cadencia de viraje): no hay un segundo eje `agilidad`.
-La rotación de cuerpo/sprite (`rumbo`/`giro`) no está incluida:
+La rotación de cuerpo (`rumbo`/`giro`) no está incluida:
 su primer consumidor es el driver de proyectiles, diferido; la
 trayectoria ya vira con `guiado`.
 
@@ -1430,11 +1430,6 @@ el target `pos:x:y` permiten al panel/driver elegir la celda; un
 cliente puede exponer `engendrar <def> <x> <y>` como atajo de ese mismo
 camino.
 
-`"name": "Lobo"` (opcional) es **presentación**: el panel de
-ofertas y los drivers lo muestran en vez del id (`lobo_01`). No cambia
-el comportamiento; ausente = id. Vale en `spawn` y en `plantillas`. Los
-ítems ya tienen `name`; las recetas se humanizan (`asar_carne` → «Asar
-carne»).
 
 El steering es un **cambio asintótico de velocidad**, no teletransporte de
 rumbo: cada tick se acerca a la velocidad deseada con una fracción

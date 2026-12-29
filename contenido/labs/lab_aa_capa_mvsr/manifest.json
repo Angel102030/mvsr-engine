@@ -11,15 +11,12 @@
   "dominios": ["tierra", "vuelo"],
   "tiles": {
     "suelo": {
-      "name": "Suelo",
       "dominios": ["tierra", "vuelo"]
     },
     "aire": {
-      "name": "Aire",
       "dominios": ["tierra", "vuelo"]
     },
     "losa": {
-      "name": "Losa",
       "dominios": ["tierra", "vuelo"],
       "superficie": true
     }

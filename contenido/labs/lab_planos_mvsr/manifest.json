@@ -10,10 +10,9 @@
   "jugador": "jugador",
   "tiles": {
     "suelo": {
-      "name": "Suelo"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },

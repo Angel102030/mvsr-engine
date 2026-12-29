@@ -9,10 +9,9 @@
   "mapa": "maps/batalla.map",
   "tiles": {
     "floor": {
-      "name": "Piso"
+
     },
     "muro": {
-      "name": "Muro",
       "blocks": true
     }
   },
