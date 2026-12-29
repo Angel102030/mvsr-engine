@@ -17,7 +17,8 @@ reglas, ofertas y mapas; el motor los valida y los ejecuta tick a tick.
   capas (estratos), chunks y mapa binario compilado; LOS y percepción acotados
   por el contenido.
 - **Vocabulario declarativo y cerrado.** Los tipos que el autor escribe en JSON
-  viven en `vocabulario` (condiciones, acciones, definiciones); el faro
+  viven en el módulo `vocabulario` de `motor-reloj` (condiciones, acciones,
+  definiciones); el faro
   (`motor-reloj/src/faro.rs`) valida duro al cargar: contenido inválido no
   carga. Un campo o typo desconocido en la raíz o en un cuerpo del spawn es
   error duro, no ruido silencioso.

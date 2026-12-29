@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use vocabulario::events::{Condition, Scope};
+use crate::vocabulario::events::{Condition, Scope};
 
 use crate::faro::FinJuego;
 use crate::pos::Pos;
@@ -174,7 +174,7 @@ mod pruebas {
         }
         let fin = crate::faro::FinJuego {
             victoria: Some(crate::faro::FinCondicion {
-                cuando: vocabulario::events::Condition::Count {
+                cuando: crate::vocabulario::events::Condition::Count {
                     mob: Some("rata".to_string()),
                     bando: None,
                     gte: Some(2),

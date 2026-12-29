@@ -4350,10 +4350,10 @@ impl Mundo {
     /// marcadores/zonas que resolver).
     pub(super) fn resolver_ancla(
         &self,
-        ancla: &vocabulario::events::Ancla,
+        ancla: &crate::vocabulario::events::Ancla,
         origen: Option<Id>,
     ) -> Option<Pos> {
-        use vocabulario::events::Ancla;
+        use crate::vocabulario::events::Ancla;
         match ancla {
             Ancla::Mob(def) => self
                 .entidades

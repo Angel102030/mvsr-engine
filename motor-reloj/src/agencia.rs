@@ -599,9 +599,9 @@ fn tiene_item(origen: &crate::mundo::Entidad, item: &str, count: u32) -> bool {
 fn cumple_requisito(
     mundo: &Mundo,
     origen: &crate::mundo::Entidad,
-    condicion: &vocabulario::events::Condition,
+    condicion: &crate::vocabulario::events::Condition,
 ) -> bool {
-    use vocabulario::events::Condition;
+    use crate::vocabulario::events::Condition;
     match condicion {
         Condition::HasItem { item, count } => tiene_item(origen, item, *count),
         Condition::Var { .. } => mundo.cumple(condicion),
@@ -4214,10 +4214,10 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "principal".to_string(),
                     ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["material".into()],
                             max: Some(1),
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         ..ContenedorDef::default()
                     },
@@ -4277,11 +4277,11 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "mano".to_string(),
                     ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["herramienta".into()],
                             max: Some(1),
                             equipo: true,
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         ..ContenedorDef::default()
                     },
@@ -4370,11 +4370,11 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "mano".to_string(),
                     ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["herramienta".into()],
                             max: Some(1),
                             equipo: true,
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         ..ContenedorDef::default()
                     },
@@ -4450,10 +4450,10 @@ mod tests {
                     (
                         "principal".to_string(),
                         ContenedorDef {
-                            comun: vocabulario::ContenedorDef {
+                            comun: crate::vocabulario::ContenedorDef {
                                 acepta: vec!["material".into()],
                                 max: Some(1),
-                                ..vocabulario::ContenedorDef::default()
+                                ..crate::vocabulario::ContenedorDef::default()
                             },
                             ..ContenedorDef::default()
                         },
@@ -4461,11 +4461,11 @@ mod tests {
                     (
                         "mano".to_string(),
                         ContenedorDef {
-                            comun: vocabulario::ContenedorDef {
+                            comun: crate::vocabulario::ContenedorDef {
                                 acepta: vec!["herramienta".into()],
                                 max: Some(1),
                                 equipo: true,
-                                ..vocabulario::ContenedorDef::default()
+                                ..crate::vocabulario::ContenedorDef::default()
                             },
                             ..ContenedorDef::default()
                         },
@@ -4531,11 +4531,11 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "mano".to_string(),
                     crate::mundo::ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["arma".into()],
                             max: Some(1),
                             equipo: true,
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         emisor: Some(EmisorDef::default()),
                         ..crate::mundo::ContenedorDef::default()
@@ -4616,9 +4616,9 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "principal".to_string(),
                     ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             capacidad: HashMap::from([("masa".to_string(), 2)]),
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         ..ContenedorDef::default()
                     },
@@ -4702,9 +4702,9 @@ mod tests {
                     (
                         "principal".to_string(),
                         ContenedorDef {
-                            comun: vocabulario::ContenedorDef {
+                            comun: crate::vocabulario::ContenedorDef {
                                 capacidad: HashMap::from([("masa".to_string(), 2)]),
-                                ..vocabulario::ContenedorDef::default()
+                                ..crate::vocabulario::ContenedorDef::default()
                             },
                             ..ContenedorDef::default()
                         },
@@ -4712,9 +4712,9 @@ mod tests {
                     (
                         "mochila".to_string(),
                         ContenedorDef {
-                            comun: vocabulario::ContenedorDef {
+                            comun: crate::vocabulario::ContenedorDef {
                                 capacidad: HashMap::from([("masa".to_string(), 2)]),
-                                ..vocabulario::ContenedorDef::default()
+                                ..crate::vocabulario::ContenedorDef::default()
                             },
                             ..ContenedorDef::default()
                         },
@@ -4824,11 +4824,11 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "mano".to_string(),
                     crate::mundo::ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["arma".into()],
                             max: Some(1),
                             equipo: true,
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         emisor: Some(EmisorDef::default()),
                         ..crate::mundo::ContenedorDef::default()
@@ -5078,10 +5078,10 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "principal".to_string(),
                     ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["comida".into()],
                             max: Some(4),
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         ..ContenedorDef::default()
                     },
@@ -5155,7 +5155,7 @@ mod tests {
                     rumbo: 0,
                     cooldown: 0,
                     lock: None,
-                    cuando: Some(vocabulario::events::Condition::Var {
+                    cuando: Some(crate::vocabulario::events::Condition::Var {
                         var: "energia".into(),
                         gte: Some(1),
                         lte: None,
@@ -5269,11 +5269,11 @@ mod tests {
                 contenedores_def: HashMap::from([(
                     "mano".to_string(),
                     ContenedorDef {
-                        comun: vocabulario::ContenedorDef {
+                        comun: crate::vocabulario::ContenedorDef {
                             acepta: vec!["arma".into()],
                             max: Some(1),
                             equipo: true,
-                            ..vocabulario::ContenedorDef::default()
+                            ..crate::vocabulario::ContenedorDef::default()
                         },
                         emisor: Some(EmisorDef::default()),
                         ..ContenedorDef::default()
@@ -5636,7 +5636,7 @@ mod tests {
                     rumbo: 0,
                     cooldown: 0,
                     lock: None,
-                    cuando: Some(vocabulario::events::Condition::Var {
+                    cuando: Some(crate::vocabulario::events::Condition::Var {
                         var: "energia".into(),
                         gte: Some(1),
                         lte: None,
@@ -5960,7 +5960,7 @@ mod tests {
                     rumbo: 0,
                     cooldown: 0,
                     lock: None,
-                    cuando: Some(vocabulario::events::Condition::Var {
+                    cuando: Some(crate::vocabulario::events::Condition::Var {
                         var: "energia".into(),
                         gte: Some(1),
                         lte: None,
@@ -6365,7 +6365,7 @@ mod tests {
             ataque.danio = 1;
         }
         let mut mundo = Mundo::nuevo(7).con_eventos(vec![crate::mundo::ReglaEventoRuntime {
-            cuando: vocabulario::events::Evento::Disparo,
+            cuando: crate::vocabulario::events::Evento::Disparo,
             acciones: vec![crate::mundo::AccionEvento::AddVarActor {
                 var: "precision".into(),
                 value: 256,
@@ -6760,7 +6760,7 @@ mod tests {
             .find(|e| e.id == jugador)
             .expect("jugador")
             .torretas[0]
-            .cuando = Some(vocabulario::events::Condition::Var {
+            .cuando = Some(crate::vocabulario::events::Condition::Var {
             var: "puerta_abierta".into(),
             gte: Some(1),
             lte: None,
@@ -7105,18 +7105,18 @@ mod tests_debug {
             .iter()
             .find(|entidad| entidad.id == id)
             .expect("el cuerpo existe");
-        let hacha = vocabulario::events::Condition::HasItem {
+        let hacha = crate::vocabulario::events::Condition::HasItem {
             item: "hacha".into(),
             count: 1,
         };
-        let pico = vocabulario::events::Condition::HasItem {
+        let pico = crate::vocabulario::events::Condition::HasItem {
             item: "pico".into(),
             count: 1,
         };
         assert!(cumple_requisito(&mundo, origen, &hacha));
         assert!(!cumple_requisito(&mundo, origen, &pico));
-        let compuesta = vocabulario::events::Condition::All {
-            list: vec![hacha, vocabulario::events::Condition::Not {
+        let compuesta = crate::vocabulario::events::Condition::All {
+            list: vec![hacha, crate::vocabulario::events::Condition::Not {
                 inner: Box::new(pico),
             }],
         };
@@ -7155,7 +7155,7 @@ mod tests_debug {
             ("hacha", 2, false),
             ("pico", 2, false),
         ] {
-            let condicion = vocabulario::events::Condition::HasItem {
+            let condicion = crate::vocabulario::events::Condition::HasItem {
                 item: item.into(),
                 count,
             };
@@ -7239,9 +7239,9 @@ mod tests_debug {
             casilla: Some(CasillaDef {
                 vars: BTreeMap::from([(
                     "vida".into(),
-                    vocabulario::VarDef {
+                    crate::vocabulario::VarDef {
                         init: 2,
-                        limite: vocabulario::VarLimite {
+                        limite: crate::vocabulario::VarLimite {
                             min: Some(0),
                             max: Some(9),
                         },

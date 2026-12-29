@@ -30,7 +30,7 @@ pub enum PuntoRuta {
         #[serde(rename = "random")]
         cantidad: u32,
         #[serde(rename = "area")]
-        area: crate::events::Area,
+        area: super::events::Area,
     },
 }
 

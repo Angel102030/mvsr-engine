@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::def::DropSpec;
-use crate::vari::VarDef;
+use super::def::DropSpec;
+use super::vari::VarDef;
 
 /// Bloque `casilla` de un tile: contadores propios y transición única
 /// al caer una var a cero. `tile` del `al_cero` es el id del tile

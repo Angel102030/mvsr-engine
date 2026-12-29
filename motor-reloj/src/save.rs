@@ -357,7 +357,7 @@ pub struct TorretaGuardada {
     /// Guarda de fuego (v26+): política de contenido; se rehidrata
     /// por def y también viaja para el replay/standalone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cuando: Option<vocabulario::events::Condition>,
+    pub cuando: Option<crate::vocabulario::events::Condition>,
     /// Fuego automático encendido (v27+); default true.
     #[serde(default = "verdadero")]
     pub auto: bool,
@@ -1566,7 +1566,7 @@ mod pruebas {
                     rumbo: 300,
                     cooldown: 6,
                     lock: Some(Id(0)),
-                    cuando: Some(vocabulario::events::Condition::Var {
+                    cuando: Some(crate::vocabulario::events::Condition::Var {
                         var: "creditos".into(),
                         gte: Some(0),
                         lte: None,
@@ -2833,23 +2833,23 @@ mod pruebas {
     #[test]
     fn cargar_sobre_rehidrata_la_config_de_contenedores() {
         let def = crate::mundo::ContenedorDef {
-            comun: vocabulario::ContenedorDef {
+            comun: crate::vocabulario::ContenedorDef {
                 acepta: vec!["herramienta".into()],
                 max: Some(1),
                 capacidad: HashMap::new(),
                 equipo: true,
-                ..vocabulario::ContenedorDef::default()
+                ..crate::vocabulario::ContenedorDef::default()
             },
             emisor: None,
             ..crate::mundo::ContenedorDef::default()
         };
         let talisman = crate::mundo::ContenedorDef {
-            comun: vocabulario::ContenedorDef {
+            comun: crate::vocabulario::ContenedorDef {
                 acepta: vec!["talisman".into()],
                 max: Some(1),
                 capacidad: HashMap::new(),
                 equipo: true,
-                ..vocabulario::ContenedorDef::default()
+                ..crate::vocabulario::ContenedorDef::default()
             },
             emisor: None,
             ..crate::mundo::ContenedorDef::default()
@@ -3008,11 +3008,11 @@ mod pruebas {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 crate::mundo::ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         acepta: vec!["arma".into()],
                         max: Some(1),
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     emisor: Some(EmisorDef::default()),
                     ..crate::mundo::ContenedorDef::default()

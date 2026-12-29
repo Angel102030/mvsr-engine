@@ -1,9 +1,6 @@
 //! Vocabulario declarativo de contenido: los tipos que el autor escribe
 //! en JSON y que el motor evalúa. Sin tipos de simulación (grid, índice
-//! ni reloj): este crate no depende de ningún motor; la evaluación vive
-//! en el motor.
-
-#![forbid(unsafe_code)]
+//! ni reloj): puro datos; la evaluación vive en el resto del motor.
 
 pub mod casilla;
 pub mod def;

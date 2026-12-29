@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::def::{Blanco, RutaSpec};
+use super::def::{Blanco, RutaSpec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -110,7 +110,7 @@ pub enum GameAction {
         /// La entidad a la que se sigue, congelada al publicar la oferta.
         /// No viaja por serde: lo fija el catálogo, no el autor.
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     /// El actor huye de una celda durante un número de ticks.
     #[serde(rename = "huir")]
@@ -237,7 +237,7 @@ pub enum GameAction {
         /// El contenedor resuelto al publicar. Sin esto el ejecutor
         /// resolvía `foco` leyendo la puntería del cliente.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        origen: Option<crate::EntityId>,
+        origen: Option<super::EntityId>,
     },
     TakeAll {
         #[serde(default)]
@@ -246,7 +246,7 @@ pub enum GameAction {
         en: Option<String>,
         /// Ver `Take::origen`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        origen: Option<crate::EntityId>,
+        origen: Option<super::EntityId>,
     },
     /// Castigo/descarte: el actor pierde TODO lo del contenedor
     /// principal salvo las claves de `excepto` — lo de adentro se
@@ -260,41 +260,41 @@ pub enum GameAction {
     /// Vuelca la mochila del actor en un contenedor. El id destino
     /// se congela al publicar la oferta; no lo escribas a mano.
     Depositar {
-        en: crate::EntityId,
+        en: super::EntityId,
     },
     #[serde(rename = "order_move")]
     OrdenMover {
         x: i32,
         y: i32,
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     #[serde(rename = "order_here")]
     OrdenAqui {
         x: i32,
         y: i32,
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     #[serde(rename = "order_follow")]
     OrdenSeguir {
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     #[serde(rename = "order_stay")]
     OrdenQuieto {
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     #[serde(rename = "order_free")]
     OrdenLibre {
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     #[serde(rename = "order_aggressive")]
     OrdenAgresivo {
         #[serde(skip)]
-        destinatario: Option<crate::EntityId>,
+        destinatario: Option<super::EntityId>,
     },
     Craft {
         #[serde(default)]
