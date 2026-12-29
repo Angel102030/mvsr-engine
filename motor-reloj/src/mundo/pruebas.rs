@@ -6333,7 +6333,7 @@ fn la_generacion_sobre_tile_no_abona_fuera_del_tile() {
 #[test]
 fn el_rumbo_sigue_la_velocidad_cuando_no_hay_giro() {
     // Sin cadencia de giro el rumbo quedaba congelado en 0 (el
-    // sprite del constructor miraba al este para siempre): el
+    // cuerpo del constructor miraba al este para siempre): el
     // facing sigue a la velocidad del cuerpo en movimiento.
     let mut mundo = Mundo::nuevo(7);
     let id = mundo.engendrar_def(

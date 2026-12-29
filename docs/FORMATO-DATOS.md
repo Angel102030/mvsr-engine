@@ -1383,7 +1383,7 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 
 `giro` significaba agilidad; el nombre lo toma la orientación. El JSON del contenido habla de `agilidad`.
 
-**Facing persistente:** el casco conserva el último rumbo deseado al terminar una ruta (`MoverA`) o perder el destino/objetivo; no vuelve a un `rumbo_deseado` viejo (p. ej. el 0 del este). Mientras no haya `Rumbo` manual, el destino/cobertura actualiza `rumbo_deseado`; `Orden::Rumbo` sigue siendo el que lo fija a mano y `Velocidad` lo libera. El FE dibuja el `rumbo` autoritativo de `EntidadVistaDto` para las entidades con `rota_con: "casco"` y no infiere el facing de la velocidad.
+**Facing persistente:** el casco conserva el último rumbo deseado al terminar una ruta (`MoverA`) o perder el destino/objetivo; no vuelve a un `rumbo_deseado` viejo (p. ej. el 0 del este). Mientras no haya `Rumbo` manual, el destino/cobertura actualiza `rumbo_deseado`; `Orden::Rumbo` sigue siendo el que lo fija a mano y `Velocidad` lo libera.
 
 **`avanza` y giro:** un cuerpo `avanza` que puede frenar (`vel_min == 0`) y no tiene `Rumbo` manual:
 - **Detenido** (magnitud de velocidad `<= 8`): si el destino queda a más de 16/1024 (~5.6°) del morro y `giro_en_sitio` es true, gira en el sitio (velocidad deseada 0) hasta alinearse y arranca.

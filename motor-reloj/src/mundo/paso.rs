@@ -2054,7 +2054,7 @@ impl Mundo {
                 }
             };
             // Sin cadencia de giro el rumbo quedaba congelado en 0
-            // (el sprite miraba al este para siempre): el facing
+            // (el cuerpo miraba al este para siempre): el facing
             // sigue a la velocidad cuando el cuerpo se mueve.
             self.entidades[i].rumbo = rumbo_nuevo.unwrap_or_else(|| {
                 if entidad.giro.is_none() && vel != (0, 0) {
