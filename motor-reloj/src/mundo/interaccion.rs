@@ -1294,7 +1294,7 @@ impl Mundo {
                     item: drop.item.clone(),
                     chance: drop.chance,
                     count: match &drop.count {
-                        vocabulario::def::Count::Fixed(n) => *n,
+                        crate::vocabulario::def::Count::Fixed(n) => *n,
                         rango => rango.resolver(self.rng.rango(u32::MAX) as u64),
                     },
                 })

@@ -91,9 +91,9 @@ fn tiles_de_casilla() -> TileCatalog {
                 casilla: Some(crate::CasillaDef {
                     vars: BTreeMap::from([(
                         "vida".into(),
-                        vocabulario::VarDef {
+                        crate::vocabulario::VarDef {
                             init: 2,
-                            limite: vocabulario::VarLimite {
+                            limite: crate::vocabulario::VarLimite {
                                 min: Some(0),
                                 max: Some(2),
                             },
@@ -102,10 +102,10 @@ fn tiles_de_casilla() -> TileCatalog {
                     al_cero: Some(crate::CasillaAlCero {
                         var: "vida".into(),
                         tile: "stump".into(),
-                        drops: vec![vocabulario::def::DropSpec {
+                        drops: vec![crate::vocabulario::def::DropSpec {
                             item: "rama".into(),
                             chance: 100,
-                            count: vocabulario::def::Count::Fixed(1),
+                            count: crate::vocabulario::def::Count::Fixed(1),
                         }],
                     }),
                 }),
@@ -4961,7 +4961,7 @@ fn orden_en_recta_despejada_ignora_cache_y_grueso() {
 
 #[test]
 fn el_censo_cuenta_por_mob_bando_radio_area_y_bisectriz() {
-    use vocabulario::events::{Ancla, Area, Condition};
+    use crate::vocabulario::events::{Ancla, Area, Condition};
     fn count(
         mob: Option<&str>,
         bando: Option<&str>,
@@ -13535,12 +13535,12 @@ fn el_contenedor_filtra_por_tag_y_por_max() {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         acepta: vec!["herramienta".into()],
                         max: Some(1),
                         capacidad: HashMap::new(),
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     emisor: None,
                     ..ContenedorDef::default()
@@ -13609,12 +13609,12 @@ fn la_capacidad_suma_dimensiones_y_es_atomica() {
             contenedores_def: HashMap::from([(
                 "mochila".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         acepta: Vec::new(),
                         max: None,
                         capacidad: HashMap::from([("masa".to_string(), 4)]),
                         equipo: false,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     emisor: None,
                     ..ContenedorDef::default()
@@ -13711,9 +13711,9 @@ fn tomar_drop_respeta_el_filtro_del_contenedor() {
             contenedores_def: HashMap::from([(
                 "principal".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         acepta: vec!["comida".into()],
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     ..ContenedorDef::default()
                 },
@@ -13801,9 +13801,9 @@ fn el_equipo_modifica_las_estadisticas_efectivas() {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     ..ContenedorDef::default()
                 },
@@ -13884,9 +13884,9 @@ fn el_hp_max_efectivo_topa_la_curacion_sin_mutar_la_base() {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     ..ContenedorDef::default()
                 },
@@ -13948,9 +13948,9 @@ fn el_radio_efectivo_cuenta_para_el_solape_de_engendrar() {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     ..ContenedorDef::default()
                 },
@@ -14024,11 +14024,11 @@ fn el_slot_con_emisor_materializa_y_retira_la_torreta_del_arma() {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         acepta: vec!["arma".into()],
                         max: Some(1),
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     emisor: Some(EmisorDef {
                         objetivo: None,
@@ -14120,11 +14120,11 @@ fn un_arma_que_nace_equipada_materializa_su_torreta() {
             contenedores_def: HashMap::from([(
                 "mano".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         acepta: vec!["arma".into()],
                         max: Some(1),
                         equipo: true,
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     emisor: Some(EmisorDef::default()),
                     ..ContenedorDef::default()
@@ -14167,9 +14167,9 @@ fn tomar_drop_respeta_la_capacidad_del_contenedor() {
             contenedores_def: HashMap::from([(
                 "principal".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         capacidad: HashMap::from([("masa".to_string(), 1)]),
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     ..ContenedorDef::default()
                 },
@@ -17613,11 +17613,11 @@ fn cron_propio_lee_y_drena_la_var_de_la_entidad_asiento() {
         );
         let mundo = mundo.con_asiento(Some(jugador)).con_cron(vec![CronEntry {
             cadencia: CadenciaCron::Tick(0),
-            cuando: Some(vocabulario::events::Condition::Var {
+            cuando: Some(crate::vocabulario::events::Condition::Var {
                 var: "hambre".into(),
                 gte: Some(50),
                 lte: None,
-                scope: Some(vocabulario::events::Scope::Propio),
+                scope: Some(crate::vocabulario::events::Scope::Propio),
             }),
             acciones: vec![CronAccion::AddVarAsiento {
                 var: "hambre".into(),
@@ -18903,10 +18903,10 @@ fn item_equipado_aporta_capas_y_su_orden_es_determinista() {
             contenedores_def: HashMap::from([(
                 "cuerpo".to_string(),
                 ContenedorDef {
-                    comun: vocabulario::ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
                         equipo: true,
                         max: Some(1),
-                        ..vocabulario::ContenedorDef::default()
+                        ..crate::vocabulario::ContenedorDef::default()
                     },
                     ..ContenedorDef::default()
                 },

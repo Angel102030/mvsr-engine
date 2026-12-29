@@ -11,8 +11,6 @@ comun = { path = "../comun" }
 formato-mapa = { path = "../formato-mapa" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
-vocabulario = { path = "../vocabulario" }
-
 
 [dev-dependencies]
 mapa-mvsr = { path = "../mapa-mvsr" }

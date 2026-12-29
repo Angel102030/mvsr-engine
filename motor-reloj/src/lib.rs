@@ -19,6 +19,7 @@ pub mod rumbo;
 pub mod save;
 pub mod tile;
 pub mod vista;
+pub mod vocabulario;
 
 pub use mapa::Mapa;
 pub use marco::{Celda, Marco};
@@ -38,4 +39,4 @@ pub use item::{EfectoUso, ItemDef, Modificador, Op, Stat, UsoDef};
 pub use pos::{DENSIDAD, Pos};
 pub use save::SaveMvsr;
 pub use tile::{AccionOferta, CasillaAlCero, CasillaDef, OfertaCeldaDef, TileCatalog, TileDef, TileEfecto};
-pub use vocabulario::events::Condition;
+pub use crate::vocabulario::events::Condition;

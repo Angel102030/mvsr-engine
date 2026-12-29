@@ -59,7 +59,7 @@ type FastSet<T> = HashSet<T, BuildHasherDefault<FastHasher>>;
 use crate::item::{EfectoUso, ItemDef, Modificador, Op, Stat, UsoDef};
 use comun::Rng;
 use serde::{Deserialize, Serialize};
-use vocabulario::events::{Condition, Evento};
+use crate::vocabulario::events::{Condition, Evento};
 
 use crate::mapa::Mapa;
 use crate::pos::Pos;
@@ -870,7 +870,7 @@ pub enum CadenciaCron {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CronEntry {
     pub cadencia: CadenciaCron,
-    pub cuando: Option<vocabulario::events::Condition>,
+    pub cuando: Option<crate::vocabulario::events::Condition>,
     pub acciones: Vec<CronAccion>,
 }
 
@@ -969,11 +969,11 @@ pub struct VarDef {
 }
 
 impl VarDef {
-    /// La casilla declara sus vars con el `VarDef` compartido de
-    /// `vocabulario`: al operarlas en el runtime se convierten
+    /// La casilla declara sus vars con el `VarDef` compartido del
+    /// vocabulario: al operarlas en el runtime se convierten
     /// a la forma i64 del reloj. Sin cuenta regresiva: ese es
     /// significado de entidad (el faro lo rechaza en casillas).
-    pub fn desde_vocabulario(def: &vocabulario::VarDef) -> Self {
+    pub fn desde_vocabulario(def: &crate::vocabulario::VarDef) -> Self {
         Self {
             init: def.init as i64,
             min: def.limite.min.map(|v| v as i64),
@@ -1235,7 +1235,7 @@ pub struct RecetaEstacion {
     /// `prende >= 1` para calentarse solo con la fogata encendida):
     /// sin cumplirla la receta no se publica ni se ejecuta.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cuando: Option<vocabulario::events::Condition>,
+    pub cuando: Option<crate::vocabulario::events::Condition>,
 }
 
 /// Percepción por radio: llena `memoria.objetivo` con el más
@@ -1533,14 +1533,14 @@ pub struct Engendrable {
 }
 
 /// Config declarada de un contenedor: el núcleo (`acepta`,
-/// stacks, capacidad, equipo) es el `ContenedorDef` de `vocabulario`
+/// stacks, capacidad, equipo) es el `ContenedorDef` del vocabulario
 /// (una sola gramática, accesible por `Deref`);
 /// `emisor` es la extensión local del reloj. El estado (los ítems)
 /// vive en `Entidad.contenedores`; esto es contenido por `def` y el
 /// save lo rehidrata, no lo guarda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContenedorDef {
-    pub comun: vocabulario::ContenedorDef,
+    pub comun: crate::vocabulario::ContenedorDef,
     /// Si existe, un ítem con `ataque` en este slot se vuelve una
     /// torreta con esta config. Exige `equipo` y `max: 1`.
     pub emisor: Option<EmisorDef>,
@@ -1549,14 +1549,14 @@ pub struct ContenedorDef {
 impl Default for ContenedorDef {
     fn default() -> Self {
         Self {
-            comun: vocabulario::ContenedorDef::default(),
+            comun: crate::vocabulario::ContenedorDef::default(),
             emisor: None,
         }
     }
 }
 
 impl std::ops::Deref for ContenedorDef {
-    type Target = vocabulario::ContenedorDef;
+    type Target = crate::vocabulario::ContenedorDef;
 
     fn deref(&self) -> &Self::Target {
         &self.comun

@@ -5,14 +5,14 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
-use vocabulario::events::Condition;
+use crate::vocabulario::events::Condition;
 
 use crate::item::{Modificador, Op, Stat};
 
-/// La casilla vive en `vocabulario`: una sola gramática; el runtime
+/// La casilla vive en el módulo `vocabulario`: una sola gramática; el runtime
 /// del reloj siembra sus contadores convirtiendo el `VarDef`
 /// compartido a su forma i64.
-pub use vocabulario::casilla::{CasillaAlCero, CasillaDef};
+pub use crate::vocabulario::casilla::{CasillaAlCero, CasillaDef};
 
 /// Modificadores realtime que el tile aplica al cuerpo que lo ocupa.
 /// Son multiplicadores en 1/1024: 1024 = neutro. No hay coste

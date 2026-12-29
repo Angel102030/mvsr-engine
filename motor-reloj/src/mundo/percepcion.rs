@@ -609,7 +609,7 @@ impl Mundo {
 
     /// Evalúa una condición del vocabulario contra la pizarra global.
     /// La usan el cron y el fin; el faro ya la validó.
-    pub fn cumple(&self, condicion: &vocabulario::events::Condition) -> bool {
+    pub fn cumple(&self, condicion: &crate::vocabulario::events::Condition) -> bool {
         self.cumple_en(condicion, None)
     }
 
@@ -619,10 +619,10 @@ impl Mundo {
     /// Censo por mob/bando/radio/área/bisectriz contra el mundo vivo.
     pub fn cumple_en(
         &self,
-        condicion: &vocabulario::events::Condition,
+        condicion: &crate::vocabulario::events::Condition,
         origen: Option<Id>,
     ) -> bool {
-        use vocabulario::events::{Area, Condition, Scope};
+        use crate::vocabulario::events::{Area, Condition, Scope};
         match condicion {
             Condition::Var {
                 var,

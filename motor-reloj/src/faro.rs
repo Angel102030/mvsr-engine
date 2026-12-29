@@ -1,7 +1,7 @@
 //! Cargador del contenido: lee el manifiesto, lo valida duro y arma el
 //! mundo. El reloj y el proceso son del driver, nunca del núcleo.
 
-use vocabulario::events::{Condition, EfectoZona, Evento, GameAction};
+use crate::vocabulario::events::{Condition, EfectoZona, Evento, GameAction};
 use crate::item::ItemDef;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -37,8 +37,8 @@ pub struct ObjetivoDef {
     pub valor: i64,
 }
 
-/// Condición de fin de partida: `cuando` es una `Condition` de
-/// `vocabulario`. MVS-R solo
+/// Condición de fin de partida: `cuando` es una `Condition` del
+/// vocabulario del motor. MVS-R solo
 /// evalúa var/all/any/not; el faro rechaza cualquier otra capability.
 #[derive(Debug, Clone)]
 pub struct FinCondicion {
@@ -188,7 +188,7 @@ struct TorretaJson {
     /// Guarda de fuego: si no se cumple, no auto-dispara ni se
     /// publica `Atacar`; mismo subconjunto que cron (vars globales).
     #[serde(default)]
-    cuando: Option<vocabulario::events::Condition>,
+    cuando: Option<crate::vocabulario::events::Condition>,
     /// Fuego automático encendido; default true.
     #[serde(default = "auto_por_defecto")]
     auto: bool,
@@ -503,7 +503,7 @@ struct EmisorJson {
     #[serde(default = "auto_por_defecto")]
     auto: bool,
     #[serde(default)]
-    cuando: Option<vocabulario::events::Condition>,
+    cuando: Option<crate::vocabulario::events::Condition>,
     #[serde(default)]
     retorno: Option<RetornoJson>,
     #[serde(default)]
@@ -844,7 +844,7 @@ fn cargar_manifiesto_texto(
     }
     rechazar_claves_retiradas(&valor, "$", id_juego)?;
     // (correccion B): las vars de casilla comparten el `VarDef`
-    // permisivo de `vocabulario`; sin este escaneo, claves de entidad
+    // permisivo del vocabulario; sin este escaneo, claves de entidad
     // (`cuenta_regresiva`, `al_cero_entidad`) se ignorarian en
     // silencio. Antes el tipo propio de casilla las rechazaba.
     fn rechazar_claves_en_vars_de_casilla(
@@ -2136,7 +2136,7 @@ fn armar_cuerpo(
                 }
             };
             let def = crate::mundo::ContenedorDef {
-                comun: vocabulario::ContenedorDef {
+                comun: crate::vocabulario::ContenedorDef {
                     acepta: config.acepta,
                     max: config.max,
                     capacidad: config.capacidad,
@@ -3460,8 +3460,8 @@ fn cargar_tiles(
                     );
                     ensure!(
                         match &drop.count {
-                            vocabulario::def::Count::Fixed(n) => *n >= 1,
-                            vocabulario::def::Count::Range { min, .. } => *min >= 1,
+                            crate::vocabulario::def::Count::Fixed(n) => *n >= 1,
+                            crate::vocabulario::def::Count::Range { min, .. } => *min >= 1,
                         },
                         "{id_juego}: {contexto} al_cero.drops[{indice}] `count` debe ser >= 1"
                     );
@@ -4296,7 +4296,7 @@ fn armar_cron(
                                 "{id_juego}: '{contexto}' spawn_entity con `count`; una acción es un spawn"
                             );
                             ensure!(
-                                matches!(order, vocabulario::events::OrdenSpawn::Barrido),
+                                matches!(order, crate::vocabulario::events::OrdenSpawn::Barrido),
                                 "{id_juego}: '{contexto}' spawn_entity con `order`; MVS-R solo `sweep`"
                             );
                             ensure!(
@@ -4313,7 +4313,7 @@ fn armar_cron(
                             let lugar = at.with_context(|| {
                                 format!("{id_juego}: '{contexto}' spawn_entity sin `at`")
                             })?;
-                            let vocabulario::events::Lugar::Celda((x, y)) = lugar else {
+                            let crate::vocabulario::events::Lugar::Celda((x, y)) = lugar else {
                                 bail!(
                                     "{id_juego}: '{contexto}' spawn_entity `at` debe ser una celda [x,y]; las anclas no están soportadas"
                                 );
@@ -4361,7 +4361,7 @@ fn armar_cron(
                                     value: value as i64,
                                 });
                             }
-                            Some(vocabulario::events::Scope::Propio) => {
+                            Some(crate::vocabulario::events::Scope::Propio) => {
                                 ensure!(
                                     hay_asiento,
                                     "{id_juego}: '{contexto}' add_var propio sin `jugador` (el asiento)"
@@ -4466,10 +4466,10 @@ fn validar_forma_count(
     gte: &Option<i32>,
     lte: &Option<i32>,
     radius: &Option<u32>,
-    area: &Option<vocabulario::events::Area>,
-    de: &Option<vocabulario::events::Ancla>,
-    mas_cerca_de: &Option<vocabulario::events::Ancla>,
-    que_de: &Option<vocabulario::events::Ancla>,
+    area: &Option<crate::vocabulario::events::Area>,
+    de: &Option<crate::vocabulario::events::Ancla>,
+    mas_cerca_de: &Option<crate::vocabulario::events::Ancla>,
+    que_de: &Option<crate::vocabulario::events::Ancla>,
 ) -> anyhow::Result<()> {
     ensure!(
         gte.is_some() || lte.is_some(),
@@ -4505,9 +4505,9 @@ fn validar_forma_count(
         .flatten()
     {
         match ancla {
-            vocabulario::events::Ancla::Mob(_) => {}
-            vocabulario::events::Ancla::EnSi(true) => {}
-            vocabulario::events::Ancla::EnSi(false) => bail!(
+            crate::vocabulario::events::Ancla::Mob(_) => {}
+            crate::vocabulario::events::Ancla::EnSi(true) => {}
+            crate::vocabulario::events::Ancla::EnSi(false) => bail!(
                 "{id_juego}: '{contexto}' ancla self exige `true` (`self: false` no resuelve a ningún lugar)"
             ),
             otro => bail!(
@@ -4517,11 +4517,11 @@ fn validar_forma_count(
     }
     if let Some(area) = area {
         match area {
-            vocabulario::events::Area::Rect([_, _, w, h]) => ensure!(
+            crate::vocabulario::events::Area::Rect([_, _, w, h]) => ensure!(
                 *w > 0 && *h > 0,
                 "{id_juego}: '{contexto}' área con ancho/alto no positivo"
             ),
-            vocabulario::events::Area::Zona(_) => bail!(
+            crate::vocabulario::events::Area::Zona(_) => bail!(
                 "{id_juego}: '{contexto}' zona con nombre no soportada en MVS-R (sin sidecar de zonas)"
             ),
         }
@@ -4548,7 +4548,7 @@ fn validar_condicion_vars(
                     vars_nombres.contains(var),
                     "{id_juego}: '{contexto}' la var '{var}' no está declarada en 'vars'"
                 ),
-                Some(vocabulario::events::Scope::Propio) => {
+                Some(crate::vocabulario::events::Scope::Propio) => {
                     let Some(propias) = vars_propias else {
                         bail!(
                             "{id_juego}: '{contexto}' usa `scope: propio` sin entidad origen (el `jugador` en cron/fin o el cuerpo en la guarda de su torreta/emisor)"
@@ -4657,7 +4657,7 @@ fn validar_censos(
                         "{id_juego}: count con bando '{bando}' no declarado en `stocks`"
                     );
                 }
-                if let Some(vocabulario::events::Area::Rect([x, y, w, h])) = area
+                if let Some(crate::vocabulario::events::Area::Rect([x, y, w, h])) = area
                     && let Some(mapa) = mundo.mapa()
                 {
                     ensure!(
@@ -4669,7 +4669,7 @@ fn validar_censos(
                     );
                 }
                 for ancla in [de.as_ref(), mas_cerca_de.as_ref(), que_de.as_ref()].into_iter().flatten() {
-                    if let vocabulario::events::Ancla::Mob(def) = ancla {
+                    if let crate::vocabulario::events::Ancla::Mob(def) = ancla {
                         ensure!(
                             defs_conocidas.contains(def),
                             "{id_juego}: count con ancla mob '{def}' que no es def conocida"
@@ -4877,7 +4877,7 @@ fn armar_eventos(
                             value: value as i64,
                         });
                     }
-                    Some(vocabulario::events::Scope::Propio) => {
+                    Some(crate::vocabulario::events::Scope::Propio) => {
                         ensure!(
                             vars_entidad.contains(&var),
                             "{id_juego}: '{contexto}' add_var propio a '{var}': ninguna entidad la declara en sus `vars`"
@@ -4887,7 +4887,7 @@ fn armar_eventos(
                             value: value as i64,
                         });
                     }
-                    Some(vocabulario::events::Scope::Bando(_)) => bail!(
+                    Some(crate::vocabulario::events::Scope::Bando(_)) => bail!(
                         "{id_juego}: '{contexto}' add_var con scope de bando; MVS-R solo evalúa alcance global y propio"
                     ),
                 }
@@ -4945,7 +4945,7 @@ fn validar_condicion_fin(
                     vars_nombres.contains(var),
                     "{id_juego}: 'fin.{clave}' la var '{var}' no está declarada en 'vars'"
                 ),
-                Some(vocabulario::events::Scope::Propio) => {
+                Some(crate::vocabulario::events::Scope::Propio) => {
                     let Some(propias) = vars_propias else {
                         bail!(
                             "{id_juego}: 'fin.{clave}' usa `scope: propio` sin `jugador` (el asiento)"
@@ -7900,7 +7900,7 @@ mod pruebas {
         )
         .unwrap();
         let manifiesto = cargar(&ruta, "x").expect("carga equipos");
-        let cuenta = |bando: &str, gte: i32| vocabulario::events::Condition::Count {
+        let cuenta = |bando: &str, gte: i32| crate::vocabulario::events::Condition::Count {
             mob: None,
             bando: Some(bando.to_string()),
             gte: Some(gte),
