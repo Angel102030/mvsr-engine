@@ -7088,6 +7088,44 @@ mod pruebas {
     }
 
     #[test]
+    fn validar_bandos_rechaza_bando_de_whitelist_inexistente() {
+        use crate::mundo::{Cuerpo, Objetivo, Percepcion};
+        let mut mundo = crate::Mundo::nuevo(7);
+        mundo.stocks_def.insert("azul".into(), std::collections::HashMap::new());
+        mundo.spawn_defs.insert(
+            "cazador".into(),
+            Cuerpo {
+                perseguir: Some(Objetivo::Cercano {
+                    cercano: true,
+                    en: vec!["bando:rojo".into()],
+                    radio: None,
+                    memoria: None,
+                    radio_sin_los: Vec::new(),
+                }),
+                percepcion: Some(Percepcion {
+                    en: vec!["bando:rojo".into()],
+                    radio: None,
+                    memoria: None,
+                    radio_sin_los: Vec::new(),
+                }),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let error = validar_bandos("lab", &mundo).expect_err("bando inexistente se rechaza");
+        let texto = error.to_string();
+        assert!(
+            texto.contains("bando:rojo"),
+            "el error nombra el bando inexistente: {texto}"
+        );
+        assert!(
+            texto.contains("stocks"),
+            "el error señala la tabla `stocks`: {texto}"
+        );
+        mundo.stocks_def.insert("rojo".into(), std::collections::HashMap::new());
+        validar_bandos("lab", &mundo).expect("con el bando declarado en stocks pasa");
+    }
+
+    #[test]
     fn el_faro_valida_bando_en_whitelist_y_radio_sin_los() {
         use crate::mundo::{Objetivo, Percepcion, RadioSinLos};
         use crate::vocabulario::events::Condition;
@@ -8590,6 +8628,19 @@ mod pruebas {
         assert!(
             ataque_torreta["sin_los"].is_object(),
             "el ataque declara `sin_los`"
+        );
+        assert!(
+            schema["$defs"]["torreta"]["properties"]["ataque"]["allOf"]
+                .as_array()
+                .is_some_and(|reglas| !reglas.is_empty()),
+            "el schema restringe `sin_los`/`engendra` al ataque instantáneo"
+        );
+        assert!(
+            schema["properties"]["items"]["additionalProperties"]["properties"]["ataque"]
+                ["allOf"]
+                .as_array()
+                .is_some_and(|reglas| !reglas.is_empty()),
+            "el ataque de ítem también restringe `sin_los`/`engendra`"
         );
         assert!(
             schema["$defs"]["objetivo"]["anyOf"][1]["properties"]["radio_sin_los"].is_object(),

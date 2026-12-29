@@ -1684,8 +1684,9 @@ impl Mundo {
         // BFS ortogonal acotado al anillo de búsqueda. La celda del
         // tirador es origen aunque la def no la pise.
         let mut alcanzables: Vec<(i32, i32)> = vec![(cx, cy)];
-        let mut frente: Vec<(i32, i32)> = vec![(cx, cy)];
-        while let Some((x, y)) = frente.pop() {
+        let mut frente: std::collections::VecDeque<(i32, i32)> =
+            std::collections::VecDeque::from([(cx, cy)]);
+        while let Some((x, y)) = frente.pop_front() {
             for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
                 if (nx - cx).abs().max((ny - cy).abs()) > 3
                     || alcanzables.contains(&(nx, ny))
@@ -1694,7 +1695,7 @@ impl Mundo {
                     continue;
                 }
                 alcanzables.push((nx, ny));
-                frente.push((nx, ny));
+                frente.push_back((nx, ny));
             }
         }
         let mut offsets: Vec<(i32, i32)> = Vec::new();

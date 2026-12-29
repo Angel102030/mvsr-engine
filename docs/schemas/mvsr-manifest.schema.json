@@ -306,6 +306,24 @@
             "description": "Ataque que el ítem aporta al equiparse. El proyectil puede llevar `al_expirar` en su plantilla.",
             "required": ["id", "tipo", "alcance", "cadencia"],
             "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "sin_los": { "const": true } },
+                  "required": ["sin_los"]
+                },
+                "then": {
+                  "required": ["engendra"],
+                  "properties": { "tipo": { "const": "instantaneo" } }
+                }
+              },
+              {
+                "if": { "required": ["engendra"] },
+                "then": {
+                  "properties": { "tipo": { "const": "instantaneo" } }
+                }
+              }
+            ],
             "properties": {
               "id": { "type": "string" },
               "tipo": { "type": "string", "enum": ["instantaneo", "proyectil"] },
@@ -2282,6 +2300,24 @@
           "required": ["id", "tipo", "alcance", "cadencia"],
           "additionalProperties": false,
           "description": "Ataque declarativo: instantáneo o proyectil.",
+          "allOf": [
+            {
+              "if": {
+                "properties": { "sin_los": { "const": true } },
+                "required": ["sin_los"]
+              },
+              "then": {
+                "required": ["engendra"],
+                "properties": { "tipo": { "const": "instantaneo" } }
+              }
+            },
+            {
+              "if": { "required": ["engendra"] },
+              "then": {
+                "properties": { "tipo": { "const": "instantaneo" } }
+              }
+            }
+          ],
           "properties": {
             "id": { "type": "string", "description": "Id de presentación/oferta." },
             "tipo": { "enum": ["instantaneo", "proyectil"] },

@@ -2934,6 +2934,10 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
         if !admite_dominio_ataque(self.dominios_ataque, e.dominios) {
             return;
         }
+        // Membresía por bando se calcula una sola vez y se reutiliza
+        // tanto en el descarte temprano (sin `def`) como en la
+        // elegibilidad final.
+        let bando_elegible = en_contiene_bando(self.en, e.bando.as_deref());
         // Sin `def`, la elegibilidad depende del nombre registrado o de
         // una entrada `bando:<nombre>`: se descarta antes de medir
         // distancia.
@@ -2959,7 +2963,7 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
                     .find(|(_, id)| **id == e.id)
                     .is_some_and(|(n, _)| self.en.iter().any(|en| en == n)),
             };
-            if !(por_nombre || en_contiene_bando(self.en, e.bando.as_deref())) {
+            if !(por_nombre || bando_elegible) {
                 return;
             }
         }
@@ -3001,7 +3005,7 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
         }
         // Distancia/radio y guard van antes de la elegibilidad: son
         // filtros puros y más baratos que recorrer la whitelist.
-        let elegible = en_contiene_bando(self.en, e.bando.as_deref())
+        let elegible = bando_elegible
             || match &e.def {
                 Some(def) if self.en_corta => {
                     let f = match self.def_firmas {
