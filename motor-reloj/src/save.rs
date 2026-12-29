@@ -1366,6 +1366,7 @@ impl SaveMvsr {
         // tick. Un `tick` igual al del save queda pendiente y dispara
         // en el siguiente paso; uno pasado no se repite.
         mundo.cron_aplicado = None;
+        mundo.globales_activas.set(None);
         mundo.recalcular_bandas();
         mundo.restaurar_casillas_sobre_mapa(self.casillas_como_mapa()?)?;
         mundo.restaurar_noticias(

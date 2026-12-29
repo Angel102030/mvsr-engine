@@ -25,8 +25,8 @@ pub use marco::{Celda, Marco};
 pub use efectos::{Effect, FinEstado};
 pub use agencia::{Audiencia, Oferta, TargetRef, digest as digest_foto};
 pub use mundo::{
-    AtaqueDef, Banda, BandasConfig, CAPA_ACTUAL, CapaDef, CasillaRuntime, Colision,
-    CondicionReaccion, ContenedorDef,
+    AplicaGlobal, AtaqueDef, Banda, BandasConfig, CAPA_ACTUAL, CapaDef, CasillaRuntime, Colision,
+    CondicionReaccion, ContenedorDef, ModificadorGlobal,
     Cuerpo, Entidad, Estadisticas, HpAlTransformar, Id,
     Intencion, Memoria,
     Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, PosCapa, Proyectil, ProyectilDef,

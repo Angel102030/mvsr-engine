@@ -571,6 +571,22 @@ planas con tope y operadores.
 - **HUD**: `hud_vars: ["creditos"]` en el manifiesto — la columna que el
   driver pinta (en orden declarado). Sin `hud_vars`, el HUD no cambia.
   El rayi pinta `creditos 20/9999`; el terminal **no** pinta HUD.
+- **Ambiente global**: `modificadores_globales` en la raíz declara
+  hasta 64 reglas `{cuando, aplica?, bandos?, modificadores}`. Si
+  `cuando` (condición de vars globales, sin `count`) se cumple, los
+  `modificadores` (`{stat, op, valor}`) se aplican a las stats
+  efectivas de los cuerpos admitidos por `aplica` (`todos` default,
+  `avanza` = ruedas/casco, `pies` = los que caminan) y la whitelist
+  `bandos` (bandos de `stocks`; ausente = todos, si se declara no puede
+  estar vacía), tras el efecto de tile y antes de los efectos vivos:
+  `add` suma y `mult` escala en 1024 (1024 = neutro). Cada regla exige
+  al menos un modificador y cada bando debe existir en `stocks`; la
+  lista de reglas no puede estar vacía. `aplica` es una categoría
+  cerrada de locomoción, separada a propósito de `dominios`
+  (colisión/vista) y `tags` (contenedores): el clima no debe depender
+  de la máscara de paso ni de etiquetas de inventario; si hiciera falta
+  filtrar por dominio o tag, se añade un contrato explícito. Es
+  contenido: se rehidrata del manifiesto y no viaja en el save.
 - **Save (v7)**: vars globales viajan en el sobre (`vars` +
   `vars_globales_def` + `hud_vars`); vars de entidad viajan con cada
   entidad (`vars` + `vars_def`). Unsave viejo (v6) las omite →

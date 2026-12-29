@@ -1411,6 +1411,52 @@
       },
       "description": "Variables declaradas en `vars` que el HUD pinta (en el orden dado). Sin esto el HUD no cambia."
     },
+    "modificadores_globales": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["cuando", "modificadores"],
+        "additionalProperties": false,
+        "properties": {
+          "cuando": {
+            "$ref": "#/$defs/condicionVars",
+            "description": "Condición sobre vars globales (sin count); si se cumple, la regla aplica."
+          },
+          "aplica": {
+            "type": "string",
+            "enum": ["todos", "avanza", "pies"],
+            "default": "todos",
+            "description": "A qué cuerpos alcanza: todos, solo `avanza` (ruedas/casco) o solo los que caminan."
+          },
+          "bandos": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Whitelist de bandos (deben existir en `stocks`); ausente = todos; no admite lista vacía."
+          },
+          "modificadores": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["stat", "op", "valor"],
+              "additionalProperties": false,
+              "properties": {
+                "stat": {
+                  "type": "string",
+                  "enum": ["vel_max", "agilidad", "fric", "hp_max", "radio"]
+                },
+                "op": { "type": "string", "enum": ["add", "mult"] },
+                "valor": { "type": "integer", "description": "mult: 1024 = neutro." }
+              }
+            }
+          }
+        }
+      },
+      "description": "Reglas de ambiente (clima…): modificadores de stats condicionados por vars globales, aplicados tras el tile y antes de los efectos vivos. Contenido: no viaja en el save."
+    },
     "ruta": {
       "type": "array",
       "items": {
@@ -1845,7 +1891,7 @@
       }
     },
     "condicionVars": {
-      "description": "Subset de Condition sin censo (MVS-R): var global y composición booleana; es la guarda de las recetas de estación.",
+      "description": "Subset de Condition sin censo (MVS-R): var global y composición booleana; es la guarda de las recetas de estación y de los modificadores globales.",
       "oneOf": [
         {
           "type": "object",

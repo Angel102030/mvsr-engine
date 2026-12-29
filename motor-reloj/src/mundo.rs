@@ -2016,6 +2016,55 @@ pub struct EfectoDef {
 }
 
 
+/// A qué cuerpos alcanza un modificador global: todos, solo los que
+/// avanzan (ruedas/casco) o solo los que caminan. Es una categoría
+/// cerrada de locomoción, deliberadamente separada de `dominios`
+/// (colisión/vista) y `tags` (contenedores): un clima no debe depender
+/// de la máscara de paso ni de etiquetas de inventario; si aparece un
+/// caso que pida filtrar por dominio o tag, se amplía con un contrato
+/// explícito.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AplicaGlobal {
+    #[default]
+    Todos,
+    Avanza,
+    Pies,
+}
+
+/// Regla de ambiente del manifiesto (`modificadores_globales`): si
+/// `cuando` se cumple contra las vars globales, `modificadores` se
+/// suma a las stats efectivas de los cuerpos admitidos por `aplica`
+/// y, si se declara, por la whitelist `bandos`. Opt-in: sin la
+/// sección, las stats son las históricas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModificadorGlobal {
+    pub cuando: Condition,
+    #[serde(default)]
+    pub aplica: AplicaGlobal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bandos: Option<Vec<String>>,
+    pub modificadores: Vec<Modificador>,
+}
+
+impl ModificadorGlobal {
+    pub(crate) fn alcanza(&self, entidad: &Entidad) -> bool {
+        let por_aplica = match self.aplica {
+            AplicaGlobal::Todos => true,
+            AplicaGlobal::Avanza => entidad.avanza,
+            AplicaGlobal::Pies => !entidad.avanza,
+        };
+        por_aplica
+            && self.bandos.as_ref().is_none_or(|bandos| {
+                entidad
+                    .bando
+                    .as_ref()
+                    .is_some_and(|bando| bandos.iter().any(|x| x == bando))
+            })
+    }
+}
+
 /// Efecto vivo sobre una entidad: cuenta regresiva propia y pulso
 /// cada `cada_ticks`. Transitorio: no viaja en el save (como el
 /// empuje de retroceso).
@@ -3269,6 +3318,19 @@ pub struct Mundo {
     /// de un cuerpo sin equipo/efectos es su radio base (fast path de
     /// los chequeos de nacimiento).
     hay_efecto_radio: bool,
+    /// ¿Alguna regla global declara un modificador de `Stat::Radio`?
+    /// Si no, el fast path de radio no escanea `modificadores_globales`.
+    hay_global_radio: bool,
+    /// Modificadores globales del manifiesto: reglas de ambiente que
+    /// el contenido declara con condición sobre vars globales y se
+    /// aplican a las stats efectivas de los cuerpos que `aplica` y
+    /// `bandos` admiten. Contenido, no estado; se rehidrata del
+    /// manifiesto y no viaja en el save.
+    pub(crate) modificadores_globales: Vec<ModificadorGlobal>,
+    /// Máscara de reglas globales activas del tick (bit i = regla i).
+    /// Se evalúa una vez tras el cron y se invalida en el cron
+    /// siguiente; runtime, no viaja en el save.
+    pub(crate) globales_activas: std::cell::Cell<Option<u64>>,
     /// Estado vivo de casillas tocadas; la clave es la celda y la
     /// entrada de la pila, con la cima como comportamiento por
     /// omisión. Una capa inferior no duplica la física: `solidos` sigue
@@ -4144,6 +4206,9 @@ impl Mundo {
             tile_efecto_solo_avanza: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
+            hay_global_radio: false,
+            modificadores_globales: Vec::new(),
+            globales_activas: std::cell::Cell::new(None),
             casillas: BTreeMap::new(),
             drops: BTreeMap::new(),
             vars_globales_def: HashMap::new(),
@@ -4627,6 +4692,33 @@ impl Mundo {
         self
     }
 
+    /// Instala los modificadores globales del manifiesto (contenido,
+    /// como el catálogo de tiles: el save no los trae y `cargar_sobre`
+    /// los conserva del manifiesto fresco).
+    pub(crate) fn con_modificadores_globales(
+        mut self,
+        modificadores_globales: Vec<ModificadorGlobal>,
+    ) -> Self {
+        assert!(
+            modificadores_globales.len() <= 64,
+            "modificadores_globales admite como máximo 64 reglas"
+        );
+        self.hay_global_radio = modificadores_globales.iter().any(|regla| {
+            regla
+                .modificadores
+                .iter()
+                .any(|m| m.stat == Stat::Radio)
+        });
+        self.modificadores_globales = modificadores_globales;
+        self.globales_activas.set(None);
+        self
+    }
+
+    /// Reglas de ambiente declaradas en el manifiesto.
+    pub fn modificadores_globales(&self) -> &[ModificadorGlobal] {
+        &self.modificadores_globales
+    }
+
     /// Reglas del cron cargadas (tests del faro y del mundo).
     pub fn cron(&self) -> &[CronEntry] {
         &self.cron
@@ -4664,6 +4756,7 @@ impl Mundo {
             self.vars_globales_def.insert(nombre, def);
         }
         self.hud_vars = hud;
+        self.globales_activas.set(None);
         self
     }
 
@@ -5058,6 +5151,9 @@ impl Mundo {
             tile_efecto_solo_avanza: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
+            hay_global_radio: false,
+            modificadores_globales: Vec::new(),
+            globales_activas: std::cell::Cell::new(None),
             casillas: BTreeMap::new(),
             drops: BTreeMap::new(),
             vars_globales_def,
