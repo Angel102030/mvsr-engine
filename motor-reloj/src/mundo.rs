@@ -1717,7 +1717,7 @@ pub struct Cuerpo {
     pub tags: Vec<String>,
     /// Bando declarado por el contenido; `None` = sin equipo.
     pub bando: Option<String>,
-    /// Ítems iniciales por contenedor El estado de
+    /// Ítems iniciales por contenedor. El estado de
     /// nacimiento; el save manda después.
     pub contenedores: HashMap<String, HashMap<String, u32>>,
     /// Config de los contenedores, rehidratada por `def`; el
@@ -4535,7 +4535,7 @@ impl Mundo {
         self.revision
     }
 
-    /// Asiento declarado: el cuerpo del humano (lo usa para
+    /// Asiento declarado: el cuerpo del humano (lo usa para la
     /// audiencia `avatar`).
     pub(crate) fn asiento(&self) -> Option<Id> {
         self.asiento

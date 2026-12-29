@@ -6158,7 +6158,7 @@ fn transicionar_reinicia_el_acumulador_de_generacion() {
 
 #[test]
 fn la_var_de_absorcion_absorbe_antes_que_el_hp_sin_regen() {
-    // Ruta B: la def declara una capa sobre una var y el saldo
+    // La def declara una capa sobre una var y el saldo
     // vive en la entidad; absorbe primero, sin regen, y el area usa la
     // misma puerta (absorcion uniforme).
     let mut mundo = Mundo::nuevo(5);
@@ -6263,7 +6263,7 @@ fn la_var_de_absorcion_absorbe_antes_que_el_hp_sin_regen() {
 }
 #[test]
 fn la_absorcion_viaja_en_el_save_como_var() {
-    // Ruta B: el saldo de absorcion es una var ordinaria; viaja
+    // El saldo de absorcion es una var ordinaria; viaja
     // con las vars (v52 ya no escribe escudo/escudo_acum).
     let cuerpo = || Cuerpo {
         hp: Some(100),

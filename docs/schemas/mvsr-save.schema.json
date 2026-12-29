@@ -97,7 +97,7 @@
     },
     "drops": {
       "type": "array",
-      "description": "v29: drops sparse por celda; las pilas van ordenadas por ítem. v46: `capa` es la planta del drop; ausente en v≤45 = cima.",
+      "description": "v29: drops sparse por celda; las pilas van ordenadas por ítem. v48: `capa` es la planta del drop; ausente en v≤47 = cima.",
       "items": {
         "type": "object",
         "required": ["x", "y", "items"],
@@ -105,7 +105,7 @@
         "properties": {
           "x": { "type": "integer" },
           "y": { "type": "integer" },
-          "capa": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Planta del drop (v46+); ausente en v≤45 = cima al cargar." },
+          "capa": { "type": "integer", "minimum": 0, "maximum": 15, "description": "Planta del drop (v48+); ausente en v≤47 = cima al cargar." },
           "items": {
             "type": "array",
             "items": {
@@ -186,11 +186,11 @@
           },
           "z": {
             "type": "integer",
-            "description": "Altura en unidades fijas (v47+): 1024 = una capa entera; el centro de la capa c es c*1024+512. Ausente en v≤46 = centro de la cima al cargar."
+            "description": "Altura en unidades fijas (v49+): 1024 = una capa entera; el centro de la capa c es c*1024+512. Ausente en v≤48 = centro de la cima al cargar."
           },
           "vz": {
             "type": "integer",
-            "description": "Velocidad vertical por tick (v47+); sin gravedad jamás: se conserva hasta fricción/TTL/impacto. Ausente = 0."
+            "description": "Velocidad vertical por tick (v49+); sin gravedad jamás: se conserva hasta fricción/TTL/impacto. Ausente = 0."
           },
           "danio": {
             "type": "integer",
@@ -318,7 +318,7 @@
           },
           "vel_z_inicial": {
             "type": "integer",
-            "description": "v47: componente vertical al nacer en unidades 1024 de altura por tick; ausente = 0 o derivada del blanco."
+            "description": "v49: componente vertical al nacer en unidades 1024 de altura por tick; ausente = 0 o derivada del blanco."
           },
           "acel": {
             "type": "integer",
@@ -427,7 +427,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 15,
-            "description": "Capa discreta del cuerpo (v45+); ausente en v≤44 = cima al cargar."
+            "description": "Capa discreta del cuerpo (v47+); ausente en v≤46 = cima al cargar."
           },
           "vx": {
             "type": "integer"
@@ -582,7 +582,7 @@
               "minItems": 2,
               "maxItems": 3
             },
-            "description": "Waypoints de una orden MoverA (v14+): [x, y] en v≤44 y [x, y, capa] en v45; vacío = sin orden."
+            "description": "Waypoints de una orden MoverA (v14+): [x, y] en v≤46 y [x, y, capa] en v47; vacío = sin orden."
           },
           "camino_indice": {
             "type": "integer",

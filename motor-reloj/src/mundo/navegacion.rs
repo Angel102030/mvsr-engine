@@ -3921,10 +3921,10 @@ pub(super) fn celda_solida_en_trayecto_t_en(
     None
 }
 
-/// Vecina de `celda` con menor distancia en el campo de flujo
-///: el primer paso cuesta abajo hacia el destino que
-/// sembró el campo. Desempate fijo por orden de ejes; `None` si la
-/// celda no alcanza el destino (distancia infinita o ya en él).
+/// Vecina de `celda` con menor distancia en el campo de flujo:
+/// el primer paso cuesta abajo hacia el destino que sembró el campo.
+/// Desempate fijo por orden de ejes; `None` si la celda no alcanza el
+/// destino (distancia infinita o ya en él).
 pub(super) fn paso_por_campo(campo: &[u32], ancho: i32, celda: (i32, i32)) -> Option<(i32, i32)> {
     if ancho <= 0 {
         return None;

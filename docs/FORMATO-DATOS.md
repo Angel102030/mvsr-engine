@@ -133,12 +133,12 @@ MVS-R.
   en otra capa deriva su `vz` del intercepto 3D (la torreta sigue
   apuntando en XY: no hay pitch). Al cruzar un borde sellado la bala
   impacta la losa; `al_expirar` y la colisión resuelven en la capa
-  efectiva de su altura. Save v45: `capa` por entidad y
-  camino `[x, y, capa]` (ausente en v≤44 = cima al cargar); v46 añade
-  `capa` a cada drop por celda (ausente en v≤45 = cima al cargar sobre
-  manifiesto; la carga cruda lo deja en 0); v47 añade `z`/`vz` al
+  efectiva de su altura. Save v47: `capa` por entidad y
+  camino `[x, y, capa]` (ausente en v≤46 = cima al cargar); v48 añade
+  `capa` a cada drop por celda (ausente en v≤47 = cima al cargar sobre
+  manifiesto; la carga cruda lo deja en 0); v49 añade `z`/`vz` al
   proyectil en vuelo y `vel_z_inicial` a las plantillas (ausente en
-  v≤46 = centro de la cima, `vz` 0). El estado publica `capa` por entidad (y `mirar cuerpo`) y la lista
+  v≤48 = centro de la cima, `vz` 0). El estado publica `capa` por entidad (y `mirar cuerpo`) y la lista
   `proyectiles` con `z`/`vz` solo en este modo; `mirar celda` lee la
   planta del jugador. En este
   modo no hay caída de cuerpos ni daño por caída: la capa de un cuerpo
