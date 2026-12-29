@@ -3889,6 +3889,7 @@ mod pruebas {
     fn atasco_es_runtime_y_no_viaja_en_el_save() {
         let mut mundo = mundo_de_prueba();
         let atasco = crate::mundo::Atasco {
+            destino: Some((8192, 1024)),
             distancia_ancla: Some(4321),
             ticks_sin_progreso: 49,
             desvio_ticks: 12,

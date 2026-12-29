@@ -1471,6 +1471,10 @@ alcanza: el crucero recto converge al mismo valor que una orden
 por debajo de `vel_max`), sin la caída extra por doble rozadura; la
 rozadura se sigue aplicando cada tick, también en giros y cambios de
 tile, y sin objetivo la inercia decae como antes.
+`giro` es otro knob distinto: la cadencia
+constante de giro del casco, no la aceleración. El contacto con paredes frena al eje (slide):
+fuera del mapa bloquea; cruzar una celda sólida a cualquier velocidad
+bloquea exactamente en el borde.
 
 **Anti-atasco de navegación (runtime, no viaja en save)**: el destino
 de IA lejano (`> 1536` unidades 1024) de un cuerpo sin `avanza` que pasa
@@ -1478,12 +1482,9 @@ de IA lejano (`> 1536` unidades 1024) de un cuerpo sin `avanza` que pasa
 un desvío perpendicular de `25` ticks que conserva un tercio de avance
 hacia el destino y alterna el lado por intento (determinista con el id
 del cuerpo). El estado explícito `Atasco` vive en la memoria runtime de
-la entidad, no se serializa y se reinicia al cargar. Un destino cercano
-no recibe el desvío para no interferir con cuerpos que atacan parados.
-`giro` es otro knob distinto: la cadencia
-constante de giro del casco, no la aceleración. El contacto con paredes frena al eje (slide):
-fuera del mapa bloquea; cruzar una celda sólida a cualquier velocidad
-bloquea exactamente en el borde.
+la entidad, no se serializa, se reinicia al cambiar de destino y al
+cargar. Un destino cercano no recibe el desvío para no interferir con
+cuerpos que atacan parados.
 - **Carga y raíz de contenido.** El faro lee `labs/<id>/manifest.json`
   bajo la raíz de contenido que recibe (`faro::cargar(raiz, id)`); el
   contenido del repo vive en `contenido/labs/`.

@@ -623,11 +623,17 @@ const ATASCO_TICKS_DESVIO: u32 = 25;
 /// anti-atasco: con destino cercano el cuerpo puede estar atacando
 /// parado o corrigiendo la última celda.
 const ATASCO_DISTANCIA_MINIMA: i64 = 1536;
+/// Divisor de la componente frontal al desviar: conserva un tercio
+/// de avance hacia el destino junto a la perpendicular.
+const ATASCO_DIVISOR_AVANCE: i64 = 3;
 
 /// Estado runtime explícito del anti-atasco de navegación. No viaja
 /// en el save: al cargar arranca en [`Atasco::default`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Atasco {
+    /// Coordenadas del destino seguido; si cambia, [`Atasco::limpiar`]
+    /// reinicia el progreso y el desvío en curso.
+    pub destino: Option<(i32, i32)>,
     /// Distancia al destino (unidades 1024) en el último progreso
     /// observado; `None` = sin ancla todavía.
     pub distancia_ancla: Option<i64>,
@@ -639,6 +645,18 @@ pub struct Atasco {
     pub lado: i32,
     /// Desvíos iniciados; alterna el lado con la paridad del id.
     pub intentos: u32,
+}
+
+impl Atasco {
+    /// Limpia el seguimiento de progreso y el desvío en curso. Los
+    /// intentos y el lado se conservan para que la alternancia
+    /// determinista continúe tras un destino nuevo.
+    pub fn limpiar(&mut self) {
+        self.destino = None;
+        self.distancia_ancla = None;
+        self.ticks_sin_progreso = 0;
+        self.desvio_ticks = 0;
+    }
 }
 
 /// Memoria del agente: el estado que comparten percepción y

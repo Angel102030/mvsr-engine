@@ -21379,3 +21379,92 @@ fn anti_atasco_desvia_y_converge_en_destino_lejano() {
         caz.pos
     );
 }
+
+#[test]
+fn anti_atasco_se_reinicia_al_cambiar_destino_lejano() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            vel_max: 205,
+            agilidad: 1024,
+            radio: 220,
+            perseguir: Some(Objetivo::Fijo("presa".into())),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "bloqueo",
+        Cuerpo {
+            anclado: true,
+            radio: 300,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let presa = mundo.engendrar_def(
+        Pos::centro_celda(20, 1),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            anclado: true,
+            radio: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut en_desvio = false;
+    for _ in 0..100 {
+        mundo.paso(&[]);
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == cazador)
+            .expect("cazador vivo");
+        if e.memoria.atasco.desvio_ticks > 0 {
+            en_desvio = true;
+            break;
+        }
+    }
+    assert!(en_desvio, "el cazador entra en desvío contra el bloqueo");
+    let antes = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo")
+        .memoria
+        .atasco;
+
+    // Destino lejano B a distancia parecida al A: no debe heredar el
+    // desvío ni los ticks sin progreso del destino anterior.
+    let idx_presa = mundo
+        .entidades()
+        .iter()
+        .position(|entidad| entidad.id == presa)
+        .expect("presa viva");
+    mundo.entidades[idx_presa].pos = Pos::centro_celda(20, 2);
+    mundo.paso(&[]);
+    let despues = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo")
+        .memoria
+        .atasco;
+    assert_eq!(
+        despues.destino,
+        Some((mundo.entidades[idx_presa].pos.x, mundo.entidades[idx_presa].pos.y)),
+        "el atasco sigue al destino nuevo"
+    );
+    assert_eq!(despues.desvio_ticks, 0, "no hereda el desvío de A");
+    assert_eq!(
+        despues.ticks_sin_progreso, 0,
+        "no hereda ticks sin progreso de A"
+    );
+    assert_eq!(
+        despues.intentos, antes.intentos,
+        "un destino nuevo no inicia un intento de desvío por sí solo"
+    );
+}
