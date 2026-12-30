@@ -10,7 +10,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "formato-mapa"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
 ]
@@ -23,7 +23,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "mapa-mvsr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "formato-mapa",
@@ -39,7 +39,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "motor-reloj"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "formato-mapa",
