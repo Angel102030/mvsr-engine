@@ -123,6 +123,22 @@ fn punto_en_trayecto(prev: (i32, i32), fin: Pos, t: i64) -> Pos {
     )
 }
 
+/// Centro de detonación de un choque contra muro: el último punto libre
+/// antes de la celda sólida, retrocediendo desde la fracción de choque
+/// `t` hacia la posición previa si hace falta (con radio 0 la muestra
+/// puede caer ya dentro de la celda sólida).
+fn centro_impacto_muro(mapa: &Mapa, prev: (i32, i32), fin: Pos, t: i64) -> Pos {
+    let t = t.clamp(0, 1024);
+    for paso in (0..=t).rev() {
+        let punto = punto_en_trayecto(prev, fin, paso);
+        let (cx, cy) = punto.celda();
+        if !mapa.es_solida(cx, cy) {
+            return punto;
+        }
+    }
+    Pos::new(prev.0, prev.1)
+}
+
 /// Explosión de área pendiente del tick: centro, dueño, bando del
 /// dueño, área, canal de daño y política de blanco ya resueltos.
 type ExplosionPendiente = (
@@ -3802,8 +3818,10 @@ impl Mundo {
                 }
                 let (px, py) = poses_previas[i];
                 let desde = Pos::new(px, py);
+                // Radio 0 actúa como punto: el muestreo de muro usa una
+                // extensión mínima de 1 para no atravesar sólidos.
                 if let Some((celda, t)) =
-                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio)
+                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio.max(1))
                 {
                     choques.push((i, celda, t));
                 }
@@ -3897,7 +3915,10 @@ impl Mundo {
             if !proyectiles_destruidos.insert(*i) {
                 continue;
             }
-            let centro = punto_en_trayecto(poses_previas[*i], proyecto.pos, *t);
+            let Some(mapa) = self.mapa.as_ref() else {
+                continue;
+            };
+            let centro = centro_impacto_muro(mapa, poses_previas[*i], proyecto.pos, *t);
             explosiones.push(self.explosion_de_proyectil(proyecto, plantilla, area, centro));
         }
 

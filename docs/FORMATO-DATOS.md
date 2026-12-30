@@ -322,11 +322,15 @@ y solo los saves v≤23 lo migran al cargar:
     revalidan coste, guarda y designación). Si el pendiente no nace, no
     cobra cadencia.
   Con `cadencia: N`, tras un disparo en el tick `t` la torreta queda
-  bloqueada `N - 1` ticks y vuelve a disparar en `t + N`; un ataque
-  manual emitido cada tick dispara exactamente cada `N` ticks (`N = 1`
-  dispara todos los ticks). Mientras `cooldown > 0` no hay oferta
-  `Atacar` ni disparo auto/manual, y `listo_en` publica el tick de
-  vuelta.
+  bloqueada `N - 1` ticks y vuelve a disparar en `t + N`; tanto la
+  torreta automática como un ataque manual emitido cada tick disparan
+  exactamente cada `N` ticks (`N = 1` dispara todos los ticks). Mientras
+  `cooldown > 0` no hay oferta `Atacar` ni disparo auto/manual, y
+  `listo_en` publica el tick de vuelta. **Limitación preexistente
+  (follow-up):** dos instantáneos en el mismo tick —dos órdenes
+  manuales o manual + automático— todavía no se bloquean mutuamente y
+  pueden resolver golpe en ese tick; el bloqueo mutuo queda fuera de
+  este contrato.
 - **`carga`** es la curva opcional del arma:
   `"carga": {"ticks_lleno": 5, "minimo": 512, "danio_max": 5}`. El
   cliente sostiene `Cargar` (orden transitoria, como `Enfocar`): `carga`
@@ -1297,9 +1301,12 @@ contra un cuerpo o un muro en vez de destruirse en silencio: exige
 temporizada vs detonación al impacto); también rechaza el campo en
 `ataque.area` (solo vive en `al_expirar`). El centro del estallido es el
 punto de entrada del choque en el segmento recorrido en ese tick
-(interpolado entre la posición previa y la final); el impacto directo
-de la plantilla (daño/efectos/empuje) conserva su desenlace y el área
-usa la misma política de blanco/canal que el resto de `al_expirar`.
+(interpolado entre la posición previa y la final); en choques contra
+muro es el último punto libre antes de la celda sólida (retrocediendo
+hacia la posición previa si la entrada cae dentro del sólido, también
+con proyectil `radio: 0`). El impacto directo de la plantilla
+(daño/efectos/empuje) conserva su desenlace y el área usa la misma
+política de blanco/canal que el resto de `al_expirar`.
 Impacto y TTL/`punto_llegada` son excluyentes: si el proyectil impacta
 el mismo tick en que agotaría el TTL o cruzaría el punto, solo detona
 por impacto (ni doble splash ni `al_impactar` de celda). El flag se

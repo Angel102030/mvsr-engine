@@ -9659,7 +9659,7 @@ fn levitanque_movil_dispara_a_la_misma_cadencia_que_quieto() {
             hp_prev = hp;
         }
     }
-    // Quieto dispara cada 31 ticks (cadencia 30 + cobro). Al moverse a
+    // Quieto dispara cada 30 ticks (cadencia exacta). Al moverse a
     // ~5 celdas del blanco la cadencia debe ser la misma: el arco de
     // ±22.5° y el cañón de 755 no pueden bloquear el tiro por el
     // desfase de un tick entre casco/boca.
@@ -23454,5 +23454,133 @@ fn ataque_manual_repetido_cada_tick_dispara_a_la_cadencia_declarada() {
         disparos_proyectil,
         vec![0, 3, 6, 9],
         "proyectil manual: un disparo cada {cadencia} ticks"
+    );
+}
+
+#[test]
+fn torreta_automatica_dispara_a_la_cadencia_declarada() {
+    let cadencia = 3u32;
+    let mut torreta = torreta_de_prueba();
+    let mut ataque = torreta.ataque.take().expect("ataque de prueba");
+    ataque.cadencia = cadencia;
+    ataque.danio = 1;
+    torreta.ataque = Some(ataque);
+
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(4, 2),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.engendrar_def(
+        Pos::centro_celda(0, 2),
+        (0, 0),
+        "torreta",
+        Cuerpo {
+            torretas: vec![torreta],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut disparos = Vec::new();
+    let mut hp_prev = 100;
+    for tick in 0..=9usize {
+        mundo.paso(&[]);
+        let hp = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == blanco)
+            .and_then(|e| e.hp)
+            .unwrap();
+        if hp < hp_prev {
+            disparos.push(tick);
+            hp_prev = hp;
+        }
+    }
+    assert_eq!(
+        disparos,
+        vec![0, 3, 6, 9],
+        "torreta automática: un disparo cada {cadencia} ticks"
+    );
+}
+
+#[test]
+fn detona_al_impactar_en_muro_respeta_bloqueo_con_radio_cero() {
+    let area = ImpactoArea {
+        radio: 2048,
+        danio: 5,
+        celdas: None,
+        falloff: None,
+        dominios_ataque: None,
+        politica_blanco: None,
+        efectos: vec![],
+        bloquea: true,
+        empuje_blanco: 0,
+        detona_al_impactar: true,
+    };
+    let mut def = proyectil_bando("mortero", 40, 0, Some(area));
+    def.radio = 0;
+    def.vel = 1024;
+    let mut mundo = Mundo::nuevo(1)
+        .con_mapa(mapa_con_muro_en(6))
+        .con_proyectiles(vec![def]);
+    let tirador = mundo.engendrar_def(
+        Pos::new(512, 1536),
+        (0, 0),
+        "canon",
+        Cuerpo {
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let blanco = mundo.engendrar_def(
+        Pos::new(7 * 1024 + 512, 1536),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "mortero".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(mundo.proyectiles().len(), 1);
+    assert_eq!(mundo.proyectiles()[0].radio, 0);
+    for _ in 0..12 {
+        if mundo.proyectiles().is_empty() {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    assert!(mundo.proyectiles().is_empty(), "el muro consume el proyectil");
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == blanco)
+        .and_then(|e| e.hp);
+    assert_eq!(hp, Some(100), "el muro bloquea el daño de área al blanco");
+    let explosiones: Vec<_> = mundo
+        .drenar_efectos()
+        .into_iter()
+        .filter_map(|efecto| match efecto {
+            crate::efectos::Effect::Explosion { centro, .. } => Some(centro),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(explosiones.len(), 1, "un solo estallido en el muro");
+    let (cx, cy) = explosiones[0].celda();
+    assert!(
+        !mundo.mapa().expect("mapa").es_solida(cx, cy),
+        "el centro de detonación queda en la última celda libre antes del muro: {:?}",
+        explosiones[0]
     );
 }
