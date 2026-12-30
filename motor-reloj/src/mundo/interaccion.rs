@@ -1712,6 +1712,88 @@ impl Mundo {
         true
     }
 
+    /// Busca un `Pos` de nacimiento válido para `def` cerca de `centro`
+    /// con el mismo predicado que `puede_engendrar`. Primero prueba el
+    /// `centro` exacto; si no sirve, recorre anillos de Chebyshev
+    /// `d = 0..=radio_max` de centros de celda alrededor de `centro.celda()`
+    /// en orden fijo: dentro de cada anillo, `dy` ascendente y luego `dx`
+    /// ascendente (fila superior de izquierda a derecha, laterales, fila
+    /// inferior). Devuelve el primer candidato válido o `None`.
+    ///
+    /// `radio_max` se mide en celdas (Chebyshev); un valor negativo o una
+    /// def desconocida devuelven `None`. El radio efectivo se acota para
+    /// evitar búsquedas arbitrariamente caras: con mapa y centro dentro,
+    /// al radio que cubre todo el mapa desde esa celda; con mapa y centro
+    /// fuera, a `max(ancho, alto)`; sin mapa, a
+    /// `MAX_RADIO_NACIMIENTO_SIN_MAPA` (256). Solo lectura, determinista
+    /// y sin RNG.
+    pub fn buscar_nacimiento(&self, def: &str, centro: Pos, radio_max: i32) -> Option<Pos> {
+        const MAX_RADIO_NACIMIENTO_SIN_MAPA: i32 = 256;
+        if radio_max < 0 || !self.spawn_defs.contains_key(def) {
+            return None;
+        }
+        if self.puede_engendrar(def, centro) {
+            return Some(centro);
+        }
+        let (cx, cy) = centro.celda();
+        let radio_max = match self.mapa.as_ref() {
+            Some(mapa) => {
+                let (ancho, alto) = (mapa.ancho(), mapa.alto());
+                if ancho > 0
+                    && alto > 0
+                    && cx >= 0
+                    && cy >= 0
+                    && cx < ancho
+                    && cy < alto
+                {
+                    let cubre = cx
+                        .max(ancho - 1 - cx)
+                        .max(cy)
+                        .max(alto - 1 - cy);
+                    radio_max.min(cubre)
+                } else {
+                    radio_max.min(ancho.max(alto).max(1))
+                }
+            }
+            None => radio_max.min(MAX_RADIO_NACIMIENTO_SIN_MAPA),
+        };
+        let probar = |dx: i32, dy: i32| -> Option<Pos> {
+            let pos = Pos::centro_celda(cx.saturating_add(dx), cy.saturating_add(dy));
+            if pos != centro && self.puede_engendrar(def, pos) {
+                Some(pos)
+            } else {
+                None
+            }
+        };
+        for d in 0..=radio_max {
+            if d == 0 {
+                if let Some(pos) = probar(0, 0) {
+                    return Some(pos);
+                }
+                continue;
+            }
+            for dx in -d..=d {
+                if let Some(pos) = probar(dx, -d) {
+                    return Some(pos);
+                }
+            }
+            for dy in (-d + 1)..d {
+                if let Some(pos) = probar(-d, dy) {
+                    return Some(pos);
+                }
+                if let Some(pos) = probar(d, dy) {
+                    return Some(pos);
+                }
+            }
+            for dx in -d..=d {
+                if let Some(pos) = probar(dx, d) {
+                    return Some(pos);
+                }
+            }
+        }
+        None
+    }
+
     pub fn engendrar(&mut self, pos: Pos, vel: (i32, i32)) -> Id {
         self.engendrar_def(pos, vel, "", Cuerpo::nuevo())
     }
