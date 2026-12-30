@@ -209,6 +209,7 @@ fn area_de_onda(radio: i32, danio: i32, efectos: Vec<EfectoDef>) -> ImpactoArea 
         efectos,
         bloquea: false,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     }
 }
 

@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 74; // v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 75; // v75 (2026-12-30): `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -490,6 +490,9 @@ pub struct ProyectilGuardado {
     /// Empuje al blanco del proyectil en vuelo (v74+); ausente = 0.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub empuje_blanco: i32,
+    /// Detonación al impactar del proyectil en vuelo (v75+); ausente = false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detona_al_impactar: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -731,6 +734,7 @@ impl SaveMvsr {
                     efectos: proyectil.efectos.clone(),
                     rebotes_restantes: proyectil.rebotes_restantes,
                     empuje_blanco: proyectil.empuje_blanco,
+                    detona_al_impactar: proyectil.detona_al_impactar,
                 })
                 .collect(),
             plantillas_proy: Vec::new(),
@@ -1062,6 +1066,7 @@ impl SaveMvsr {
                 efectos: proyectil.efectos.clone(),
                 rebotes_restantes: proyectil.rebotes_restantes.min(8),
                 empuje_blanco: proyectil.empuje_blanco.clamp(-8192, 8192),
+                detona_al_impactar: proyectil.detona_al_impactar,
             })
             .collect();
         Ok(Partes {
@@ -1672,7 +1677,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
-            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 }),
+            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0, detona_al_impactar: false }),
             al_impactar: None,
             punto_llegada: false,
             dispersion: 0,
@@ -2095,6 +2100,7 @@ mod pruebas {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
             al_impactar: Some(DanioCelda {
                 var: "vida".into(),
@@ -2145,6 +2151,7 @@ mod pruebas {
                             bloquea: false,
                             politica_blanco: None,
                             empuje_blanco: 0,
+                            detona_al_impactar: false,
                         }),
                         centro: Some(crate::mundo::CentroArea::Objetivo),
 
@@ -2530,6 +2537,17 @@ mod pruebas {
                 ["properties"]["empuje_blanco"]
                 .is_object(),
             "el schema declara empuje_blanco en el área guardada (v74)"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["detona_al_impactar"]
+                .is_object(),
+            "el schema declara detona_al_impactar en el proyectil en vuelo (v75)"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["al_expirar"]
+                ["properties"]["detona_al_impactar"]
+                .is_object(),
+            "el schema declara detona_al_impactar en al_expirar legacy (v75)"
         );
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["bando_dueño"].is_object(),
@@ -3263,6 +3281,7 @@ mod pruebas {
             efectos: vec![],
             bloquea: false,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         });
         let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
         let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
@@ -4145,6 +4164,7 @@ mod pruebas {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: -123,
+                detona_al_impactar: false,
             }),
             centro: Some(crate::mundo::CentroArea::Objetivo),
             carga: None,
@@ -4257,6 +4277,94 @@ mod pruebas {
         assert_eq!(
             cargado.proyectiles()[0].rebotes_restantes, 0,
             "un save v72 sin rebotes_restantes carga con default 0"
+        );
+    }
+
+    #[test]
+    fn save_v75_conserva_detona_al_impactar_en_vuelo_y_plantilla_legacy() {
+        let plantilla = crate::mundo::ProyectilDef {
+            id: "detonante".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 20,
+            danio: 0,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            rebotes: 0,
+            al_expirar: Some(crate::mundo::ImpactoArea {
+                radio: 1024,
+                danio: 5,
+                celdas: None,
+                falloff: None,
+                dominios_ataque: None,
+                politica_blanco: None,
+                efectos: Vec::new(),
+                bloquea: false,
+                empuje_blanco: 0,
+                detona_al_impactar: true,
+            }),
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            al_impactar: None,
+            efectos: Vec::new(),
+            empuje_blanco: 0,
+        };
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla.clone()]);
+        let tirador = mundo.engendrar_def(
+            Pos::new(512, 512),
+            (0, 0),
+            "tirador",
+            crate::Cuerpo::nuevo(),
+        );
+        mundo.paso(&[crate::mundo::Orden::Disparo {
+            id: tirador,
+            def: "detonante".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        assert!(mundo.proyectiles()[0].detona_al_impactar);
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.version, VERSION);
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"detona_al_impactar\":true"), "{texto}");
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert!(cargado.proyectiles()[0].detona_al_impactar);
+        let fresco = Mundo::nuevo(7).con_proyectiles(vec![plantilla]);
+        let sobre = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(fresco)
+            .unwrap();
+        assert!(sobre.proyectiles()[0].detona_al_impactar);
+
+        let mut valor: serde_json::Value = serde_json::from_str(&texto).unwrap();
+        valor["version"] = serde_json::json!(74);
+        let proyectil = valor["proyectiles"][0].as_object_mut().unwrap();
+        proyectil.remove("detona_al_impactar");
+        let v74 = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar_sobre(Mundo::nuevo(7))
+            .unwrap();
+        assert!(
+            !v74.proyectiles()[0].detona_al_impactar,
+            "un save v≤74 sin el campo carga con default false"
+        );
+
+        let legado = r#"{"tipo":"mvsr-save","version":75,"tick":0,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[],"plantillas_proy":[{"id":"detonante","vel":1024,"ttl":20,"danio":0,"al_expirar":{"radio":1024,"danio":5,"detona_al_impactar":true}}]}"#;
+        let cargado = SaveMvsr::from_str(legado).unwrap().cargar().unwrap();
+        assert!(
+            cargado.plantillas_proy()[0]
+                .al_expirar
+                .as_ref()
+                .expect("al_expirar")
+                .detona_al_impactar
         );
     }
 

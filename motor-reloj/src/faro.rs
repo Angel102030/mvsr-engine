@@ -2666,6 +2666,18 @@ fn armar_proyectil(
         }
     }
     if let Some(area) = &d.al_expirar {
+        if area.detona_al_impactar {
+            ensure!(
+                d.rebotes.is_none(),
+                "{id_juego}: proyectil '{}' con `detona_al_impactar` y `rebotes` (detonación al impacto vs granada temporizada)",
+                d.id
+            );
+            ensure!(
+                d.colision == crate::mundo::Colision::Todo,
+                "{id_juego}: proyectil '{}' con `detona_al_impactar` y `colision` no `todo` (exige choque con cuerpos y muros)",
+                d.id
+            );
+        }
         validar_area_celdas(
             id_juego,
             &format!("proyectil '{}' `al_expirar`", d.id),
@@ -3112,6 +3124,10 @@ fn validar_ataque(
         ensure!(
             ataque.centro.is_some(),
             "{qué}: `area` requiere `centro` (`objetivo` o `cuerpo`)"
+        );
+        ensure!(
+            !area.detona_al_impactar,
+            "{qué}: `detona_al_impactar` solo se admite en el `al_expirar` de un proyectil"
         );
         validar_area_celdas(
             id_juego,
@@ -7140,7 +7156,7 @@ mod pruebas {
             empuje_blanco: 0,
         };
         validar_ataque("x", "prueba", &base, &plantillas, &spawn_names(), &HashSet::new()).expect("instantáneo válido");
-        let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 };
+        let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 , detona_al_impactar: false, };
 
         let sin_centro = AtaqueDef {
             area: Some(area.clone()),
@@ -7165,6 +7181,26 @@ mod pruebas {
         assert!(
             validar_ataque("x", "prueba", &area_en_proyectil, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "el proyectil lleva su área en `al_expirar`"
+        );
+        let mut area_detona = area.clone();
+        area_detona.detona_al_impactar = true;
+        let ataque_con_detona = AtaqueDef {
+            area: Some(area_detona),
+            centro: Some(CentroArea::Cuerpo),
+            ..base.clone()
+        };
+        let error = validar_ataque(
+            "x",
+            "prueba",
+            &ataque_con_detona,
+            &plantillas,
+            &spawn_names(),
+            &HashSet::new(),
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("detona_al_impactar"),
+            "{error}"
         );
         let instantaneo_con_area = AtaqueDef {
             danio: 0,
@@ -7235,6 +7271,7 @@ mod pruebas {
             efectos: base.efectos.clone(),
             bloquea: false,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         });
         con_area.centro = Some(CentroArea::Objetivo);
         validar_ataque("x", "prueba", &con_area, &plantillas, &spawn_names(), &HashSet::new())
@@ -7711,6 +7748,7 @@ mod pruebas {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         });
         assert!(
             armar_proyectil("lab", area.clone(), &vars).is_ok(),
@@ -7741,6 +7779,7 @@ mod pruebas {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         });
         assert!(
             armar_proyectil("lab", negativo, &vars).is_err(),
@@ -7761,6 +7800,7 @@ mod pruebas {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         });
         assert!(
             armar_proyectil("lab", con_falloff.clone(), &vars).is_err(),
@@ -8075,6 +8115,10 @@ mod pruebas {
         assert!(
             al_expirar["properties"]["celdas"].is_object(),
             "`al_expirar` declara el canal de celdas"
+        );
+        assert!(
+            al_expirar["properties"]["detona_al_impactar"].is_object(),
+            "`al_expirar` declara `detona_al_impactar`"
         );
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["rebotes"].is_object(),
@@ -8950,6 +8994,7 @@ mod pruebas {
                 efectos: vec![],
                 bloquea: false,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
             punto_llegada: false,
             dispersion: 0,
@@ -9015,6 +9060,40 @@ mod pruebas {
         clasica_sin_danio.danio = 0;
         let error = armar_proyectil("lab", clasica_sin_danio, &vars).unwrap_err();
         assert!(error.to_string().contains("danio"), "{error}");
+
+        let mut detona = base();
+        detona.rebotes = None;
+        detona.al_expirar.as_mut().unwrap().detona_al_impactar = true;
+        let def = armar_proyectil("lab", detona, &vars)
+            .expect("detonación al impacto con colisión total y sin rebotes");
+        assert!(def.al_expirar.unwrap().detona_al_impactar);
+
+        let mut detona_con_rebotes = base();
+        detona_con_rebotes
+            .al_expirar
+            .as_mut()
+            .unwrap()
+            .detona_al_impactar = true;
+        let error = armar_proyectil("lab", detona_con_rebotes, &vars).unwrap_err();
+        assert!(
+            error.to_string().contains("detona_al_impactar")
+                && error.to_string().contains("rebotes"),
+            "{error}"
+        );
+
+        let mut detona_sin_todo = base();
+        detona_sin_todo.rebotes = None;
+        detona_sin_todo.colision = Colision::SoloObjetivo;
+        detona_sin_todo
+            .al_expirar
+            .as_mut()
+            .unwrap()
+            .detona_al_impactar = true;
+        let error = armar_proyectil("lab", detona_sin_todo, &vars).unwrap_err();
+        assert!(
+            error.to_string().contains("detona_al_impactar"),
+            "{error}"
+        );
     }
 }
 

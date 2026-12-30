@@ -530,7 +530,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 8,
-            "description": "Rebotes opt-in en muro (1..=8). Exige `colision: todo`, sin `guiado`, `punto_llegada` ni `al_impactar`. Sin `al_expirar` el rebote clásico multiplica el daño de contacto por 3/4 (piso 1); con `al_expirar` exige `danio: 0` y es granada temporizada (atraviesa cuerpos, se para al agotar rebotes y detona al TTL). Ausente = sin rebote."
+            "description": "Rebotes opt-in en muro (1..=8). Exige `colision: todo`, sin `guiado`, `punto_llegada`, `al_impactar` ni `al_expirar.detona_al_impactar`. Sin `al_expirar` el rebote clásico multiplica el daño de contacto por 3/4 (piso 1); con `al_expirar` exige `danio: 0` y es granada temporizada (atraviesa cuerpos, se para al agotar rebotes y detona al TTL). Ausente = sin rebote."
           },
           "empuje_blanco": {
             "type": "integer",
@@ -582,6 +582,11 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Daño a cada cuerpo dentro del radio; 0 con `celdas` = solo celdas."
+              },
+              "detona_al_impactar": {
+                "type": "boolean",
+                "default": false,
+                "description": "Detona esta área al impactar el proyectil contra un cuerpo o muro, en el punto de impacto, y consume el proyectil (sin esperar TTL ni `punto_llegada`). Solo en `al_expirar` de un proyectil con `colision: todo`; incompatible con `rebotes`. Ausente = false."
               },
               "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "description": "Override de la política única de blanco del ataque/proyectil que originó el área; ausente = hereda del ataque/proyectil."}, "empuje_blanco": {"type": "integer", "minimum": -8192, "maximum": 8192, "description": "Impulso físico a cada cuerpo alcanzado (unidades 1024): positivo aleja del centro, negativo atrae sin rebasarlo; ausente = 0."}, "falloff": {"type": "object", "required": ["piso"], "additionalProperties": false, "description": "Caída con la distancia: daño pleno en el centro y `piso` % en el borde del radio; ausente = daño plano.", "properties": {"piso": {"type": "integer", "minimum": 0, "maximum": 100}}}, "bloquea": {"type": "boolean", "default": false, "description": "Si es true, el area no dana cuerpos tras celdas solidas (LOS desde el centro); con celdas, el dano a celdas va primero y el hueco abierto deja pasar el dano en el mismo disparo."}, "efectos": {"type": "array", "description": "Efectos temporales al dañar (quemado y similares): laten cada `cada_ticks` durante `duracion_ticks`.", "items": { "$ref": "#/$defs/efecto" }}, "celdas": {
                 "type": "object",
@@ -671,6 +676,21 @@
               "not": { "required": ["al_expirar"] }
             },
             "then": { "properties": { "danio": { "minimum": 1 } } }
+          },
+          {
+            "if": {
+              "required": ["al_expirar"],
+              "properties": {
+                "al_expirar": {
+                  "required": ["detona_al_impactar"],
+                  "properties": { "detona_al_impactar": { "const": true } }
+                }
+              }
+            },
+            "then": {
+              "properties": { "colision": { "const": "todo" } },
+              "not": { "required": ["rebotes"] }
+            }
           }
         ]
       },
