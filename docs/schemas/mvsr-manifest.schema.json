@@ -658,6 +658,13 @@
           {
             "if": { "required": ["rebotes", "al_expirar"] },
             "then": { "properties": { "danio": { "const": 0 } } }
+          },
+          {
+            "if": {
+              "required": ["rebotes"],
+              "not": { "required": ["al_expirar"] }
+            },
+            "then": { "properties": { "danio": { "minimum": 1 } } }
           }
         ]
       },

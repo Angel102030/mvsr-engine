@@ -509,9 +509,9 @@ pub struct DefinicionGuardada {
     #[serde(default)]
     pub colision: crate::mundo::Colision,
     /// Rebotes declarados por la plantilla (v73+; solo lectura legacy
-    /// de saves que aún traían plantillas): ausente = 0.
-    #[serde(default, skip_serializing_if = "es_cero_u8")]
-    pub rebotes: u8,
+    /// de saves que aún traían plantillas): ausente = sin rebotes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rebotes: Option<u8>,
     /// Rozamiento del proyectil (v20+): el mismo eje de inercia
     /// del cuerpo; ausente en v19 y anteriores = 0.
     #[serde(default, skip_serializing_if = "es_cero")]
@@ -804,6 +804,16 @@ impl SaveMvsr {
             .iter()
             .map(|(nombre, id)| (nombre.clone(), Id(*id)))
             .collect();
+        for plantilla in &self.plantillas_proy {
+            if let Some(rebotes) = plantilla.rebotes {
+                anyhow::ensure!(
+                    (1..=8).contains(&rebotes),
+                    "save v{}: plantilla '{}' con `rebotes` fuera de 1..=8",
+                    self.version,
+                    plantilla.id
+                );
+            }
+        }
         let plantillas_proy: Vec<ProyectilDef> = self
             .plantillas_proy
             .iter()
@@ -817,7 +827,7 @@ impl SaveMvsr {
                 radio: plantilla.radio,
                 guiado: plantilla.guiado,
                 colision: plantilla.colision,
-                rebotes: plantilla.rebotes,
+                rebotes: plantilla.rebotes.unwrap_or(0),
                 fric: plantilla.fric,
                 vel_inicial: plantilla.vel_inicial,
                 acel: plantilla.acel,
@@ -4022,5 +4032,89 @@ mod pruebas {
         assert_eq!(p.rebotes_restantes, 1, "el contador viaja en el save v73");
         assert_eq!(p.vel, (-768, 0));
         assert_eq!(p.danio, 3);
+    }
+
+    #[test]
+    fn save_v72_sin_rebotes_restantes_carga_con_cero() {
+        let pelota = crate::mundo::ProyectilDef {
+            id: "pelota".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 40,
+            danio: 4,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            rebotes: 2,
+            al_expirar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            al_impactar: None,
+            efectos: Vec::new(),
+        };
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![pelota.clone()]);
+        let tirador = mundo.engendrar_def(
+            Pos::new(512, 512),
+            (0, 0),
+            "tirador",
+            crate::Cuerpo {
+                hp: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[crate::mundo::Orden::Disparo {
+            id: tirador,
+            def: "pelota".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["version"] = serde_json::json!(72);
+        for proyectil in valor["proyectiles"].as_array_mut().unwrap() {
+            proyectil.as_object_mut().unwrap().remove("rebotes_restantes");
+        }
+        assert!(
+            valor["proyectiles"][0].get("rebotes_restantes").is_none(),
+            "el JSON v72 simulado no trae rebotes_restantes"
+        );
+        let fresco = Mundo::nuevo(7).con_proyectiles(vec![pelota]);
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar_sobre(fresco)
+            .unwrap();
+        assert_eq!(
+            cargado.proyectiles()[0].rebotes_restantes, 0,
+            "un save v72 sin rebotes_restantes carga con default 0"
+        );
+    }
+
+    #[test]
+    fn save_legacy_rechaza_rebotes_cero_en_plantilla() {
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo_de_prueba()).to_string().unwrap())
+                .unwrap();
+        for rebotes in [0, 9] {
+            valor["plantillas_proy"] = serde_json::json!([{
+                "id": "pelota",
+                "vel": 1024,
+                "ttl": 10,
+                "danio": 1,
+                "rebotes": rebotes
+            }]);
+            let save = SaveMvsr::from_str(&valor.to_string()).unwrap();
+            let error = save.cargar().expect_err("rebotes fuera de 1..=8");
+            assert!(
+                error.to_string().contains("rebotes"),
+                "rebotes={rebotes}: {error}"
+            );
+        }
     }
 }

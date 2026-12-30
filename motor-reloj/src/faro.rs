@@ -2649,6 +2649,12 @@ fn armar_proyectil(
                 "{id_juego}: proyectil '{}' con `rebotes` y `al_expirar` exige `danio: 0` (granada temporizada)",
                 d.id
             );
+        } else {
+            ensure!(
+                d.danio >= 1,
+                "{id_juego}: proyectil '{}' con `rebotes` sin `al_expirar` exige `danio >= 1` (rebote clásico)",
+                d.id
+            );
         }
     }
     if let Some(area) = &d.al_expirar {
@@ -8930,6 +8936,12 @@ mod pruebas {
         let mut con_danio = base();
         con_danio.danio = 1;
         let error = armar_proyectil("lab", con_danio, &vars).unwrap_err();
+        assert!(error.to_string().contains("danio"), "{error}");
+
+        let mut clasica_sin_danio = base();
+        clasica_sin_danio.al_expirar = None;
+        clasica_sin_danio.danio = 0;
+        let error = armar_proyectil("lab", clasica_sin_danio, &vars).unwrap_err();
         assert!(error.to_string().contains("danio"), "{error}");
     }
 }

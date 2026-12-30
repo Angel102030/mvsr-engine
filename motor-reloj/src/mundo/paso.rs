@@ -88,7 +88,7 @@ fn aplicar_descanso_torreta(
 
 /// Rebote de un proyectil en un muro: refleja el eje de aproximación
 /// a la celda sólida y conserva 3/4 de la velocidad (determinista en
-/// enteros). En una esquina elige el eje de mayor componente.
+/// enteros). En una esquina diagonal refleja ambos ejes.
 fn velocidad_rebotada(vel: (i32, i32), prev: Pos, celda: (i32, i32)) -> (i32, i32) {
     let (cx, cy) = celda;
     let x0 = cx as i64 * 1024;
@@ -106,12 +106,6 @@ fn velocidad_rebotada(vel: (i32, i32), prev: Pos, celda: (i32, i32)) -> (i32, i3
             reflejar_x = true;
         } else {
             reflejar_y = true;
-        }
-    } else if reflejar_x && reflejar_y {
-        if vel.1.abs() > vel.0.abs() {
-            reflejar_x = false;
-        } else {
-            reflejar_y = false;
         }
     }
     let vx = if reflejar_x { -vel.0 as i64 } else { vel.0 as i64 };
@@ -3755,8 +3749,8 @@ impl Mundo {
                 proyectil.pos = Pos::new(prev.0, prev.1);
                 proyectil.vel = vel;
                 proyectil.rebotes_restantes -= 1;
-                if !granada {
-                    proyectil.danio = (proyectil.danio * 3 / 4).max(1);
+                if !granada && proyectil.danio > 0 {
+                    proyectil.danio = sat_i32((proyectil.danio as i64 * 3 / 4).max(1));
                 }
             } else if granada {
                 let proyectil = &mut self.proyectiles[i];

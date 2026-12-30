@@ -1171,11 +1171,11 @@ cualquiera (el default).
 **`rebotes` (opt-in, 1..=8)**: `"rebotes": N` hace que el proyectil
 rebote en muros en vez de morir en el primero. Exige `colision: "todo"`,
 sin `guiado`, `punto_llegada` ni `al_impactar` (el faro lo rechaza). Cada
-rebote refleja el eje de aproximación y conserva 3/4 de la velocidad
+rebote refleja el eje de aproximación (en esquina diagonal, ambos ejes) y conserva 3/4 de la velocidad
 (enteros deterministas); `rebotes_restantes` viaja en el proyectil en
 vuelo (save v73) y se agota de uno en uno. Sin `al_expirar` es el rebote
-clásico: el daño de contacto se multiplica por 3/4 (piso 1) por rebote y
-al agotarse el último la bala muere en el siguiente muro. Con
+clásico (`danio >= 1`): el daño de contacto se multiplica por 3/4 (piso 1)
+por rebote y al agotarse el último la bala muere en el siguiente muro. Con
 `al_expirar` el daño directo debe ser 0 y la plantilla es una **granada
 temporizada**: atraviesa cuerpos sin detonar ni frenar, rebota en muros
 con 3/4 de velocidad, y al agotar los rebotes se detiene en el muro y

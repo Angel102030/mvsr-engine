@@ -22123,3 +22123,53 @@ fn granada_temporizada_atraviesa_cuerpos_rebota_y_detona_al_ttl() {
         .and_then(|e| e.hp);
     assert_eq!(hp, Some(5), "la explosión al TTL daña al blanco del radio");
 }
+
+#[test]
+fn rebote_en_esquina_diagonal_refleja_ambos_ejes() {
+    let mut pelota = proyectil_bando("pelota", 40, 4, None);
+    pelota.vel = 1024;
+    pelota.rebotes = 1;
+    let mapa = Mapa::desde_texto("...\n...\n..#\n", "#").unwrap();
+    let mut mundo = Mundo::nuevo(1)
+        .con_mapa(mapa)
+        .con_proyectiles(vec![pelota]);
+    let tirador = mundo.engendrar_def(
+        Pos::new(512, 512),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "pelota".into(),
+        rumbo: (1024, 1024),
+        torreta: 0,
+    }]);
+    let inicial = mundo.proyectiles()[0].vel;
+    assert!(inicial.0 > 0 && inicial.1 > 0, "sale en diagonal: {inicial:?}");
+    let mut rebotada = None;
+    for _ in 0..10 {
+        mundo.paso(&[]);
+        let Some(p) = mundo.proyectiles().first() else {
+            break;
+        };
+        if p.vel.0 < 0 && p.vel.1 < 0 {
+            rebotada = Some((p.vel, p.rebotes_restantes, p.danio));
+            break;
+        }
+    }
+    let (vel, restantes, danio) = rebotada.expect("rebota en la esquina diagonal");
+    assert_eq!(
+        vel,
+        (
+            -sat_i32(inicial.0 as i64 * 3 / 4),
+            -sat_i32(inicial.1 as i64 * 3 / 4)
+        ),
+        "refleja ambos ejes y conserva 3/4 de velocidad"
+    );
+    assert_eq!(restantes, 0);
+    assert_eq!(danio, 3);
+}
