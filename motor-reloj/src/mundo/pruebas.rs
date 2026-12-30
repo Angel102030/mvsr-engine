@@ -21561,3 +21561,53 @@ fn anti_atasco_no_se_cancela_con_blanco_movil_lento() {
         "el seguimiento del destino acompaña al blanco móvil"
     );
 }
+
+#[test]
+fn concentrar_fuego_hace_que_las_torretas_hermanas_apunten_al_mismo_blanco() {
+    let locks = |concentrar_fuego: bool| -> Vec<Option<Id>> {
+        let mut mundo = Mundo::nuevo(1);
+        let atacante = mundo.engendrar_def(
+            Pos::desde_celda(0, 0),
+            (0, 0),
+            "torre",
+            Cuerpo {
+                torretas: vec![torreta_de_prueba(), torreta_de_prueba()],
+                concentrar_fuego,
+                ..Cuerpo::nuevo()
+            },
+        );
+        let blanco = mundo.engendrar_def(
+            Pos::desde_celda(3, 0),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                anclado: true,
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[]);
+        let torre = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == atacante)
+            .expect("la torre vive");
+        assert!(
+            torre.torretas.iter().all(|t| t.lock.is_none() || t.lock == Some(blanco)),
+            "ninguna torreta fija otro blanco"
+        );
+        torre.torretas.iter().map(|t| t.lock).collect()
+    };
+
+    let por_defecto = locks(false);
+    assert_eq!(
+        por_defecto,
+        vec![Some(Id(1)), None],
+        "por defecto las torretas hermanas se reparten presas"
+    );
+    let concentrado = locks(true);
+    assert_eq!(
+        concentrado,
+        vec![Some(Id(1)), Some(Id(1))],
+        "con concentrar_fuego todas las torretas en arco fijan el mismo blanco"
+    );
+}

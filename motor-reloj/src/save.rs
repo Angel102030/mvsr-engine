@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 71; // v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 72; // v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -219,6 +219,9 @@ pub struct EntidadGuardada {
     /// No recibe efectos temporales (v65+).
     #[serde(default, skip_serializing_if = "is_false")]
     pub sin_efectos: bool,
+    /// Opt-in de fuego concentrado entre torretas hermanas (v72+).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub concentrar_fuego: bool,
     /// Bits de ejes bloqueados por el terreno en el tick anterior (v66+):
     /// 1 = x, 2 = y. Ausente en v≤65 = 0.
     #[serde(default, skip_serializing_if = "es_cero_u8")]
@@ -639,6 +642,7 @@ impl SaveMvsr {
                     colision_proyectiles: entidad.colision_proyectiles,
                     sin_blanco: entidad.sin_blanco,
                     sin_efectos: entidad.sin_efectos,
+                    concentrar_fuego: entidad.concentrar_fuego,
                     bloqueo_ejes: entidad.bloqueo_ejes & 3,
                     campo: entidad.campo.clone(),
                     seguir_ruta: entidad.seguir_ruta,
@@ -933,6 +937,7 @@ impl SaveMvsr {
                 colision_proyectiles: entidad.colision_proyectiles,
                 sin_blanco: entidad.sin_blanco,
                 sin_efectos: entidad.sin_efectos,
+                concentrar_fuego: entidad.concentrar_fuego,
                 campo: entidad.campo.clone(),
                 seguir_ruta: entidad.seguir_ruta,
                 dominios: 0,
@@ -1176,6 +1181,7 @@ impl SaveMvsr {
             entidad.colision_proyectiles = cuerpo.colision_proyectiles;
             entidad.sin_blanco = cuerpo.sin_blanco;
             entidad.sin_efectos = cuerpo.sin_efectos;
+            entidad.concentrar_fuego = cuerpo.concentrar_fuego;
             entidad.campo = cuerpo.campo.clone();
             entidad.vista = cuerpo.vista;
             entidad.vista_presupuesto = cuerpo.vista_presupuesto;
@@ -3912,4 +3918,16 @@ mod pruebas {
         );
     }
 
+    #[test]
+    fn save_v72_conserva_concentrar_fuego() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[0].concentrar_fuego = true;
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        assert!(texto.contains("\"concentrar_fuego\":true"), "{texto}");
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert!(
+            cargado.entidades()[0].concentrar_fuego,
+            "el opt-in viaja en el save v72"
+        );
+    }
 }

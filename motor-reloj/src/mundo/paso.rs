@@ -2468,6 +2468,10 @@ impl Mundo {
                                             // collect por torreta por tick
                                             // era la mitad del costo).
                                             let excluidos: Vec<Id> = if self.entidades[i]
+                                                .concentrar_fuego
+                                            {
+                                                Vec::new()
+                                            } else if self.entidades[i]
                                                 .torretas
                                                 .iter()
                                                 .enumerate()

@@ -135,6 +135,7 @@ impl Mundo {
                 .map(|p| (p.rumbo, p.cooldown, p.carga, p.lock))
                 .collect();
             e.torretas = cuerpo.torretas;
+            e.concentrar_fuego = cuerpo.concentrar_fuego;
             for (nueva_t, previa) in e.torretas.iter_mut().zip(previas.iter()) {
                 nueva_t.rumbo = previa.0;
                 nueva_t.cooldown = previa.1;

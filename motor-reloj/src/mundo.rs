@@ -889,6 +889,10 @@ pub struct Entidad {
     /// Puntos de disparo anclados al casco; el estado
     /// de cada punto (rumbo del cañón, cooldown) viaja en el save.
     pub torretas: Vec<Torreta>,
+    /// Opt-in de fuego concentrado entre torretas hermanas (contenido
+    /// por def; viaja en el save v72): con `true`, las torretas
+    /// `cercano` del mismo cuerpo pueden fijar el mismo blanco.
+    pub concentrar_fuego: bool,
     /// Blanco manual designado por el actor: manda el apuntado y
     /// el destino de todas las torretas con ataque mientras viva; cada
     /// torreta lo valida por tick. `None` = cada torreta usa su selector
@@ -1761,6 +1765,11 @@ pub struct Cuerpo {
     /// rumbo del cañón = centro del arco o 0, cooldown 0 — el cargador
     /// del contenido los arma; el motor no adivina).
     pub torretas: Vec<Torreta>,
+    /// Opt-in de fuego concentrado entre torretas hermanas: si es
+    /// `true`, la adquisición de una torreta `cercano` no excluye a
+    /// los blancos ya fijados por las otras torretas del mismo cuerpo.
+    /// Default `false`: se reparten las presas (pile-on entre cuerpos).
+    pub concentrar_fuego: bool,
     /// Rozamiento por tick, fracción 1024 (0 = sin rozamiento).
     pub fric: i32,
     /// Objetivo de persecución (steering por def).
@@ -1888,6 +1897,7 @@ impl Cuerpo {
             vista: 0,
             vista_presupuesto: None,
             torretas: Vec::new(),
+            concentrar_fuego: false,
             fric: 0,
             perseguir: None,
             hp: None,

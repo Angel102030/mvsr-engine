@@ -377,6 +377,10 @@ struct Entrada {
     /// Puntos de disparo anclados al casco.
     #[serde(default)]
     torretas: Vec<TorretaJson>,
+    /// Opt-in de fuego concentrado entre torretas hermanas: con true,
+    /// las torretas cercano del cuerpo no se excluyen entre sí.
+    #[serde(default)]
+    concentrar_fuego: bool,
     /// Vars declaradas del cuerpo con su recorte `min`/`max`.
     #[serde(default)]
     vars: Option<HashMap<String, VarDefJson>>,
@@ -2222,6 +2226,7 @@ fn armar_cuerpo(
         contenedores,
         contenedores_def,
         torretas,
+        concentrar_fuego: entrada.concentrar_fuego,
         fric: entrada.fric,
         perseguir: entrada.perseguir,
         percepcion: entrada.percibe,
