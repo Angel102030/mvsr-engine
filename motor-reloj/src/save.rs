@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 70; // v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 71; // v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -980,6 +980,8 @@ impl SaveMvsr {
                                 cuesta_cantidad: 0,
                                 cuesta_item: None,
                                 cuesta_item_cantidad: 0,
+                                engendra: None,
+                                sin_los: false,
                             })
                         }),
                         objetivo: punto.objetivo.clone(),
@@ -1203,12 +1205,15 @@ impl SaveMvsr {
                 } else if let (Some(ataque), Some(def_ataque)) =
                     (torreta.ataque.as_mut(), def_torreta.ataque.as_ref())
                 {
-                    // La máscara, la política de blanco y los efectos son
-                    // def del contenido: un save anterior a declararlos no
-                    // debe conservar la ausencia.
+                    // La máscara, la política de blanco, los efectos y el
+                    // `engendra`/`sin_los` (v71) son def del contenido: un
+                    // save anterior a declararlos no debe conservar la
+                    // ausencia.
                     ataque.dominios_ataque = def_ataque.dominios_ataque;
                     ataque.politica_blanco = def_ataque.politica_blanco;
                     ataque.efectos = def_ataque.efectos.clone();
+                    ataque.engendra = def_ataque.engendra.clone();
+                    ataque.sin_los = def_ataque.sin_los;
                     ataque.cuesta_var = def_ataque.cuesta_var.clone();
                     ataque.cuesta_cantidad = def_ataque.cuesta_cantidad;
                     ataque.cuesta_item = def_ataque.cuesta_item.clone();
@@ -1527,6 +1532,7 @@ mod pruebas {
                     en: vec!["monturo".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 // Var de entidad (v7): estado y recorte viajan en el save.
                 vars: std::collections::HashMap::from([(
@@ -1573,12 +1579,15 @@ mod pruebas {
                             cuesta_item: None,
                             cuesta_item_cantidad: 0,
                             efectos: Vec::new(),
+                            engendra: None,
+                            sin_los: false,
                         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["raton".into()],
                         radio: None,
                         memoria: None,
+                        radio_sin_los: Vec::new(),
                     }),
                     rumbo: 300,
                     cooldown: 6,
@@ -2102,6 +2111,8 @@ mod pruebas {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -2197,6 +2208,8 @@ mod pruebas {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         };
         let cuerpo_con = |mascara: Option<u64>| crate::Cuerpo {
             hp: Some(10),
@@ -2456,6 +2469,20 @@ mod pruebas {
             serde_json::json!(["hostiles", "aliados", "todos"]),
             "el schema declara la política única del ataque guardado (v70)"
         );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["engendra"]
+                .is_object(),
+            "el schema declara `engendra` en el ataque guardado (v71)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["sin_los"]
+                .is_object(),
+            "el schema declara `sin_los` en el ataque guardado (v71)"
+        );
+        assert!(
+            schema["$defs"]["objetivo"]["anyOf"][1]["properties"]["radio_sin_los"].is_object(),
+            "el schema declara `radio_sin_los` en el selector guardado (v71)"
+        );
     }
 
     #[test]
@@ -2683,6 +2710,8 @@ mod pruebas {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -3007,6 +3036,8 @@ mod pruebas {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         };
         let item = || {
             let mut ataque = ataque("tiro");
@@ -3605,4 +3636,253 @@ mod pruebas {
             "un save v69 no inventa efectos en el proyectil"
         );
     }
+
+    #[test]
+    fn save_v71_conserva_engendra_sin_los_y_radio_sin_los() {
+        let mut mundo = mundo_de_prueba();
+        let condicion = crate::vocabulario::events::Condition::Var {
+            var: "alerta".into(),
+            gte: Some(1),
+            lte: None,
+            scope: None,
+        };
+        if let Some(crate::mundo::Objetivo::Cercano {
+            radio_sin_los, ..
+        }) = &mut mundo.entidades[0].perseguir
+        {
+            *radio_sin_los = vec![crate::mundo::RadioSinLos {
+                radio: 4096,
+                cuando: Some(condicion),
+            }];
+        }
+        let ataque = mundo.entidades[1].torretas[0]
+            .ataque
+            .as_mut()
+            .expect("ataque");
+        ataque.tipo = crate::mundo::TipoAtaque::Instantaneo;
+        ataque.proyectil = None;
+        ataque.colision = Colision::SoloObjetivo;
+        ataque.danio = 0;
+        ataque.engendra = Some("raton".into());
+        ataque.sin_los = true;
+
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        assert!(texto.contains("\"engendra\":\"raton\""), "{texto}");
+        assert!(texto.contains("\"sin_los\":true"), "{texto}");
+        assert!(texto.contains("\"radio_sin_los\""), "{texto}");
+
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        match &cargado.entidades()[0].perseguir {
+            Some(crate::mundo::Objetivo::Cercano { radio_sin_los, .. }) => {
+                assert_eq!(radio_sin_los.len(), 1);
+                assert_eq!(radio_sin_los[0].radio, 4096);
+                assert!(radio_sin_los[0].cuando.is_some());
+            }
+            otro => panic!("selector perdido: {otro:?}"),
+        }
+        let ataque = cargado.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .expect("ataque");
+        assert_eq!(ataque.engendra.as_deref(), Some("raton"));
+        assert!(ataque.sin_los, "sin_los viaja en el save v71");
+    }
+
+    #[test]
+    fn save_v70_sin_engendra_sin_los_ni_radio_sin_los_carga_con_defaults() {
+        let mut mundo = mundo_de_prueba();
+        let ataque = mundo.entidades[1].torretas[0]
+            .ataque
+            .as_mut()
+            .expect("ataque");
+        ataque.engendra = Some("raton".into());
+        ataque.sin_los = true;
+        if let Some(crate::mundo::Objetivo::Cercano {
+            radio_sin_los, ..
+        }) = &mut mundo.entidades[0].perseguir
+        {
+            *radio_sin_los = vec![crate::mundo::RadioSinLos {
+                radio: 4096,
+                cuando: None,
+            }];
+        }
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["version"] = serde_json::json!(70);
+        for entidad in valor["entidades"].as_array_mut().unwrap() {
+            if let Some(objetivo) = entidad.get_mut("perseguir") {
+                objetivo.as_object_mut().unwrap().remove("radio_sin_los");
+            }
+            if let Some(torretas) = entidad
+                .get_mut("torretas")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                for torreta in torretas {
+                    if let Some(objetivo) = torreta.get_mut("objetivo") {
+                        objetivo.as_object_mut().unwrap().remove("radio_sin_los");
+                    }
+                    if let Some(ataque) = torreta
+                        .get_mut("ataque")
+                        .and_then(serde_json::Value::as_object_mut)
+                    {
+                        ataque.remove("engendra");
+                        ataque.remove("sin_los");
+                    }
+                }
+            }
+        }
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        match &cargado.entidades()[0].perseguir {
+            Some(crate::mundo::Objetivo::Cercano { radio_sin_los, .. }) => {
+                assert!(radio_sin_los.is_empty(), "v70 no inventa radio_sin_los")
+            }
+            otro => panic!("selector perdido: {otro:?}"),
+        }
+        let ataque = cargado.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .expect("ataque");
+        assert_eq!(ataque.engendra, None);
+        assert!(!ataque.sin_los);
+    }
+
+    #[test]
+    fn cargar_sobre_rehidrata_engendra_sin_los_y_percepcion_desde_la_def() {
+        let mut viejo = Mundo::nuevo(7);
+        viejo.engendrar_def(
+            Pos::new(1024, 1024),
+            (0, 0),
+            "canon",
+            crate::Cuerpo {
+                hp: Some(10),
+                torretas: vec![crate::mundo::Torreta {
+                    offset: (0, 0),
+                    giro: 1024,
+                    arco: None,
+                    canon: 0,
+                    ataque: Some(crate::mundo::AtaqueDef {
+                        id: "asedio".into(),
+                        tipo: crate::mundo::TipoAtaque::Instantaneo,
+                        alcance: 8192,
+                        cadencia: 5,
+                        danio: 0,
+                        canal: None,
+                        colision: Colision::Ninguna,
+                        proyectil: None,
+                        area: None,
+                        centro: None,
+                        carga: None,
+                        dominios_ataque: None,
+                        empuje_tirador: 0,
+                        cuesta_var: None,
+                        cuesta_cantidad: 0,
+                        cuesta_item: None,
+                        cuesta_item_cantidad: 0,
+                        politica_blanco: Default::default(),
+                        efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
+                    }),
+                    objetivo: None,
+                    rumbo: 0,
+                    cooldown: 0,
+                    lock: None,
+                    cuando: None,
+                    auto: false,
+                    origen: None,
+                    retorno: None,
+                    manual_rumbo: None,
+                    manual_ticks: 0,
+                    ticks_sin_lock: 0,
+                    cargando: false,
+                    carga: 0,
+                    descanso: None,
+                    descanso_dir: 0,
+                    descanso_pausa: 0,
+                }],
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let save = SaveMvsr::guardar(&viejo);
+
+        let mut fresco = Mundo::nuevo(7);
+        let mut cuerpo = crate::Cuerpo {
+            hp: Some(10),
+            percepcion: Some(crate::mundo::Percepcion {
+                en: vec!["blanco".into()],
+                radio: Some(4096),
+                memoria: None,
+                radio_sin_los: vec![crate::mundo::RadioSinLos {
+                    radio: 8192,
+                    cuando: None,
+                }],
+            }),
+            ..crate::Cuerpo::nuevo()
+        };
+        // Replica la torreta fresca con `engendra`/`sin_los` declarados.
+        let torreta = crate::mundo::Torreta {
+            offset: (0, 0),
+            giro: 1024,
+            arco: None,
+            canon: 0,
+            ataque: Some(crate::mundo::AtaqueDef {
+                id: "asedio".into(),
+                tipo: crate::mundo::TipoAtaque::Instantaneo,
+                alcance: 8192,
+                cadencia: 5,
+                danio: 0,
+                canal: None,
+                colision: Colision::Ninguna,
+                proyectil: None,
+                area: None,
+                centro: None,
+                carga: None,
+                dominios_ataque: None,
+                empuje_tirador: 0,
+                cuesta_var: None,
+                cuesta_cantidad: 0,
+                cuesta_item: None,
+                cuesta_item_cantidad: 0,
+                politica_blanco: Default::default(),
+                efectos: Vec::new(),
+                engendra: Some("criatura".into()),
+                sin_los: true,
+            }),
+            objetivo: None,
+            rumbo: 0,
+            cooldown: 0,
+            lock: None,
+            cuando: None,
+            auto: false,
+            origen: None,
+            retorno: None,
+            manual_rumbo: None,
+            manual_ticks: 0,
+            ticks_sin_lock: 0,
+            cargando: false,
+            carga: 0,
+            descanso: None,
+            descanso_dir: 0,
+            descanso_pausa: 0,
+        };
+        cuerpo.torretas.push(torreta);
+        fresco.spawn_defs.insert("canon".into(), cuerpo);
+
+        let cargado = save.cargar_sobre(fresco).expect("carga sobre manifiesto nuevo");
+        let entidad = &cargado.entidades()[0];
+        let ataque = entidad.torretas[0].ataque.as_ref().expect("ataque");
+        assert_eq!(
+            ataque.engendra.as_deref(),
+            Some("criatura"),
+            "engendra se rehidrata desde la def fresca"
+        );
+        assert!(ataque.sin_los, "sin_los se rehidrata desde la def fresca");
+        let percepcion = entidad.percepcion.as_ref().expect("percepción fresca");
+        assert_eq!(percepcion.radio_sin_los.len(), 1);
+        assert_eq!(percepcion.radio_sin_los[0].radio, 8192);
+    }
+
 }

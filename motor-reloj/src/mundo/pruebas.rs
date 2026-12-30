@@ -1002,6 +1002,8 @@ fn el_disparo_manual_no_lo_pisa_la_ia_de_la_torreta() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(Objetivo::Fijo("blanco".into())),
                 rumbo: 0,
@@ -1920,12 +1922,15 @@ fn torreta_de_prueba() -> Torreta {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         }),
         objetivo: Some(Objetivo::Cercano {
             cercano: true,
             en: vec!["blanco".into()],
             radio: Some(8192),
             memoria: None,
+            radio_sin_los: Vec::new(),
         }),
         rumbo: 0,
         cooldown: 0,
@@ -1975,6 +1980,8 @@ fn la_carga_sube_se_retiene_y_el_auto_no_la_inventa() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
             efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
         };
     let mut mundo = Mundo::nuevo(1);
     let id = mundo.engendrar_def(
@@ -2035,6 +2042,8 @@ fn la_curva_de_carga_escala_el_danio() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
             efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
         };
     assert_eq!(ataque.danio_con_carga(0, 1), 1);
     assert_eq!(ataque.danio_con_carga(512, 1), 3);
@@ -2088,6 +2097,8 @@ fn dana_algo_cuenta_efectos_del_area() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
         efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
     };
     assert!(
         ataque.dana_algo(&Mundo::nuevo(1)),
@@ -2123,6 +2134,8 @@ fn el_auto_de_carga_usa_la_carga_y_la_consume() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
             efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
         };
     let mut mundo = Mundo::nuevo(1);
     let id = mundo.engendrar_def(
@@ -2137,6 +2150,7 @@ fn el_auto_de_carga_usa_la_carga_y_la_consume() {
                     en: vec!["blanco".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 auto: true,
                 ..torreta_de_prueba()
@@ -2564,6 +2578,8 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(), efectos: Vec::new(),
 
+        engendra: None,
+        sin_los: false,
 };
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![proj("bala"), proj("pesada")]);
     let tirador = mundo.engendrar_def(
@@ -2641,6 +2657,8 @@ fn el_auto_no_inventa_carga() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
             efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
         };
     let mut mundo = Mundo::nuevo(1);
     let id = mundo.engendrar_def(
@@ -2655,6 +2673,7 @@ fn el_auto_no_inventa_carga() {
                     en: vec!["blanco".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 auto: true,
                 ..torreta_de_prueba()
@@ -2784,6 +2803,8 @@ fn el_proyectil_de_carga_nace_con_el_dano_escalado() {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
             efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
         };
     let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![ProyectilDef {
         hereda_velocidad: 0,
@@ -2893,6 +2914,7 @@ fn mundo_con_velo(vista: u64) -> (Mundo, Id, Id, Id) {
                 en: vec!["blanco".into()],
                 radio: Some(8192),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -3004,6 +3026,7 @@ fn mundo_con_velo_y_agente(
                 en: vec!["blanco".into()],
                 radio: Some(8192),
                 memoria,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         }
@@ -3015,6 +3038,7 @@ fn mundo_con_velo_y_agente(
                 en: vec!["blanco".into()],
                 radio: Some(8192),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         }
@@ -3555,6 +3579,7 @@ fn la_reaccion_quieto_planta_al_agente_a_distancia_de_tiro() {
                 en: vec!["blanco".into()],
                 radio: Some(20 * 1024),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             reacciones: vec![
                 Reaccion {
@@ -3653,6 +3678,7 @@ fn el_quieto_con_objetivo_dispara_plantado() {
                 en: vec!["blanco".into()],
                 radio: Some(20 * 1024),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             reacciones: vec![
                 Reaccion {
@@ -3691,12 +3717,15 @@ fn el_quieto_con_objetivo_dispara_plantado() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(), efectos: Vec::new(),
 
+                    engendra: None,
+                    sin_los: false,
 }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -3759,6 +3788,7 @@ fn la_persecucion_rodea_el_muro_por_el_hueco() {
                 en: vec!["blanco".into()],
                 radio: Some(8192),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             reacciones: vec![Reaccion {
                 cuando: CondicionReaccion::Siempre,
@@ -4300,6 +4330,7 @@ fn whitelist_larga_ordenada_se_consulta_por_busqueda_binaria() {
         en,
         radio: None,
         memoria: None,
+        radio_sin_los: Vec::new(),
     };
     ordenar_objetivo_en(&mut obj);
     let Objetivo::Cercano { en, .. } = &obj else { unreachable!() };
@@ -4350,6 +4381,7 @@ fn percepcion_whitelist_larga_se_ordena_y_elige() {
                 en,
                 radio: None,
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -4375,6 +4407,7 @@ fn percepcion_whitelist_larga_se_ordena_y_elige() {
         en: esperado.iter().rev().cloned().collect(),
         radio: None,
         memoria: None,
+        radio_sin_los: Vec::new(),
     });
     ordenar_objetivos_entidad(&mut entidad);
     assert_eq!(entidad.percepcion.unwrap().en, esperado);
@@ -4744,6 +4777,7 @@ fn la_percepcion_acotada_elige_al_cercano_entre_muchos_lejanos() {
                 en: vec!["blanco".into()],
                 radio: Some(2048),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -6507,12 +6541,15 @@ fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".to_string()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -6623,12 +6660,15 @@ fn el_misil_guiado_vira_hacia_el_intercepto_y_pega() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".to_string()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -6864,6 +6904,7 @@ fn perseguir_cercano_elige_por_def_no_por_nombre() {
                 en: vec!["jabali".into()],
                 radio: None,
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -6893,6 +6934,7 @@ fn perseguir_cercano_retiene_al_elegido_aun_con_otro_mas_cerca() {
                 en: vec!["ogro".into(), "jabali".into()],
                 radio: None,
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -6953,6 +6995,7 @@ fn perseguir_cercano_re_elege_cuando_muere_la_presa() {
                 en: vec!["jabali".into(), "ogro".into()],
                 radio: None,
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -7058,6 +7101,8 @@ fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>)
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo,
                 rumbo: 0,
@@ -7175,6 +7220,7 @@ fn colision_solo_objetivo_sin_presa_no_choca_con_nada() {
             en: vec!["fantasma".into()],
             radio: None,
             memoria: None,
+            radio_sin_los: Vec::new(),
         }),
     );
     mundo.engendrar_def(
@@ -7260,12 +7306,15 @@ fn misil_guiado_vira_y_choca_con_su_target() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -7368,12 +7417,15 @@ fn misil_guiado_no_choca_con_terceros_en_el_camino() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -7501,12 +7553,15 @@ fn el_disparo_manual_hereda_la_presa_del_punto() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -7611,12 +7666,15 @@ fn punto_ia_dispara_y_la_bala_lleva_el_target() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -7707,12 +7765,15 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 512,
                 cooldown: 0,
@@ -7801,12 +7862,15 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 512,
                 cooldown: 0,
@@ -7907,12 +7971,15 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["ogro".into(), "jabali".into()],
                         radio: None,
                         memoria: None,
+                        radio_sin_los: Vec::new(),
                     }),
                     rumbo: 0,
                     cooldown: 0,
@@ -7959,12 +8026,15 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
                         en: vec!["ogro".into(), "jabali".into()],
                         radio: None,
                         memoria: None,
+                        radio_sin_los: Vec::new(),
                     }),
                     rumbo: 0,
                     cooldown: 0,
@@ -8066,12 +8136,15 @@ fn punto_suelta_lock_cuando_la_presa_sale_del_rango() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -8171,6 +8244,8 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 // El cristal NO está en la whitelist: es intocable aunque sea lo más cercano.
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
@@ -8178,6 +8253,7 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -8965,12 +9041,15 @@ fn cobertura_de_arco_gira_el_casco_sin_parar() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(), efectos: Vec::new(),
 
+                    engendra: None,
+                    sin_los: false,
 }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -9293,12 +9372,15 @@ fn mundo_torreta_objetivo(retorno: Option<u32>) -> Mundo {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(), efectos: Vec::new(),
 
+                    engendra: None,
+                    sin_los: false,
 }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["jabali".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -9909,12 +9991,15 @@ fn pasajero_no_es_blanco_ni_recibe_dano_directo() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(), efectos: Vec::new(),
 
+                    engendra: None,
+                    sin_los: false,
 }),
                 objetivo: Some(crate::mundo::Objetivo::Cercano {
                     cercano: true,
                     en: vec!["soldado".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -10976,6 +11061,7 @@ fn el_cercano_con_radio_suelta_al_objetivo_fuera_del_alcance() {
                 en: vec!["presa".into()],
                 radio: Some(2048),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -11383,6 +11469,8 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: Some(Objetivo::Fijo("presa".into())),
                     rumbo: 0,
@@ -13091,6 +13179,7 @@ fn mundo_de_bandas_con_percepcion() -> (Mundo, Id, Id, Id) {
             en: vec!["blanco".into()],
             radio: Some(4096),
             memoria: Some(40),
+            radio_sin_los: Vec::new(),
         }),
         ..Cuerpo::nuevo()
     };
@@ -13864,6 +13953,8 @@ fn el_slot_con_emisor_materializa_y_retira_la_torreta_del_arma() {
                 cuesta_item_cantidad: 0,
                 politica_blanco: Default::default(),
             efectos: Vec::new(),
+                engendra: None,
+                sin_los: false,
         }),
         },
     );
@@ -13962,6 +14053,8 @@ fn un_arma_que_nace_equipada_materializa_su_torreta() {
                 cuesta_item_cantidad: 0,
                 politica_blanco: Default::default(),
             efectos: Vec::new(),
+                engendra: None,
+                sin_los: false,
         }),
         },
     );
@@ -14241,6 +14334,8 @@ fn objetivo_fijo_fuera_de_rango_no_dispara() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(Objetivo::Fijo("target".into())),
                 rumbo: 0,
@@ -14349,12 +14444,15 @@ fn el_proyectil_salta_cuerpos_fuera_de_su_dominio() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["tanque".into(), "volador".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -14766,12 +14864,15 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
                     cuesta_item_cantidad: 0,
                     politica_blanco: Default::default(),
             efectos: Vec::new(),
+                    engendra: None,
+                    sin_los: false,
         }),
                 objetivo: Some(Objetivo::Cercano {
                     cercano: true,
                     en: vec!["blanco".into()],
                     radio: Some(8192),
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
                 rumbo: 0,
                 cooldown: 0,
@@ -15219,6 +15320,8 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
                 cuesta_item_cantidad: 0,
                 politica_blanco: Default::default(),
             efectos: Vec::new(),
+                engendra: None,
+                sin_los: false,
         }),
             objetivo: None,
             rumbo: 0,
@@ -15327,6 +15430,8 @@ fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
                 cuesta_item_cantidad: 0,
                 politica_blanco: Default::default(),
             efectos: Vec::new(),
+                engendra: None,
+                sin_los: false,
         }),
             objetivo: None,
             rumbo: 0,
@@ -15591,12 +15696,15 @@ fn torreta_auto() -> Torreta {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         }),
         objetivo: Some(Objetivo::Cercano {
             cercano: true,
             en: vec!["presa".into()],
             radio: None,
             memoria: None,
+            radio_sin_los: Vec::new(),
         }),
         rumbo: 0,
         cooldown: 0,
@@ -15804,6 +15912,7 @@ fn el_actor_externo_no_escribe_percepcion() {
                 en: vec!["presa".into()],
                 radio: None,
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -15999,6 +16108,8 @@ fn torreta_bando(politica: PoliticaBlanco, objetivo: Option<Objetivo>) -> Torret
             cuesta_item: None,
             cuesta_item_cantidad: 0,
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         }),
         objetivo,
         rumbo: 0,
@@ -16264,6 +16375,7 @@ fn torreta_auto_admite_aliado_solo_con_politica() {
                         en: vec!["aliado".into()],
                         radio: None,
                         memoria: None,
+                        radio_sin_los: Vec::new(),
                     }),
                 )],
                 ..Cuerpo::nuevo()
@@ -16324,6 +16436,7 @@ fn designacion_manda_sobre_auto_y_se_suelta() {
                     en: vec!["enemigo".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
             )],
             ..Cuerpo::nuevo()
@@ -16897,8 +17010,8 @@ fn cubos_de_elegir_omiten_cuerpos_sin_def_ni_nombre() {
         None => cubos.por_bando.iter().map(|(_, b)| cuenta_indices(b)).sum(),
     };
     assert_eq!(
-        indices, 2,
-        "el anónimo sin def ni nombre queda fuera de los cubos del tick"
+        indices, 3,
+        "el anónimo sin def pero con bando entra en los cubos para `bando:<nombre>`"
     );
     let en = vec!["alias".to_string()];
     let nombres: HashMap<String, Id> = HashMap::new();
@@ -17439,6 +17552,7 @@ fn mover_a_manda_sobre_la_reaccion_quieto() {
                 en: vec!["blanco".into()],
                 radio: Some(20 * 1024),
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             reacciones: vec![
                 Reaccion {
@@ -18082,6 +18196,8 @@ fn torreta_proyectil_municion(auto: bool) -> Torreta {
         cuesta_item_cantidad: 1,
         politica_blanco: Default::default(), efectos: Vec::new(),
 
+        engendra: None,
+        sin_los: false,
     });
     torreta
 }
@@ -18365,6 +18481,7 @@ fn memoria_suelta_blanco_que_muta_a_sin_blanco() {
                 radio: None,
                 cercano: true,
                 memoria: None,
+                radio_sin_los: Vec::new(),
             }),
             ..Cuerpo::nuevo()
         },
@@ -18954,6 +19071,7 @@ fn equipos_aliados_end_to_end_ataque_embarque_y_percepcion() {
                     en: vec!["blanco".into()],
                     radio: None,
                     memoria: None,
+                    radio_sin_los: Vec::new(),
                 }),
             )],
             ..Cuerpo::nuevo()
@@ -20195,6 +20313,8 @@ fn ataque_apoyo_instantaneo(
         cuesta_cantidad: 0,
         cuesta_item: None,
         cuesta_item_cantidad: 0,
+        engendra: None,
+        sin_los: false,
     }
 }
 
@@ -20793,5 +20913,379 @@ fn designacion_y_ataque_manual_respetan_politica_aliados_y_excluyen_yo() {
         crate::agencia::preparar_ataque(&mut mundo, tirador, enemigo),
         Err("sin_progreso"),
         "la política aliados rechaza atacar al enemigo"
+    );
+}
+
+// ---------- Sin LOS, `bando:<nombre>` y `engendra` ----------
+
+#[test]
+fn bando_en_whitelist_elige_cuerpo_sin_def() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            bando: Some("azul".into()),
+            perseguir: Some(Objetivo::Cercano {
+                cercano: true,
+                en: vec!["bando:rojo".into()],
+                radio: Some(8192),
+                memoria: None,
+                radio_sin_los: Vec::new(),
+            }),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let _aliado = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "aliado",
+        Cuerpo {
+            bando: Some("azul".into()),
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let rojo = mundo.engendrar_def(
+        Pos::centro_celda(4, 0),
+        (0, 0),
+        "",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let perceptor = mundo.engendrar_def(
+        Pos::centro_celda(0, 1),
+        (0, 0),
+        "perceptor",
+        Cuerpo {
+            bando: Some("azul".into()),
+            percepcion: Some(Percepcion {
+                en: vec!["bando:rojo".into()],
+                radio: Some(8192),
+                memoria: None,
+                radio_sin_los: Vec::new(),
+            }),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[]);
+    let objetivo = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == id)
+            .expect("entidad viva")
+            .memoria
+            .objetivo
+    };
+    assert_eq!(
+        objetivo(cazador),
+        Some(rojo),
+        "`bando:rojo` elige al cuerpo rojo sin enumerar su def"
+    );
+    assert_eq!(
+        objetivo(perceptor),
+        Some(rojo),
+        "`bando:rojo` también vale en la whitelist de percepción"
+    );
+}
+
+fn mundo_radio_sin_los(
+    con_percibe: bool,
+    radio_sin_los: Vec<RadioSinLos>,
+) -> (Mundo, Id, Id) {
+    use crate::mapa::Mapa;
+    let mut mapa = Mapa::desde_texto(".......\n", "#").unwrap();
+    assert!(mapa.reemplazar_tile_en(3, 0, 0, 2, false));
+    let mut tiles = TileCatalog::new();
+    tiles.insert(
+        1,
+        crate::TileDef {
+            id: "piso".into(),
+            ..Default::default()
+        },
+    );
+    let mut velo = crate::TileDef {
+        id: "velo".into(),
+        ..Default::default()
+    };
+    velo.ve = Some(0b10);
+    velo.pasa = Some(0b11);
+    tiles.insert(2, velo);
+    let mut mundo = Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(6, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let cuerpo = if con_percibe {
+        Cuerpo {
+            vista: 0b01,
+            percepcion: Some(Percepcion {
+                en: vec!["blanco".into()],
+                radio: Some(4096),
+                memoria: None,
+                radio_sin_los,
+            }),
+            ..Cuerpo::nuevo()
+        }
+    } else {
+        Cuerpo {
+            vista: 0b01,
+            perseguir: Some(Objetivo::Cercano {
+                cercano: true,
+                en: vec!["blanco".into()],
+                radio: Some(8192),
+                memoria: None,
+                radio_sin_los,
+            }),
+            ..Cuerpo::nuevo()
+        }
+    };
+    let agente = mundo.engendrar_def(Pos::centro_celda(0, 0), (0, 0), "agente", cuerpo);
+    (mundo, agente, blanco)
+}
+
+#[test]
+fn radio_sin_los_activo_sin_condicion_y_con_condicion_global() {
+    use crate::vocabulario::events::Condition;
+    let alerta = || Condition::Var {
+        var: "alerta".into(),
+        gte: Some(1),
+        lte: None,
+        scope: None,
+    };
+    let objetivo = |mundo: &Mundo, agente: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == agente)
+            .expect("agente vivo")
+            .memoria
+            .objetivo
+    };
+
+    // Sin `cuando`: la entrada está siempre activa y atraviesa el velo.
+    let (mut mundo, agente, blanco) = mundo_radio_sin_los(
+        false,
+        vec![RadioSinLos {
+            radio: 8192,
+            cuando: None,
+        }],
+    );
+    mundo.paso(&[]);
+    assert_eq!(
+        objetivo(&mundo, agente),
+        Some(blanco),
+        "radio_sin_los sin condición detecta sin LOS"
+    );
+
+    // Con `cuando` global falso no detecta; al cumplirse la var, sí.
+    let (mut mundo, agente, blanco) = mundo_radio_sin_los(
+        false,
+        vec![RadioSinLos {
+            radio: 8192,
+            cuando: Some(alerta()),
+        }],
+    );
+    mundo.paso(&[]);
+    assert_eq!(
+        objetivo(&mundo, agente),
+        None,
+        "radio_sin_los con condición global falsa no detecta sin LOS"
+    );
+    mundo.vars.insert("alerta".into(), 1);
+    mundo.paso(&[]);
+    assert_eq!(
+        objetivo(&mundo, agente),
+        Some(blanco),
+        "radio_sin_los con condición global verdadera detecta sin LOS"
+    );
+
+    // En percepción: el radio activo (8192) también extiende el radio
+    // normal (4096) y salta la LOS del velo.
+    let (mut mundo, agente, blanco) = mundo_radio_sin_los(
+        true,
+        vec![RadioSinLos {
+            radio: 8192,
+            cuando: Some(alerta()),
+        }],
+    );
+    mundo.paso(&[]);
+    assert_eq!(
+        objetivo(&mundo, agente),
+        None,
+        "percepción con radio normal 4096 no alcanza al blanco a 6144"
+    );
+    mundo.vars.insert("alerta".into(), 1);
+    mundo.paso(&[]);
+    assert_eq!(
+        objetivo(&mundo, agente),
+        Some(blanco),
+        "el radio_sin_los activo extiende el radio de percepción y salta el velo"
+    );
+}
+
+#[test]
+fn engendra_junto_al_tirador_solo_sin_los_explicito() {
+    use crate::mapa::Mapa;
+    let correr = |engendra: Option<&str>, sin_los: bool| -> (usize, Option<(i32, i32)>) {
+        let mut mundo =
+            Mundo::nuevo(7).con_mapa(Mapa::desde_texto("..#....\n", "#").unwrap());
+        mundo.registrar_spawn_def(
+            "criatura".into(),
+            Cuerpo {
+                hp: Some(5),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let mut torreta = torreta_de_prueba();
+        let ataque = torreta.ataque.as_mut().expect("ataque");
+        ataque.id = "asedio".into();
+        ataque.tipo = TipoAtaque::Instantaneo;
+        ataque.alcance = 8192;
+        ataque.cadencia = 5;
+        ataque.danio = 0;
+        ataque.colision = Colision::Ninguna;
+        ataque.engendra = engendra.map(str::to_string);
+        ataque.sin_los = sin_los;
+        torreta.objetivo = Some(Objetivo::Cercano {
+            cercano: true,
+            en: vec!["blanco".into()],
+            radio: None,
+            memoria: None,
+            radio_sin_los: Vec::new(),
+        });
+        mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "tirador",
+            Cuerpo {
+                vista: 1,
+                hp: Some(10),
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.engendrar_def(
+            Pos::centro_celda(4, 0),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                hp: Some(20),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[]);
+        let criatura = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.def.as_deref() == Some("criatura"))
+            .map(|entidad| entidad.pos.celda());
+        (
+            mundo
+                .entidades()
+                .iter()
+                .filter(|entidad| entidad.def.as_deref() == Some("criatura"))
+                .count(),
+            criatura,
+        )
+    };
+    assert_eq!(
+        correr(Some("criatura"), true),
+        (1, Some((1, 0))),
+        "sin_los explícito adquiere tras el muro y engendra junto al tirador"
+    );
+    assert_eq!(
+        correr(Some("criatura"), false).0,
+        0,
+        "sin sin_los no adquiere ni dispara a través del muro (danio 0 no lo infiere)"
+    );
+    assert_eq!(
+        correr(None, true).0,
+        0,
+        "sin_los sin engendra no es efectivo"
+    );
+}
+
+#[test]
+fn sin_los_habilita_oferta_y_disparo_manual_instantaneo() {
+    use crate::agencia::{Accion, catalogo_de_actor, preparar_ataque};
+    use crate::mapa::Mapa;
+    let correr = |sin_los: bool| -> (bool, usize) {
+        let mut mundo =
+            Mundo::nuevo(7).con_mapa(Mapa::desde_texto("..#....\n", "#").unwrap());
+        mundo.registrar_spawn_def(
+            "criatura".into(),
+            Cuerpo {
+                hp: Some(5),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let mut torreta = torreta_de_prueba();
+        let ataque = torreta.ataque.as_mut().expect("ataque");
+        ataque.id = "asedio".into();
+        ataque.tipo = TipoAtaque::Instantaneo;
+        ataque.alcance = 8192;
+        ataque.cadencia = 5;
+        ataque.danio = 0;
+        ataque.colision = Colision::Todo;
+        ataque.engendra = Some("criatura".into());
+        ataque.sin_los = sin_los;
+        torreta.objetivo = None;
+        torreta.auto = false;
+        let tirador = mundo.engendrar_def(
+            Pos::centro_celda(0, 0),
+            (0, 0),
+            "tirador",
+            Cuerpo {
+                vista: 1,
+                hp: Some(10),
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let blanco = mundo.engendrar_def(
+            Pos::centro_celda(4, 0),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                hp: Some(20),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let ofrecido = catalogo_de_actor(&mundo, tirador).iter().any(|oferta| {
+            matches!(
+                oferta.accion,
+                Accion::Atacar { objetivo, .. } if objetivo == blanco
+            )
+        });
+        if ofrecido {
+            preparar_ataque(&mut mundo, tirador, blanco).expect("el disparo manual se prepara");
+        }
+        let criaturas = mundo
+            .entidades()
+            .iter()
+            .filter(|entidad| entidad.def.as_deref() == Some("criatura"))
+            .count();
+        (ofrecido, criaturas)
+    };
+    assert_eq!(
+        correr(true),
+        (true, 1),
+        "sin_los ofrece el blanco tras el muro y el instantáneo manual engendra"
+    );
+    assert_eq!(
+        correr(false),
+        (false, 0),
+        "sin sin_los la oferta no atraviesa el muro"
     );
 }

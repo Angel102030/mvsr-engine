@@ -74,6 +74,8 @@ fn ataque(id: &str, alcance: i32, cadencia: u32) -> AtaqueDef {
         cuesta_item_cantidad: 0,
         politica_blanco: Default::default(),
         efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
     }
 }
 
@@ -89,6 +91,7 @@ fn torreta(offset: (i32, i32), canon: i32, ataque: AtaqueDef, en: &[&str]) -> To
             en: en.iter().map(|s| s.to_string()).collect(),
             radio: None,
             memoria: None,
+            radio_sin_los: Vec::new(),
         }),
         rumbo: 0,
         cooldown: 0,

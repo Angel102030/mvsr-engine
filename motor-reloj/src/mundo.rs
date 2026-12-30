@@ -241,6 +241,28 @@ pub struct AtaqueDef {
     pub cuesta_item: Option<String>,
     #[serde(default, skip_serializing_if = "es_cero")]
     pub cuesta_item_cantidad: i32,
+    /// Def (spawn o plantilla) que nace junto al tirador al ejecutar
+    /// este ataque instantáneo con lock/impacto válido: primer centro
+    /// de celda libre en espiral determinista (Chebyshev ≤3) y
+    /// alcanzable desde el tirador por pasos ortogonales que la def
+    /// puede pisar. Sin sitio no nace (la cadencia ya se cobró).
+    /// Ausente = no engendra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engendra: Option<String>,
+    /// Con `engendra`, permite adquirir y retener el blanco sin línea
+    /// de vista (asedio tras puerta cerrada). Es una bandera explícita:
+    /// no se infiere de `danio: 0` ni de la ausencia de área/efectos.
+    /// El faro exige que solo se declare junto a `engendra`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sin_los: bool,
+}
+
+impl AtaqueDef {
+    /// ¿El ataque tiene el bypass explícito de línea de vista? Requiere
+    /// `engendra` para no activarse por datos viejos o manipulados.
+    pub fn sin_los_efectivo(&self) -> bool {
+        self.engendra.is_some() && self.sin_los
+    }
 }
 
 fn es_cero(v: &i32) -> bool {
@@ -314,7 +336,8 @@ impl AtaqueDef {
     /// de impacto directo de la plantilla del proyectil también cuentan
     /// (apoyo con curación/DoT sin daño de contacto).
     pub fn dana_algo(&self, mundo: &Mundo) -> bool {
-        self.danio_potencial(mundo) > 0
+        self.engendra.is_some()
+            || self.danio_potencial(mundo) > 0
             || !self.efectos_impacto(mundo).is_empty()
             || self
                 .area_instantanea()
@@ -1081,6 +1104,12 @@ pub enum Objetivo {
         /// (misma histéresis declarada que `Percepcion::memoria`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         memoria: Option<u32>,
+        /// Detección sin línea de vista: entradas `radio`/`cuando`.
+        /// Si la condición global (ausente = siempre) se cumple, el
+        /// candidato dentro de `radio` es elegible sin LOS y el radio
+        /// activo también extiende el alcance efectivo del selector.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        radio_sin_los: Vec<RadioSinLos>,
     },
 }
 
@@ -1273,6 +1302,20 @@ pub struct RecetaEstacion {
     pub cuando: Option<crate::vocabulario::events::Condition>,
 }
 
+/// Detección sin línea de vista condicionada por la pizarra global:
+/// dentro de `radio` (unidades 1024) un candidato es percibido/elegible
+/// aunque un muro corte la LOS. `cuando` es una condición de vars
+/// globales (sin `count`); ausente = siempre activa. Varias entradas:
+/// manda el mayor radio activo. El radio activo también extiende el
+/// radio normal de percepción/selección si es mayor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RadioSinLos {
+    pub radio: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuando: Option<Condition>,
+}
+
 /// Percepción por radio: llena `memoria.objetivo` con el más
 /// cercano de la whitelist dentro del radio. Un cuerpo con máscara de
 /// vista exige LOS; la máscara 0 conserva el radio legacy.
@@ -1285,6 +1328,10 @@ pub struct Percepcion {
     /// (histéresis declarada por especie). `None` = default del engine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memoria: Option<u32>,
+    /// Detección sin línea de vista (mismo concepto que el selector):
+    /// radio activo por condición global; también extiende el radio.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub radio_sin_los: Vec<RadioSinLos>,
 }
 
 /// Pesos del utility sobre las ofertas de `agencia`. Los rasgos
@@ -2844,7 +2891,7 @@ impl ClavesElegir {
     /// la whitelist. Los cubos del tick lo omiten y ahorran evaluarlo en
     /// cada consulta.
     fn puede_elegirse(&self, i: usize, entidades: &[Entidad]) -> bool {
-        entidades.get(i).is_some_and(|e| e.def.is_some())
+        entidades.get(i).is_some_and(|e| e.def.is_some() || e.bando.is_some())
             || self.nombres_entidad.contains_key(&i)
     }
 }
@@ -2887,10 +2934,15 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
         if !admite_dominio_ataque(self.dominios_ataque, e.dominios) {
             return;
         }
-        // Sin `def`, la elegibilidad solo depende del nombre registrado
-        // (casi siempre ausente): se descarta antes de medir distancia.
+        // Membresía por bando se calcula una sola vez y se reutiliza
+        // tanto en el descarte temprano (sin `def`) como en la
+        // elegibilidad final.
+        let bando_elegible = en_contiene_bando(self.en, e.bando.as_deref());
+        // Sin `def`, la elegibilidad depende del nombre registrado o de
+        // una entrada `bando:<nombre>`: se descarta antes de medir
+        // distancia.
         if e.def.is_none() {
-            let elegible = match self.nombres_entidad {
+            let por_nombre = match self.nombres_entidad {
                 Some(nombres) => match nombres.get(&idx).map(String::as_str) {
                     Some(nombre) => {
                         let f = firma_cadena(nombre);
@@ -2911,7 +2963,7 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
                     .find(|(_, id)| **id == e.id)
                     .is_some_and(|(n, _)| self.en.iter().any(|en| en == n)),
             };
-            if !elegible {
+            if !(por_nombre || bando_elegible) {
                 return;
             }
         }
@@ -2953,31 +3005,32 @@ impl<'a, F: Fn(&Entidad) -> bool> EvalCercano<'a, F> {
         }
         // Distancia/radio y guard van antes de la elegibilidad: son
         // filtros puros y más baratos que recorrer la whitelist.
-        let elegible = match &e.def {
-            Some(def) if self.en_corta => {
-                let f = match self.def_firmas {
-                    Some(firmas) => firmas.get(idx).copied().unwrap_or(0),
-                    None => firma_cadena(def),
-                };
-                self.firmas_en
-                    .iter()
-                    .zip(self.en.iter())
-                    .any(|(firma, n)| *firma == f && n == def)
-            }
-            // Las listas largas se ordenan al nacer/cargar el cuerpo:
-            // búsqueda binaria en vez de recorrer 100+ nombres por
-            // candidato (las listas cortas usan firmas_en).
-            Some(def) => {
-                let f = self
-                    .def_firmas
-                    .map(|firmas| firmas.get(idx).copied().unwrap_or(0))
-                    .unwrap_or_else(|| firma_cadena(def));
-                en_contiene_ordenada(self.en, def, f)
-            }
-            // Sin `def`: la membresía por nombre ya se comprobó antes
-            // de la distancia (solo queda el guard/radio/LOS).
-            None => true,
-        };
+        let elegible = bando_elegible
+            || match &e.def {
+                Some(def) if self.en_corta => {
+                    let f = match self.def_firmas {
+                        Some(firmas) => firmas.get(idx).copied().unwrap_or(0),
+                        None => firma_cadena(def),
+                    };
+                    self.firmas_en
+                        .iter()
+                        .zip(self.en.iter())
+                        .any(|(firma, n)| *firma == f && n == def)
+                }
+                // Las listas largas se ordenan al nacer/cargar el cuerpo:
+                // búsqueda binaria en vez de recorrer 100+ nombres por
+                // candidato (las listas cortas usan firmas_en).
+                Some(def) => {
+                    let f = self
+                        .def_firmas
+                        .map(|firmas| firmas.get(idx).copied().unwrap_or(0))
+                        .unwrap_or_else(|| firma_cadena(def));
+                    en_contiene_ordenada(self.en, def, f)
+                }
+                // Sin `def`: la membresía por nombre/bando ya se comprobó
+                // antes de la distancia (solo queda el guard/radio/LOS).
+                None => true,
+            };
         if !elegible {
             return;
         }
@@ -4645,6 +4698,17 @@ impl Mundo {
     pub(crate) fn con_equipos(mut self, equipos: HashMap<String, String>) -> Self {
         self.equipos = equipos;
         self
+    }
+
+    /// Radio sin LOS vigente de una lista `radio_sin_los`: el mayor
+    /// `radio` de las entradas cuyo `cuando` (ausente = siempre) se
+    /// cumple contra las vars globales. `None` = ninguna entrada activa.
+    pub fn radio_sin_los_vigente(&self, entradas: &[RadioSinLos]) -> Option<i32> {
+        entradas
+            .iter()
+            .filter(|entrada| entrada.cuando.as_ref().is_none_or(|cuando| self.cumple(cuando)))
+            .map(|entrada| entrada.radio)
+            .max()
     }
 
     /// Equipo de un bando (su propio nombre si no está declarado en

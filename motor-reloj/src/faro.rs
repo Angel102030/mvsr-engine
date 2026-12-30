@@ -1202,19 +1202,6 @@ fn cargar_manifiesto_texto(
         }
         mundo = mundo.con_proyectiles(defs);
     }
-    // Ataques de ítems: mismo contrato que una torreta, con la
-    // plantilla de proyectil ya conocida.
-    for (id, def) in &items {
-        if let Some(ataque) = &def.ataque {
-            validar_ataque(id_juego, &format!("item '{id}'"), ataque, &plantillas_ids, &vars_casilla)?;
-            if let Some(item) = &ataque.cuesta_item {
-                ensure!(
-                    items.contains_key(item),
-                    "item '{id}': `cuesta_item` '{item}' no está declarado en `items`"
-                );
-            }
-        }
-    }
     let crudo = valor
         .pointer("/spawn")
         .with_context(|| format!("{id_juego}: el manifiesto debe traer 'spawn'"))?;
@@ -1271,6 +1258,22 @@ fn cargar_manifiesto_texto(
                 ensure!(
                     spawn_names.contains(cerca_def),
                     "{id_juego}: item '{id}' `usar_cerca_defs` '{cerca_def}' no está en spawn/plantillas"
+                );
+            }
+        }
+        if let Some(ataque) = &def.ataque {
+            validar_ataque(
+                id_juego,
+                &format!("item '{id}'"),
+                ataque,
+                &plantillas_ids,
+                &spawn_names,
+                &vars_casilla,
+            )?;
+            if let Some(item) = &ataque.cuesta_item {
+                ensure!(
+                    items.contains_key(item),
+                    "item '{id}': `cuesta_item` '{item}' no está declarado en `items`"
                 );
             }
         }
@@ -1721,6 +1724,7 @@ fn armar_cuerpo(
             &format!("spawn '{}' `perseguir`", entrada.id),
             objetivo,
             spawn_names,
+            vars_nombres,
         )?;
     }
     if let Some(hp_max) = entrada.hp_max {
@@ -1754,6 +1758,7 @@ fn armar_cuerpo(
             &format!("spawn '{}' `percibe`", entrada.id),
             percibe,
             spawn_names,
+            vars_nombres,
         )?;
     }
     if let Some(reacciones) = &entrada.reacciones {
@@ -2347,11 +2352,47 @@ fn armar_fsm(
 
 /// Percepción por radio: whitelist no vacía, nombres de spawn
 /// conocidos y radio no negativo; la LOS se resuelve en el paso.
+fn nombre_en_valido(nombre: &str, spawn_names: &HashSet<String>) -> bool {
+    spawn_names.contains(nombre)
+        || nombre
+            .strip_prefix("bando:")
+            .is_some_and(|bando| !bando.is_empty())
+}
+
+fn validar_radio_sin_los(
+    id_juego: &str,
+    contexto: &str,
+    entradas: &[crate::mundo::RadioSinLos],
+    vars_nombres: &HashSet<String>,
+) -> anyhow::Result<()> {
+    for (i, entrada) in entradas.iter().enumerate() {
+        ensure!(
+            entrada.radio >= 0,
+            "{id_juego}: {contexto}: `radio_sin_los[{i}].radio` no puede ser negativo"
+        );
+        if let Some(cuando) = &entrada.cuando {
+            ensure!(
+                !contiene_count(cuando),
+                "{id_juego}: {contexto}: `radio_sin_los[{i}].cuando` no admite count"
+            );
+            validar_condicion_vars(
+                id_juego,
+                &format!("{contexto}: `radio_sin_los[{i}].cuando`"),
+                cuando,
+                vars_nombres,
+                None,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 fn validar_percepcion(
     id_juego: &str,
     contexto: &str,
     percepcion: &crate::mundo::Percepcion,
     spawn_names: &HashSet<String>,
+    vars_nombres: &HashSet<String>,
 ) -> anyhow::Result<()> {
     ensure!(
         !percepcion.en.is_empty(),
@@ -2361,10 +2402,16 @@ fn validar_percepcion(
         percepcion.radio.is_none_or(|radio| radio >= 0),
         "{id_juego}: {contexto}: `radio` no puede ser negativo"
     );
+    validar_radio_sin_los(
+        id_juego,
+        &format!("{contexto}: `radio_sin_los`"),
+        &percepcion.radio_sin_los,
+        vars_nombres,
+    )?;
     for nombre in &percepcion.en {
         ensure!(
-            spawn_names.contains(nombre),
-            "{id_juego}: {contexto}: `en` nombra '{nombre}', que no es el nombre de ningún spawn del manifiesto"
+            nombre_en_valido(nombre, spawn_names),
+            "{id_juego}: {contexto}: `en` nombra '{nombre}', que no es el nombre de ningún spawn del manifiesto ni `bando:<nombre>`"
         );
     }
     Ok(())
@@ -2379,6 +2426,7 @@ fn validar_objetivo(
     contexto: &str,
     objetivo: &Objetivo,
     spawn_names: &HashSet<String>,
+    vars_nombres: &HashSet<String>,
 ) -> anyhow::Result<()> {
     match objetivo {
         Objetivo::Fijo(nombre) => {
@@ -2391,6 +2439,7 @@ fn validar_objetivo(
             cercano,
             en,
             radio,
+            radio_sin_los,
             ..
         } => {
             ensure!(*cercano, "{id_juego}: {contexto}: `cercano` debe ser `true`");
@@ -2402,10 +2451,16 @@ fn validar_objetivo(
                 radio.is_none_or(|radio| radio >= 0),
                 "{id_juego}: {contexto}: `radio` no puede ser negativo"
             );
+            validar_radio_sin_los(
+                id_juego,
+                &format!("{contexto}: `radio_sin_los`"),
+                radio_sin_los,
+                vars_nombres,
+            )?;
             for nombre in en {
                 ensure!(
-                    spawn_names.contains(nombre),
-                    "{id_juego}: {contexto}: `en` nombra '{nombre}', que no es el nombre de ningún spawn del manifiesto"
+                    nombre_en_valido(nombre, spawn_names),
+                    "{id_juego}: {contexto}: `en` nombra '{nombre}', que no es el nombre de ningún spawn del manifiesto ni `bando:<nombre>`"
                 );
             }
         }
@@ -2665,7 +2720,13 @@ fn armar_emisor(
     };
     ensure!(j.canon >= 0, "{id_juego}: {contexto}: `canon` negativo");
     if let Some(objetivo) = &j.objetivo {
-        validar_objetivo(id_juego, &format!("{contexto}: `objetivo`"), objetivo, spawn_names)?;
+        validar_objetivo(
+            id_juego,
+            &format!("{contexto}: `objetivo`"),
+            objetivo,
+            spawn_names,
+            vars_nombres,
+        )?;
     }
     if let Some(cuando) = &j.cuando {
         validar_condicion_vars(
@@ -2910,6 +2971,7 @@ fn validar_ataque(
     qué: &str,
     ataque: &crate::mundo::AtaqueDef,
     plantillas: &HashSet<String>,
+    spawn_names: &HashSet<String>,
     vars_casilla: &HashSet<String>,
 ) -> anyhow::Result<()> {
     ensure!(
@@ -2943,6 +3005,24 @@ fn validar_ataque(
     ensure!(
         ataque.dominios_ataque != Some(0),
         "{qué}: `dominios_ataque` vacío (omite el campo para dañar todo dominio)"
+    );
+    ensure!(
+        ataque.engendra.as_ref().is_none_or(|def| !def.trim().is_empty()),
+        "{qué}: `engendra` vacío"
+    );
+    ensure!(
+        ataque.engendra.is_none() || ataque.tipo == crate::mundo::TipoAtaque::Instantaneo,
+        "{qué}: `engendra` solo se admite en ataques instantáneos"
+    );
+    if let Some(def) = &ataque.engendra {
+        ensure!(
+            spawn_names.contains(def),
+            "{qué}: `engendra` nombra '{def}', que no está en spawn/plantillas"
+        );
+    }
+    ensure!(
+        !ataque.sin_los || ataque.engendra.is_some(),
+        "{qué}: `sin_los` solo se admite junto a `engendra` (bandera explícita)"
     );
     validar_efectos(id_juego, &format!("{qué}: `ataque`"), &ataque.efectos)?;
     if let Some(carga) = &ataque.carga {
@@ -2988,6 +3068,7 @@ fn validar_ataque(
             ensure!(
                 ataque.danio > 0
                     || ataque.area.is_some()
+                    || ataque.engendra.is_some()
                     || !ataque.efectos.is_empty()
                     || ataque
                         .carga
@@ -2995,9 +3076,9 @@ fn validar_ataque(
                         .and_then(|carga| carga.danio_max)
                         .unwrap_or(0)
                         > 0,
-                "{qué}: `ataque.danio` debe ser > 0 (o declarar `area`/`efectos`/`carga.danio_max`)"
+                "{qué}: `ataque.danio` debe ser > 0 (o declarar `area`/`efectos`/`engendra`/`carga.danio_max`)"
             );
-            if ataque.area.is_none() && ataque.efectos.is_empty() {
+            if ataque.area.is_none() && ataque.efectos.is_empty() && ataque.engendra.is_none() {
                 ensure!(
                     ataque.colision != crate::mundo::Colision::Ninguna,
                     "{qué}: un ataque instantáneo con `colision: ninguna` no daña"
@@ -3050,7 +3131,7 @@ fn armar_torretas(
         };
         ensure!(j.canon >= 0, "{qué}: `canon` negativo");
         if let Some(a) = &j.ataque {
-            validar_ataque(id_juego, &qué, a, plantillas, vars_casilla)?;
+            validar_ataque(id_juego, &qué, a, plantillas, spawn_names, vars_casilla)?;
         }
         if let Some(objetivo) = &j.objetivo {
             validar_objetivo(
@@ -3058,6 +3139,7 @@ fn armar_torretas(
                 &format!("`objetivo` de spawn '{spawn_id}' torreta #{i}"),
                 objetivo,
                 spawn_names,
+                vars_nombres,
             )?;
         }
         if let Some(cuando) = &j.cuando {
@@ -3729,6 +3811,45 @@ fn validar_bandos(id_juego: &str, mundo: &crate::Mundo) -> anyhow::Result<()> {
                 "{id_juego}: la entidad {} declara `bando: {bando}`, que no está en `stocks`",
                 entidad.id.0
             );
+        }
+    }
+    // Entradas `bando:<nombre>` en whitelists `en` (perseguir, torretas,
+    // percepción, emisores): el bando nombrado debe existir en `stocks`.
+    let revisar_en = |contexto: &str, en: &[String]| -> anyhow::Result<()> {
+        for nombre in en {
+            if let Some(bando) = nombre.strip_prefix("bando:") {
+                ensure!(
+                    mundo.stocks_def.contains_key(bando),
+                    "{id_juego}: {contexto} nombra `bando:{bando}`, que no está en `stocks`"
+                );
+            }
+        }
+        Ok(())
+    };
+    for (nombre, cuerpo) in &mundo.spawn_defs {
+        if let Some(Objetivo::Cercano { en, .. }) = &cuerpo.perseguir {
+            revisar_en(&format!("el spawn '{nombre}' `perseguir`"), en)?;
+        }
+        if let Some(percepcion) = &cuerpo.percepcion {
+            revisar_en(&format!("el spawn '{nombre}' `percibe`"), &percepcion.en)?;
+        }
+        for (i, torreta) in cuerpo.torretas.iter().enumerate() {
+            if let Some(Objetivo::Cercano { en, .. }) = &torreta.objetivo {
+                revisar_en(
+                    &format!("el spawn '{nombre}' torreta #{i} `objetivo`"),
+                    en,
+                )?;
+            }
+        }
+        for (slot, contenedor) in &cuerpo.contenedores_def {
+            if let Some(emisor) = &contenedor.emisor
+                && let Some(Objetivo::Cercano { en, .. }) = &emisor.objetivo
+            {
+                revisar_en(
+                    &format!("el spawn '{nombre}' contenedor '{slot}' emisor `objetivo`"),
+                    en,
+                )?;
+            }
         }
     }
     Ok(())
@@ -5462,6 +5583,8 @@ mod pruebas {
                         cuesta_item_cantidad: 0,
                         politica_blanco: Default::default(),
             efectos: Vec::new(),
+                        engendra: None,
+                        sin_los: false,
         }),
                     objetivo: None,
                     cuando: None,
@@ -5696,21 +5819,21 @@ mod pruebas {
         let casos = [
             (
                 "cercano sin en",
-                Objetivo::Cercano { cercano: true, en: vec![], radio: None, memoria: None },
+                Objetivo::Cercano { cercano: true, en: vec![], radio: None, memoria: None , radio_sin_los: Vec::new(),},
             ),
             (
                 "cercano falso",
-                Objetivo::Cercano { cercano: false, en: vec!["ogro".into()], radio: None, memoria: None },
+                Objetivo::Cercano { cercano: false, en: vec!["ogro".into()], radio: None, memoria: None , radio_sin_los: Vec::new(),},
             ),
             (
                 "en con spawn desconocido",
-                Objetivo::Cercano { cercano: true, en: vec!["fantasma".into()], radio: None, memoria: None },
+                Objetivo::Cercano { cercano: true, en: vec!["fantasma".into()], radio: None, memoria: None , radio_sin_los: Vec::new(),},
             ),
             ("fijo desconocido", Objetivo::Fijo("fantasma".into())),
         ];
         for (qué, objetivo) in casos {
             assert!(
-                validar_objetivo("lab", "`objetivo`", &objetivo, &spawn_names()).is_err(),
+                validar_objetivo("lab", "`objetivo`", &objetivo, &spawn_names(), &HashSet::new()).is_err(),
                 "el faro debe rechazar {qué}"
             );
         }
@@ -5718,8 +5841,9 @@ mod pruebas {
         assert!(validar_objetivo(
             "lab",
             "`objetivo`",
-            &Objetivo::Cercano { cercano: true, en: vec!["ogro".into()], radio: None, memoria: None },
+            &Objetivo::Cercano { cercano: true, en: vec!["ogro".into()], radio: None, memoria: None , radio_sin_los: Vec::new(),},
             &spawn_names(),
+            &HashSet::new(),
         )
         .is_ok());
     }
@@ -6860,8 +6984,10 @@ mod pruebas {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         };
-        validar_ataque("x", "prueba", &base, &plantillas, &HashSet::new()).expect("instantáneo válido");
+        validar_ataque("x", "prueba", &base, &plantillas, &spawn_names(), &HashSet::new()).expect("instantáneo válido");
         let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None };
 
         let sin_centro = AtaqueDef {
@@ -6869,14 +6995,14 @@ mod pruebas {
             ..base.clone()
         };
         assert!(
-            validar_ataque("x", "prueba", &sin_centro, &plantillas, &HashSet::new()).is_err(),
+            validar_ataque("x", "prueba", &sin_centro, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "el área exige centro explícito"
         );
         let centro_sin_area = AtaqueDef {
             centro: Some(CentroArea::Cuerpo),
             ..base.clone()
         };
-        assert!(validar_ataque("x", "prueba", &centro_sin_area, &plantillas, &HashSet::new()).is_err());
+        assert!(validar_ataque("x", "prueba", &centro_sin_area, &plantillas, &spawn_names(), &HashSet::new()).is_err());
         let area_en_proyectil = AtaqueDef {
             tipo: TipoAtaque::Proyectil,
             proyectil: Some("bala".into()),
@@ -6885,7 +7011,7 @@ mod pruebas {
             ..base.clone()
         };
         assert!(
-            validar_ataque("x", "prueba", &area_en_proyectil, &plantillas, &HashSet::new()).is_err(),
+            validar_ataque("x", "prueba", &area_en_proyectil, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "el proyectil lleva su área en `al_expirar`"
         );
         let instantaneo_con_area = AtaqueDef {
@@ -6896,7 +7022,7 @@ mod pruebas {
             centro: Some(CentroArea::Cuerpo),
             ..base
         };
-        validar_ataque("x", "prueba", &instantaneo_con_area, &plantillas, &HashSet::new())
+        validar_ataque("x", "prueba", &instantaneo_con_area, &plantillas, &spawn_names(), &HashSet::new())
             .expect("un área sin contacto sigue dañando");
     }
 
@@ -6933,14 +7059,16 @@ mod pruebas {
                 ops: vec![EfectoOp::Cura { cantidad: 1 }],
                 modificadores: Vec::new(),
             }],
+            engendra: None,
+            sin_los: false,
         };
-        validar_ataque("x", "prueba", &base, &plantillas, &HashSet::new())
+        validar_ataque("x", "prueba", &base, &plantillas, &spawn_names(), &HashSet::new())
             .expect("ataque directo de apoyo válido");
         let mut en_proyectil = base.clone();
         en_proyectil.tipo = TipoAtaque::Proyectil;
         en_proyectil.proyectil = Some("bala".into());
         assert!(
-            validar_ataque("x", "prueba", &en_proyectil, &plantillas, &HashSet::new()).is_err(),
+            validar_ataque("x", "prueba", &en_proyectil, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "un ataque de proyectil no lleva efectos directos"
         );
         let mut con_area = base.clone();
@@ -6955,8 +7083,203 @@ mod pruebas {
             bloquea: false,
         });
         con_area.centro = Some(CentroArea::Objetivo);
-        validar_ataque("x", "prueba", &con_area, &plantillas, &HashSet::new())
+        validar_ataque("x", "prueba", &con_area, &plantillas, &spawn_names(), &HashSet::new())
             .expect("efectos directos y área son ejes separados y coexisten");
+    }
+
+    #[test]
+    fn validar_bandos_rechaza_bando_de_whitelist_inexistente() {
+        use crate::mundo::{Cuerpo, Objetivo, Percepcion};
+        let mut mundo = crate::Mundo::nuevo(7);
+        mundo.stocks_def.insert("azul".into(), std::collections::HashMap::new());
+        mundo.spawn_defs.insert(
+            "cazador".into(),
+            Cuerpo {
+                perseguir: Some(Objetivo::Cercano {
+                    cercano: true,
+                    en: vec!["bando:rojo".into()],
+                    radio: None,
+                    memoria: None,
+                    radio_sin_los: Vec::new(),
+                }),
+                percepcion: Some(Percepcion {
+                    en: vec!["bando:rojo".into()],
+                    radio: None,
+                    memoria: None,
+                    radio_sin_los: Vec::new(),
+                }),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let error = validar_bandos("lab", &mundo).expect_err("bando inexistente se rechaza");
+        let texto = error.to_string();
+        assert!(
+            texto.contains("bando:rojo"),
+            "el error nombra el bando inexistente: {texto}"
+        );
+        assert!(
+            texto.contains("stocks"),
+            "el error señala la tabla `stocks`: {texto}"
+        );
+        mundo.stocks_def.insert("rojo".into(), std::collections::HashMap::new());
+        validar_bandos("lab", &mundo).expect("con el bando declarado en stocks pasa");
+    }
+
+    #[test]
+    fn el_faro_valida_bando_en_whitelist_y_radio_sin_los() {
+        use crate::mundo::{Objetivo, Percepcion, RadioSinLos};
+        use crate::vocabulario::events::Condition;
+        let names = spawn_names();
+        let vars = HashSet::from(["alerta".to_string()]);
+        let condicion = Condition::Var {
+            var: "alerta".into(),
+            gte: Some(1),
+            lte: None,
+            scope: None,
+        };
+        let objetivo = Objetivo::Cercano {
+            cercano: true,
+            en: vec!["ogro".into(), "bando:rojo".into()],
+            radio: Some(8192),
+            memoria: None,
+            radio_sin_los: vec![RadioSinLos {
+                radio: 8192,
+                cuando: Some(condicion.clone()),
+            }],
+        };
+        validar_objetivo("lab", "`objetivo`", &objetivo, &names, &vars)
+            .expect("bando:<nombre> y radio_sin_los válidos pasan");
+        let percepcion = Percepcion {
+            en: vec!["ogro".into(), "bando:rojo".into()],
+            radio: Some(4096),
+            memoria: None,
+            radio_sin_los: vec![RadioSinLos {
+                radio: 8192,
+                cuando: None,
+            }],
+        };
+        validar_percepcion("lab", "`percibe`", &percepcion, &names, &vars)
+            .expect("percibe acepta bando y radio_sin_los");
+
+        let malo_radio = Percepcion {
+            radio_sin_los: vec![RadioSinLos {
+                radio: -1,
+                cuando: None,
+            }],
+            ..percepcion.clone()
+        };
+        assert!(validar_percepcion("lab", "`percibe`", &malo_radio, &names, &vars).is_err());
+        let malo_var = Percepcion {
+            radio_sin_los: vec![RadioSinLos {
+                radio: 8192,
+                cuando: Some(Condition::Var {
+                    var: "no_existe".into(),
+                    gte: Some(1),
+                    lte: None,
+                    scope: None,
+                }),
+            }],
+            ..percepcion.clone()
+        };
+        assert!(validar_percepcion("lab", "`percibe`", &malo_var, &names, &vars).is_err());
+        let malo_count = Percepcion {
+            radio_sin_los: vec![RadioSinLos {
+                radio: 8192,
+                cuando: Some(Condition::Count {
+                    mob: None,
+                    bando: None,
+                    gte: Some(1),
+                    lte: None,
+                    radius: Some(1024),
+                    area: None,
+                    de: None,
+                    mas_cerca_de: None,
+                    que_de: None,
+                }),
+            }],
+            ..percepcion.clone()
+        };
+        assert!(validar_percepcion("lab", "`percibe`", &malo_count, &names, &vars).is_err());
+    }
+
+    #[test]
+    fn el_faro_exige_engendra_instantaneo_y_sin_los_con_engendra() {
+        use crate::mundo::{AtaqueDef, Colision, TipoAtaque};
+        let base = AtaqueDef {
+            id: "asedio".into(),
+            tipo: TipoAtaque::Instantaneo,
+            alcance: 4096,
+            cadencia: 10,
+            danio: 0,
+            canal: None,
+            colision: Colision::Ninguna,
+            proyectil: None,
+            area: None,
+            centro: None,
+            carga: None,
+            dominios_ataque: None,
+            empuje_tirador: 0,
+            cuesta_var: None,
+            cuesta_cantidad: 0,
+            cuesta_item: None,
+            cuesta_item_cantidad: 0,
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+            engendra: Some("ogro".into()),
+            sin_los: true,
+        };
+        validar_ataque(
+            "x",
+            "prueba",
+            &base,
+            &plantillas(&[]),
+            &spawn_names(),
+            &HashSet::new(),
+        )
+        .expect("engendra instantáneo con sin_los y danio 0 es válido");
+        let mut sin_engendra = base.clone();
+        sin_engendra.engendra = None;
+        assert!(
+            validar_ataque(
+                "x",
+                "prueba",
+                &sin_engendra,
+                &plantillas(&[]),
+                &spawn_names(),
+                &HashSet::new(),
+            )
+            .is_err(),
+            "sin_los sin engendra se rechaza"
+        );
+        let mut desconocido = base.clone();
+        desconocido.engendra = Some("fantasma".into());
+        assert!(
+            validar_ataque(
+                "x",
+                "prueba",
+                &desconocido,
+                &plantillas(&[]),
+                &spawn_names(),
+                &HashSet::new(),
+            )
+            .is_err(),
+            "engendra debe nombrar una def conocida"
+        );
+        let mut proyectil = base.clone();
+        proyectil.tipo = TipoAtaque::Proyectil;
+        proyectil.proyectil = Some("bala".into());
+        assert!(
+            validar_ataque(
+                "x",
+                "prueba",
+                &proyectil,
+                &plantillas(&[]),
+                &spawn_names(),
+                &HashSet::new(),
+            )
+            .is_err(),
+            "engendra solo vale en instantáneos"
+        );
     }
 
     #[test]
@@ -6984,6 +7307,8 @@ mod pruebas {
             cuesta_item_cantidad: 0,
             politica_blanco: Default::default(),
             efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
         };
         let mut ataque = base.clone();
         ataque.carga = Some(CargaDef {
@@ -6992,7 +7317,7 @@ mod pruebas {
             danio_max: None,
         });
         assert!(
-            validar_ataque("x", "prueba", &ataque, &plantillas, &HashSet::new()).is_err(),
+            validar_ataque("x", "prueba", &ataque, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "ticks_lleno 0 no llena nunca"
         );
         ataque.carga = Some(CargaDef {
@@ -7001,7 +7326,7 @@ mod pruebas {
             danio_max: None,
         });
         assert!(
-            validar_ataque("x", "prueba", &ataque, &plantillas, &HashSet::new()).is_err(),
+            validar_ataque("x", "prueba", &ataque, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "minimo fuera de 0..=1024"
         );
         ataque.carga = Some(CargaDef {
@@ -7010,7 +7335,7 @@ mod pruebas {
             danio_max: Some(-1),
         });
         assert!(
-            validar_ataque("x", "prueba", &ataque, &plantillas, &HashSet::new()).is_err(),
+            validar_ataque("x", "prueba", &ataque, &plantillas, &spawn_names(), &HashSet::new()).is_err(),
             "danio_max negativo"
         );
         ataque.carga = Some(CargaDef {
@@ -7018,7 +7343,7 @@ mod pruebas {
             minimo: 512,
             danio_max: Some(5),
         });
-        validar_ataque("x", "prueba", &ataque, &plantillas, &HashSet::new())
+        validar_ataque("x", "prueba", &ataque, &plantillas, &spawn_names(), &HashSet::new())
             .expect("curva válida");
     }
 
@@ -8295,6 +8620,37 @@ mod pruebas {
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["efectos"].is_object(),
             "las plantillas de proyectil declaran sus efectos de impacto"
+        );
+        assert!(
+            ataque_torreta["engendra"].is_object(),
+            "el ataque declara `engendra`"
+        );
+        assert!(
+            ataque_torreta["sin_los"].is_object(),
+            "el ataque declara `sin_los`"
+        );
+        assert!(
+            schema["$defs"]["torreta"]["properties"]["ataque"]["allOf"]
+                .as_array()
+                .is_some_and(|reglas| !reglas.is_empty()),
+            "el schema restringe `sin_los`/`engendra` al ataque instantáneo"
+        );
+        assert!(
+            schema["properties"]["items"]["additionalProperties"]["properties"]["ataque"]
+                ["allOf"]
+                .as_array()
+                .is_some_and(|reglas| !reglas.is_empty()),
+            "el ataque de ítem también restringe `sin_los`/`engendra`"
+        );
+        assert!(
+            schema["$defs"]["objetivo"]["anyOf"][1]["properties"]["radio_sin_los"].is_object(),
+            "el selector declara `radio_sin_los`"
+        );
+        assert!(
+            schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"]
+                ["percibe"]["properties"]["radio_sin_los"]
+                .is_object(),
+            "la percepción declara `radio_sin_los`"
         );
     }
 

@@ -306,11 +306,29 @@
             "description": "Ataque que el ítem aporta al equiparse. El proyectil puede llevar `al_expirar` en su plantilla.",
             "required": ["id", "tipo", "alcance", "cadencia"],
             "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "sin_los": { "const": true } },
+                  "required": ["sin_los"]
+                },
+                "then": {
+                  "required": ["engendra"],
+                  "properties": { "tipo": { "const": "instantaneo" } }
+                }
+              },
+              {
+                "if": { "required": ["engendra"] },
+                "then": {
+                  "properties": { "tipo": { "const": "instantaneo" } }
+                }
+              }
+            ],
             "properties": {
               "id": { "type": "string" },
               "tipo": { "type": "string", "enum": ["instantaneo", "proyectil"] },
               "alcance": { "type": "integer", "minimum": 0 },
-              "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "default": "hostiles", "description": "Política única de blanco sobre `equipos`: hostiles (default, excluye el mismo equipo), aliados (solo mismo equipo, apoyo/reparación) o todos (cualquier cuerpo; el dueño/tirador queda inmune aparte). Gobierna ataque, área, proyectil, catálogo, selector y designación."}, "efectos": {"type": "array", "description": "Efectos de impacto directo del golpe instantáneo (misma forma y validación que los del área); en un ataque de proyectil se declaran en `proyectiles[].efectos`.", "items": { "$ref": "#/$defs/efecto" }}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 },
+              "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "default": "hostiles", "description": "Política única de blanco sobre `equipos`: hostiles (default, excluye el mismo equipo), aliados (solo mismo equipo, apoyo/reparación) o todos (cualquier cuerpo; el dueño/tirador queda inmune aparte). Gobierna ataque, área, proyectil, catálogo, selector y designación."}, "efectos": {"type": "array", "description": "Efectos de impacto directo del golpe instantáneo (misma forma y validación que los del área); en un ataque de proyectil se declaran en `proyectiles[].efectos`.", "items": { "$ref": "#/$defs/efecto" }}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 }, "engendra": { "type": "string", "minLength": 1, "description": "Def (spawn o plantilla) que nace junto al tirador al ejecutar el ataque instantáneo con lock/impacto válido; solo en ataques instantáneos." }, "sin_los": { "type": "boolean", "default": false, "description": "Con `engendra`: el ataque adquiere/retiene su blanco y dispara sin línea de vista (bandera explícita; no se infiere de `danio: 0`)." },
               "danio": { "type": "integer", "minimum": 0 },
               "canal": { "type": "string", "minLength": 1, "description": "Tipo del daño; ausente = neutro." },
               "colision": { "type": "string", "enum": ["todo", "solo_objetivo", "ninguna"] },
@@ -959,6 +977,19 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "Ticks que retiene al objetivo sin LOS dentro del radio (histéresis). Default del motor: 20."
+                  },
+                  "radio_sin_los": {
+                    "type": "array",
+                    "description": "Entradas de detección sin línea de vista: la activa (mayor `radio` entre las condiciones globales cumplidas; sin `cuando` = siempre) permite percibir dentro de ese radio aunque un muro corte la LOS y extiende el radio normal del selector si es mayor.",
+                    "items": {
+                      "type": "object",
+                      "required": ["radio"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "radio": { "type": "integer", "minimum": 0 },
+                        "cuando": { "$ref": "#/$defs/condicionVars" }
+                      }
+                    }
                   }
                 }
               },
@@ -2198,6 +2229,19 @@
               "type": "integer",
               "minimum": 0,
               "description": "Ticks que retiene al objetivo sin LOS dentro del radio (histéresis). Default del motor: 20."
+            },
+            "radio_sin_los": {
+              "type": "array",
+              "description": "Detección sin línea de vista: entradas `radio`/`cuando` sobre vars globales; la activa de mayor radio permite elegir y retener dentro de ese radio aunque un muro corte la LOS, y extiende el radio normal del selector si es mayor.",
+              "items": {
+                "type": "object",
+                "required": ["radio"],
+                "additionalProperties": false,
+                "properties": {
+                  "radio": { "type": "integer", "minimum": 0 },
+                  "cuando": { "$ref": "#/$defs/condicionVars" }
+                }
+              }
             }
           }
         }
@@ -2256,11 +2300,29 @@
           "required": ["id", "tipo", "alcance", "cadencia"],
           "additionalProperties": false,
           "description": "Ataque declarativo: instantáneo o proyectil.",
+          "allOf": [
+            {
+              "if": {
+                "properties": { "sin_los": { "const": true } },
+                "required": ["sin_los"]
+              },
+              "then": {
+                "required": ["engendra"],
+                "properties": { "tipo": { "const": "instantaneo" } }
+              }
+            },
+            {
+              "if": { "required": ["engendra"] },
+              "then": {
+                "properties": { "tipo": { "const": "instantaneo" } }
+              }
+            }
+          ],
           "properties": {
             "id": { "type": "string", "description": "Id de presentación/oferta." },
             "tipo": { "enum": ["instantaneo", "proyectil"] },
             "alcance": { "type": "integer", "minimum": 1 },
-            "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "default": "hostiles", "description": "Política única de blanco sobre `equipos`: hostiles (default, excluye el mismo equipo), aliados (solo mismo equipo, apoyo/reparación) o todos (cualquier cuerpo; el dueño/tirador queda inmune aparte). Gobierna ataque, área, proyectil, catálogo, selector y designación."}, "efectos": {"type": "array", "description": "Efectos de impacto directo del golpe instantáneo (misma forma y validación que los del área); en un ataque de proyectil se declaran en `proyectiles[].efectos`.", "items": { "$ref": "#/$defs/efecto" }}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 },
+            "dominios_ataque": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Dominios que puede dañar (nombres del registro `dominios`, compilados a máscara en el faro); ausente = todos."}, "politica_blanco": {"type": "string", "enum": ["hostiles", "aliados", "todos"], "default": "hostiles", "description": "Política única de blanco sobre `equipos`: hostiles (default, excluye el mismo equipo), aliados (solo mismo equipo, apoyo/reparación) o todos (cualquier cuerpo; el dueño/tirador queda inmune aparte). Gobierna ataque, área, proyectil, catálogo, selector y designación."}, "efectos": {"type": "array", "description": "Efectos de impacto directo del golpe instantáneo (misma forma y validación que los del área); en un ataque de proyectil se declaran en `proyectiles[].efectos`.", "items": { "$ref": "#/$defs/efecto" }}, "cadencia": { "type": "integer", "minimum": 1 }, "empuje_tirador": { "type": "integer", "minimum": -2048, "maximum": 2048, "description": "Retroceso firmado al tirador al disparar (miliceldas/tick): positivo contra el rumbo, negativo a favor (catapulta hacia la mira); ausente = 0." }, "cuesta_var": { "type": "string", "minLength": 1, "description": "Var de la entidad que este ataque consume al disparar (maná y similares); el faro exige que la def la declare." }, "cuesta_cantidad": { "type": "integer", "minimum": 1 }, "cuesta_item": { "type": "string", "minLength": 1, "description": "Ítem que este ataque consume al disparar (munición desde las bolsas del tirador); el faro exige que exista en `items`." }, "cuesta_item_cantidad": { "type": "integer", "minimum": 1 }, "engendra": { "type": "string", "minLength": 1, "description": "Def (spawn o plantilla) que nace junto al tirador al ejecutar el ataque instantáneo con lock/impacto válido; solo en ataques instantáneos." }, "sin_los": { "type": "boolean", "default": false, "description": "Con `engendra`: el ataque adquiere/retiene su blanco y dispara sin línea de vista (bandera explícita; no se infiere de `danio: 0`)." },
             "danio": { "type": "integer", "minimum": 0, "description": "Instantáneo (0 si el daño es solo `area`)." },
             "canal": { "type": "string", "minLength": 1, "description": "Tipo del daño; ausente = neutro." },
             "colision": { "enum": ["todo", "solo_objetivo", "ninguna"], "description": "Instantáneo." },
