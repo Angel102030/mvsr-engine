@@ -246,6 +246,7 @@ fn proyectil(
         dispersion_escala_var: None,
         al_impactar: None,
         efectos,
+        rebotes: 0,
     }
 }
 

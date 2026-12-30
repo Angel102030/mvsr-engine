@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 72; // v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 73; // v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -484,6 +484,9 @@ pub struct ProyectilGuardado {
     /// Efectos de impacto directo del proyectil (v70+); ausente = vacío.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub efectos: Vec<crate::mundo::EfectoDef>,
+    /// Rebotes restantes del proyectil en vuelo (v73+); ausente = 0.
+    #[serde(default, skip_serializing_if = "es_cero_u8")]
+    pub rebotes_restantes: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -505,6 +508,10 @@ pub struct DefinicionGuardada {
     /// `solo_objetivo` · `ninguna`.
     #[serde(default)]
     pub colision: crate::mundo::Colision,
+    /// Rebotes declarados por la plantilla (v73+; solo lectura legacy
+    /// de saves que aún traían plantillas): ausente = sin rebotes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rebotes: Option<u8>,
     /// Rozamiento del proyectil (v20+): el mismo eje de inercia
     /// del cuerpo; ausente en v19 y anteriores = 0.
     #[serde(default, skip_serializing_if = "es_cero")]
@@ -716,6 +723,7 @@ impl SaveMvsr {
                     origen: proyectil.origen.map(|pos| [pos.x, pos.y]),
                     politica_blanco: proyectil.politica_blanco,
                     efectos: proyectil.efectos.clone(),
+                    rebotes_restantes: proyectil.rebotes_restantes,
                 })
                 .collect(),
             plantillas_proy: Vec::new(),
@@ -796,6 +804,16 @@ impl SaveMvsr {
             .iter()
             .map(|(nombre, id)| (nombre.clone(), Id(*id)))
             .collect();
+        for plantilla in &self.plantillas_proy {
+            if let Some(rebotes) = plantilla.rebotes {
+                anyhow::ensure!(
+                    (1..=8).contains(&rebotes),
+                    "save v{}: plantilla '{}' con `rebotes` fuera de 1..=8",
+                    self.version,
+                    plantilla.id
+                );
+            }
+        }
         let plantillas_proy: Vec<ProyectilDef> = self
             .plantillas_proy
             .iter()
@@ -809,6 +827,7 @@ impl SaveMvsr {
                 radio: plantilla.radio,
                 guiado: plantilla.guiado,
                 colision: plantilla.colision,
+                rebotes: plantilla.rebotes.unwrap_or(0),
                 fric: plantilla.fric,
                 vel_inicial: plantilla.vel_inicial,
                 acel: plantilla.acel,
@@ -1032,6 +1051,7 @@ impl SaveMvsr {
                 destino: proyectil.destino.map(|[x, y]| Pos::new(x, y)),
                 politica_blanco: proyectil.politica_blanco,
                 efectos: proyectil.efectos.clone(),
+                rebotes_restantes: proyectil.rebotes_restantes.min(8),
             })
             .collect();
         Ok(Partes {
@@ -1646,6 +1666,7 @@ mod pruebas {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+                    rebotes: 0,
         }];
         let mut mundo = mundo
             .con_proyectiles(plantillas)
@@ -2070,6 +2091,7 @@ mod pruebas {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+                    rebotes: 0,
         };
         let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla.clone()]);
         mundo.engendrar_def(
@@ -2453,6 +2475,14 @@ mod pruebas {
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["origen"].is_object(),
             "el schema declara el origen de nacimiento del proyectil (v59)"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["rebotes_restantes"].is_object(),
+            "el schema declara los rebotes restantes del proyectil (v73)"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["rebotes"].is_object(),
+            "el schema declara rebotes en plantillas legacy (v73)"
         );
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["bando_dueño"].is_object(),
@@ -3929,5 +3959,162 @@ mod pruebas {
             cargado.entidades()[0].concentrar_fuego,
             "el opt-in viaja en el save v72"
         );
+    }
+
+    #[test]
+    fn save_v73_conserva_rebotes_restantes_en_vuelo() {
+        let pelota = crate::mundo::ProyectilDef {
+            id: "pelota".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 40,
+            danio: 4,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            rebotes: 2,
+            al_expirar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            al_impactar: None,
+            efectos: Vec::new(),
+        };
+        let mapa = crate::Mapa::desde_texto("...#..\n...#..\n...#..", "#").unwrap();
+        let mut mundo = Mundo::nuevo(7)
+            .con_mapa(mapa)
+            .con_proyectiles(vec![pelota.clone()]);
+        let tirador = mundo.engendrar_def(
+            Pos::new(512, 1536),
+            (0, 0),
+            "tirador",
+            crate::Cuerpo {
+                hp: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[crate::mundo::Orden::Disparo {
+            id: tirador,
+            def: "pelota".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        for _ in 0..8 {
+            if mundo
+                .proyectiles()
+                .first()
+                .is_some_and(|p| p.rebotes_restantes == 1)
+            {
+                break;
+            }
+            mundo.paso(&[]);
+        }
+        let antes = mundo.proyectiles()[0].clone();
+        assert_eq!(antes.rebotes_restantes, 1, "ya consumió un rebote");
+        assert_eq!(antes.vel, (-768, 0));
+        assert_eq!(antes.danio, 3);
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.version, VERSION);
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"rebotes_restantes\":1"), "{texto}");
+        let fresco = Mundo::nuevo(7).con_proyectiles(vec![pelota]);
+        let cargado = SaveMvsr::from_str(&texto)
+            .unwrap()
+            .cargar_sobre(fresco)
+            .unwrap();
+        let p = &cargado.proyectiles()[0];
+        assert_eq!(p.rebotes_restantes, 1, "el contador viaja en el save v73");
+        assert_eq!(p.vel, (-768, 0));
+        assert_eq!(p.danio, 3);
+    }
+
+    #[test]
+    fn save_v72_sin_rebotes_restantes_carga_con_cero() {
+        let pelota = crate::mundo::ProyectilDef {
+            id: "pelota".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 40,
+            danio: 4,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            rebotes: 2,
+            al_expirar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            al_impactar: None,
+            efectos: Vec::new(),
+        };
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![pelota.clone()]);
+        let tirador = mundo.engendrar_def(
+            Pos::new(512, 512),
+            (0, 0),
+            "tirador",
+            crate::Cuerpo {
+                hp: Some(10),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[crate::mundo::Orden::Disparo {
+            id: tirador,
+            def: "pelota".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo).to_string().unwrap()).unwrap();
+        valor["version"] = serde_json::json!(72);
+        for proyectil in valor["proyectiles"].as_array_mut().unwrap() {
+            proyectil.as_object_mut().unwrap().remove("rebotes_restantes");
+        }
+        assert!(
+            valor["proyectiles"][0].get("rebotes_restantes").is_none(),
+            "el JSON v72 simulado no trae rebotes_restantes"
+        );
+        let fresco = Mundo::nuevo(7).con_proyectiles(vec![pelota]);
+        let cargado = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar_sobre(fresco)
+            .unwrap();
+        assert_eq!(
+            cargado.proyectiles()[0].rebotes_restantes, 0,
+            "un save v72 sin rebotes_restantes carga con default 0"
+        );
+    }
+
+    #[test]
+    fn save_legacy_rechaza_rebotes_cero_en_plantilla() {
+        let mut valor: serde_json::Value =
+            serde_json::from_str(&SaveMvsr::guardar(&mundo_de_prueba()).to_string().unwrap())
+                .unwrap();
+        for rebotes in [0, 9] {
+            valor["plantillas_proy"] = serde_json::json!([{
+                "id": "pelota",
+                "vel": 1024,
+                "ttl": 10,
+                "danio": 1,
+                "rebotes": rebotes
+            }]);
+            let save = SaveMvsr::from_str(&valor.to_string()).unwrap();
+            let error = save.cargar().expect_err("rebotes fuera de 1..=8");
+            assert!(
+                error.to_string().contains("rebotes"),
+                "rebotes={rebotes}: {error}"
+            );
+        }
     }
 }

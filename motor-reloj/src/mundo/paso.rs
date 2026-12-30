@@ -86,6 +86,33 @@ fn aplicar_descanso_torreta(
     (base + nd).rem_euclid(vuelta)
 }
 
+/// Rebote de un proyectil en un muro: refleja el eje de aproximación
+/// a la celda sólida y conserva 3/4 de la velocidad (determinista en
+/// enteros). En una esquina diagonal refleja ambos ejes.
+fn velocidad_rebotada(vel: (i32, i32), prev: Pos, celda: (i32, i32)) -> (i32, i32) {
+    let (cx, cy) = celda;
+    let x0 = cx as i64 * 1024;
+    let x1 = x0 + 1024;
+    let y0 = cy as i64 * 1024;
+    let y1 = y0 + 1024;
+    let mut reflejar_x =
+        (prev.x as i64 <= x0 && vel.0 > 0) || (prev.x as i64 >= x1 && vel.0 < 0);
+    let mut reflejar_y =
+        (prev.y as i64 <= y0 && vel.1 > 0) || (prev.y as i64 >= y1 && vel.1 < 0);
+    if !reflejar_x && !reflejar_y {
+        let centro_x = x0 + 512;
+        let centro_y = y0 + 512;
+        if (prev.x as i64 - centro_x).abs() >= (prev.y as i64 - centro_y).abs() {
+            reflejar_x = true;
+        } else {
+            reflejar_y = true;
+        }
+    }
+    let vx = if reflejar_x { -vel.0 as i64 } else { vel.0 as i64 };
+    let vy = if reflejar_y { -vel.1 as i64 } else { vel.1 as i64 };
+    (sat_i32(vx * 3 / 4), sat_i32(vy * 3 / 4))
+}
+
 impl Mundo {
     /// Un tick: órdenes, steering por def, rozamiento, integración,
     /// colisión por eje contra el mapa, proyectiles y sus colisiones.
@@ -602,16 +629,21 @@ impl Mundo {
                             // (el cañón apunta donde apunta este tick) y
                             // antes de mover proyectiles (la bala vuela
                             // este mismo tick). Con designación del actor
-                            // disparar es al blanco designado y
-                            // la orden se ignora si esta torreta no lo
-                            // puede usar; sin designación, la orden
-                            // manual hereda la presa vigente del punto
-                            // (el mismo contrato que la IA).
+                            // el `Disparo` histórico apunta al blanco
+                            // designado y se ignora si esta torreta no lo
+                            // puede usar; `DisparoDirigido` siempre sale
+                            // por su rumbo (la designación solo alimenta
+                            // el guiado). Sin designación, la orden
+                            // manual hereda la presa vigente del punto.
                             let designacion = origen.designacion;
                             let desig_angulo = designacion.and_then(|desig| {
                                 self.elegibilidad_designada(*id, *torreta, desig).ok()
                             });
-                            if designacion.is_some() && desig_angulo.is_none() {
+                            // `DisparoDirigido` sale SIEMPRE por su rumbo:
+                            // la designación persistente no bloquea ni pisa
+                            // el nacimiento (solo alimenta el guiado). El
+                            // `Disparo` histórico conserva el gate.
+                            if !dirigido && designacion.is_some() && desig_angulo.is_none() {
                                 continue;
                             }
                             let target = designacion.or(origen.torretas[*torreta].lock);
@@ -630,9 +662,13 @@ impl Mundo {
                             if let Some(ataque) = origen.torretas[*torreta].ataque_efectivo()
                                 && ataque.tipo == TipoAtaque::Instantaneo
                             {
-                                let dir = desig_angulo.unwrap_or_else(|| {
+                                let dir = if dirigido {
                                     rumbo::angulo(rumbo.0 as i64, rumbo.1 as i64)
-                                });
+                                } else {
+                                    desig_angulo.unwrap_or_else(|| {
+                                        rumbo::angulo(rumbo.0 as i64, rumbo.1 as i64)
+                                    })
+                                };
                                 let punto = &origen.torretas[*torreta];
                                 let nac = nacimiento_punto(
                                     origen.pos.x as i64,
@@ -797,11 +833,7 @@ impl Mundo {
                                 .iter()
                                 .find(|p| &p.id == &def_efectiva)
                                 .and_then(|p| p.canal.clone());
-                            let rumbo_pend = if designacion.is_some() {
-                                None
-                            } else {
-                                dirigido.then_some(*rumbo)
-                            };
+                            let rumbo_pend = dirigido.then_some(*rumbo);
                             let blanco_pend = designacion.and_then(|desig| {
                                 self.entidades
                                     .iter()
@@ -903,6 +935,7 @@ impl Mundo {
                                 politica_blanco: PoliticaBlanco::Hostiles,
                                 efectos: plantilla.efectos.clone(),
                                 destino,
+                                rebotes_restantes: plantilla.rebotes,
                             });
                             self.emitir_hecho(Hecho::Disparo { tirador: *id });
                         }
@@ -3225,8 +3258,15 @@ impl Mundo {
             // Con designación activa el tiro va al blanco
             // designado: exige que la torreta lo tenga validado este tick
             // y toma la posición del blanco al disparar.
+            // Con designación activa el `Disparo` histórico exige que la
+            // torreta tenga validado al designado este tick. El
+            // `DisparoDirigido` (rumbo_orden Some) no pasa por ese gate:
+            // su dirección de nacimiento es el rumbo de la orden y la
+            // designación solo alimenta target/guía.
+            let dirigido = rumbo_orden.is_some();
             let designacion = origen.designacion;
-            if let Some(desig) = designacion
+            if !dirigido
+                && let Some(desig) = designacion
                 && origen.torretas[idx].lock != Some(desig)
             {
                 continue;
@@ -3240,18 +3280,14 @@ impl Mundo {
             } else {
                 blanco
             };
-            // El disparo manual manda su rumbo aunque la IA de la torreta
-            // haya re-apuntado este tick (el disparo libre a celda
-            // no se desvía a un blanco automático). La IA empuja `None`
-            // y conserva el rumbo del cañón; la orden trae el vector.
-            // Con designación manda el cañón ya apuntado al blanco.
-            let dir = if designacion.is_some() {
-                punto.rumbo
-            } else {
-                match rumbo_orden {
-                    Some((dx, dy)) => rumbo::angulo(dx as i64, dy as i64),
-                    None => punto.rumbo,
-                }
+            // `DisparoDirigido` manda su rumbo aunque la IA de la torreta
+            // haya re-apuntado este tick: ni el cañón ni una designación
+            // persistente pisan la dirección de nacimiento. La IA empuja
+            // `None` y conserva el rumbo del cañón (la designación solo
+            // alimenta el `target` del guiado en vuelo).
+            let dir = match rumbo_orden {
+                Some((dx, dy)) => rumbo::angulo(dx as i64, dy as i64),
+                None => punto.rumbo,
             };
             let pos = nacimiento_punto(
                 origen.pos.x as i64,
@@ -3276,23 +3312,19 @@ impl Mundo {
                         // es la distancia al punto buscado (tope: el
                         // alcance de la torreta); la IA sin rumbo usa el
                         // alcance completo como hasta ahora.
-                        let alcance = if designacion.is_some() {
-                            alcance_torreta
-                        } else {
-                            match rumbo_orden {
-                                Some((dx, dy)) => {
-                                    let mag = isqrt(
-                                        (dx as i64) * (dx as i64)
-                                            + (dy as i64) * (dy as i64),
-                                    );
-                                    if mag > 0 {
-                                        mag.min(alcance_torreta)
-                                    } else {
-                                        alcance_torreta
-                                    }
+                        let alcance = match rumbo_orden {
+                            Some((dx, dy)) => {
+                                let mag = isqrt(
+                                    (dx as i64) * (dx as i64)
+                                        + (dy as i64) * (dy as i64),
+                                );
+                                if mag > 0 {
+                                    mag.min(alcance_torreta)
+                                } else {
+                                    alcance_torreta
                                 }
-                                None => alcance_torreta,
                             }
+                            None => alcance_torreta,
                         };
                         punto_a_rumbo(pos, dir, alcance)
                     }
@@ -3346,6 +3378,7 @@ impl Mundo {
                 politica_blanco,
                 efectos: plantilla.efectos.clone(),
                 destino: destino_punto,
+                rebotes_restantes: plantilla.rebotes,
             });
             aplicar_empuje(self, dueño, dir, empuje);
             if tiene_ataque
@@ -3541,11 +3574,15 @@ impl Mundo {
             // Colisión declarada: `todo` = toda víctima menos
             // su dueño; `solo_objetivo` = solo su presa (o nadie, si ya
             // no la tiene); `ninguna` = transparente a todos.
-            let colision = plantillas_idx
+            let (colision, granada) = plantillas_idx
                 .get(proyectil.def_id.as_str())
-                .map(|&i| self.plantillas_proy[i].colision)
-                .unwrap_or_default();
-            if colision == Colision::Ninguna
+                .map(|&i| {
+                    let p = &self.plantillas_proy[i];
+                    (p.colision, p.rebotes > 0 && p.al_expirar.is_some())
+                })
+                .unwrap_or((Colision::Todo, false));
+            if granada
+                || colision == Colision::Ninguna
                 || (colision == Colision::SoloObjetivo && proyectil.target.is_none())
             {
                 continue;
@@ -3680,6 +3717,50 @@ impl Mundo {
                 .iter()
                 .any(|(p_idx, _, entrada)| p_idx == i && entrada <= t)
         });
+
+        // Rebotes opt-in: el muro refleja la velocidad (3/4) y consume un
+        // rebote; la granada temporizada atraviesa cuerpos y, agotados
+        // los rebotes, se detiene en el muro esperando el TTL. Sin
+        // rebotes nada de esto corre y el muro destruye como siempre.
+        let mut choques_destructivos: Vec<(usize, (i32, i32), i64)> = Vec::new();
+        for (i, celda, t) in choques.drain(..) {
+            let Some(&plantilla_idx) = plantillas_idx.get(self.proyectiles[i].def_id.as_str())
+            else {
+                choques_destructivos.push((i, celda, t));
+                continue;
+            };
+            let (rebotes, granada) = {
+                let p = &self.plantillas_proy[plantilla_idx];
+                (p.rebotes, p.al_expirar.is_some())
+            };
+            if rebotes == 0 {
+                choques_destructivos.push((i, celda, t));
+                continue;
+            }
+            let quedan = self.proyectiles[i].rebotes_restantes;
+            let prev = poses_previas[i];
+            if quedan > 0 {
+                let vel = velocidad_rebotada(
+                    self.proyectiles[i].vel,
+                    Pos::new(prev.0, prev.1),
+                    celda,
+                );
+                let proyectil = &mut self.proyectiles[i];
+                proyectil.pos = Pos::new(prev.0, prev.1);
+                proyectil.vel = vel;
+                proyectil.rebotes_restantes -= 1;
+                if !granada && proyectil.danio > 0 {
+                    proyectil.danio = sat_i32((proyectil.danio as i64 * 3 / 4).max(1));
+                }
+            } else if granada {
+                let proyectil = &mut self.proyectiles[i];
+                proyectil.pos = Pos::new(prev.0, prev.1);
+                proyectil.vel = (0, 0);
+            } else {
+                choques_destructivos.push((i, celda, t));
+            }
+        }
+        let choques = choques_destructivos;
 
         let mut danio: HashMap<usize, i32> = HashMap::new();
         let mut agresor: HashMap<usize, Option<Id>> = HashMap::new();

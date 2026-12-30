@@ -178,6 +178,7 @@ fn medir(total: usize) -> (f64, f64, usize) {
                 dispersion_angulo: 0,
                 dispersion_escala_var: None,
                 efectos: Vec::new(),
+                            rebotes: 0,
             },
             ProyectilDef {
                 hereda_velocidad: 0,
@@ -200,6 +201,7 @@ fn medir(total: usize) -> (f64, f64, usize) {
                 dispersion_angulo: 0,
                 dispersion_escala_var: None,
                 efectos: Vec::new(),
+                            rebotes: 0,
             },
         ]);
 

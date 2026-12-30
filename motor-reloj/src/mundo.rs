@@ -1510,10 +1510,12 @@ pub enum Orden {
         rumbo: (i32, i32),
         torreta: usize,
     },
-    /// Disparo con dirección explícita: igual que `Disparo`, pero
-    /// el `rumbo` de la orden manda sobre el cañón aunque la IA de la
-    /// torreta lo haya re-apuntado este tick. Lo usa el disparo libre a
-    /// celda; el `Disparo` histórico conserva la regla del cañón.
+    /// Disparo con dirección explícita: sale SIEMPRE por el `rumbo`
+    /// de la orden aunque el cañón o la IA lo hayan re-apuntado este
+    /// tick. Una `designacion` persistente no pisa la dirección de
+    /// nacimiento; solo puede alimentar el `guiado` en vuelo. Lo usa
+    /// el disparo libre a celda; el `Disparo` histórico conserva la
+    /// regla del cañón.
     DisparoDirigido {
         id: Id,
         def: String,
@@ -1971,6 +1973,14 @@ pub struct ProyectilDef {
     /// muros incluidos, le es transparente); `ninguna` = fantasma
     /// (atraviesa todo; sin daño por contacto, sirve de portador).
     pub colision: Colision,
+    /// Rebotes opt-in en muro (1..=8; 0 = sin rebote, histórico).
+    /// Exige `colision: todo`, sin `guiado`, `punto_llegada` ni
+    /// `al_impactar`. Cada rebote refleja el vector y conserva 3/4 de
+    /// la velocidad. Sin `al_expirar` el daño de contacto se multiplica
+    /// por 3/4 (piso 1) por rebote; con `al_expirar` (y `danio: 0`) es
+    /// granada temporizada: atraviesa cuerpos sin detonar, al agotar
+    /// los rebotes se detiene en el muro y detona al agotar el TTL.
+    pub rebotes: u8,
     /// Efecto al agotar el TTL: daño en área en la posición
     /// final. Independiente de `colision`; `ninguna` es el portador
     /// típico (artillería). `radio`/`danio` en las unidades de siempre.
@@ -2300,6 +2310,10 @@ pub struct Proyectil {
     /// `None` = el área solo revienta al TTL (histórico). Viaja en el
     /// save (v46+).
     pub destino: Option<Pos>,
+    /// Rebotes restantes del proyectil (v73+): copia de
+    /// `ProyectilDef.rebotes` al nacer y decrece en cada rebote. `0` =
+    /// sin rebotes (histórico) o agotados. Viaja en el save.
+    pub rebotes_restantes: u8,
 }
 
 /// Vista de un punto de disparo para los bordes (6c-2): el nacimiento
