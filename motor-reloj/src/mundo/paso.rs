@@ -1751,12 +1751,22 @@ impl Mundo {
             } else {
                 0
             };
+            // Anti-atasco de navegación (runtime, no viaja en save):
+            // estado propio en vez de reutilizar Pos. El cálculo se
+            // hace mientras se conoce el destino del tick y se persiste
+            // al final del steering.
+            let mut atasco_nuevo = entidad.memoria.atasco;
+            let anti_atasco_aplica = destino_ia && !entidad.avanza;
+            if !anti_atasco_aplica {
+                atasco_nuevo.limpiar();
+            }
             if let Some((tx, ty)) = destino {
                 objetivo_steering = true;
                 let dx = tx as i64 - entidad.pos.x as i64;
                 let dy = ty as i64 - entidad.pos.y as i64;
                 let dist = isqrt(dx * dx + dy * dy);
                 if dist == 0 {
+                    atasco_nuevo.limpiar();
                     if piso > 0 {
                         let (rx, ry) = rumbo::vector(rumbo_actual);
                         deseada = (
@@ -1906,6 +1916,97 @@ impl Mundo {
                     } else {
                         deseada = (eje(dx), eje(dy));
                     }
+                    // Anti-atasco: destino de IA lejano y el cuerpo no
+                    // progresa (muro, esquina, multitud). Tras
+                    // `ATASCO_TICKS_SIN_PROGRESO` ticks sin acercarse
+                    // `ATASCO_UMBRAL_PROGRESO`, desvía en perpendicular
+                    // `ATASCO_TICKS_DESVIO` ticks, alternando el lado
+                    // por intento y conservando un tercio de avance.
+                    // No aplica a `avanza` (su rumbo manda) ni a
+                    // destino cercano (puede estar atacando parado).
+                    if anti_atasco_aplica && dist > ATASCO_DISTANCIA_MINIMA {
+                        // Un destino distinto (aunque esté a distancia
+                        // parecida) reinicia el progreso y cualquier
+                        // desvío heredado del destino anterior. Un
+                        // blanco móvil que avanza poco entre ticks no
+                        // cuenta como cambio: solo actualiza el
+                        // seguimiento y no corta el desvío en curso.
+                        let destino_actual = (tx, ty);
+                        if let Some((ox, oy)) = atasco_nuevo.destino {
+                            let ddx = tx as i64 - ox as i64;
+                            let ddy = ty as i64 - oy as i64;
+                            if isqrt(ddx * ddx + ddy * ddy)
+                                > ATASCO_UMBRAL_PROGRESO
+                            {
+                                atasco_nuevo.limpiar();
+                            }
+                        }
+                        atasco_nuevo.destino = Some(destino_actual);
+                        // Durante un desvío no se acumula progreso:
+                        // al expirar quedan 0 ticks y el siguiente
+                        // desvío exige otros `ATASCO_TICKS_SIN_PROGRESO`.
+                        if atasco_nuevo.desvio_ticks == 0 {
+                            // Progreso = acercarse al destino, no solo
+                            // moverse: oscilar contra un muro también es
+                            // atasco. La distancia ancla vive en `Atasco`,
+                            // no en un `Pos` sobrecargado.
+                            match atasco_nuevo.distancia_ancla {
+                                None => {
+                                    atasco_nuevo.distancia_ancla = Some(dist);
+                                    atasco_nuevo.ticks_sin_progreso = 0;
+                                }
+                                Some(ancla)
+                                    if dist
+                                        <= ancla.saturating_sub(ATASCO_UMBRAL_PROGRESO) =>
+                                {
+                                    atasco_nuevo.distancia_ancla = Some(dist);
+                                    atasco_nuevo.ticks_sin_progreso = 0;
+                                }
+                                Some(_) => {
+                                    atasco_nuevo.ticks_sin_progreso = atasco_nuevo
+                                        .ticks_sin_progreso
+                                        .saturating_add(1);
+                                }
+                            }
+                            if atasco_nuevo.ticks_sin_progreso
+                                >= ATASCO_TICKS_SIN_PROGRESO
+                            {
+                                atasco_nuevo.desvio_ticks =
+                                    ATASCO_TICKS_DESVIO;
+                                atasco_nuevo.intentos =
+                                    atasco_nuevo.intentos.wrapping_add(1);
+                                atasco_nuevo.lado = if entidad
+                                    .id
+                                    .0
+                                    .wrapping_add(atasco_nuevo.intentos)
+                                    % 2
+                                    == 0
+                                {
+                                    1
+                                } else {
+                                    -1
+                                };
+                                atasco_nuevo.ticks_sin_progreso = 0;
+                                atasco_nuevo.distancia_ancla = Some(dist);
+                            }
+                        }
+                        if atasco_nuevo.desvio_ticks > 0 {
+                            atasco_nuevo.desvio_ticks -= 1;
+                            let lado = atasco_nuevo.lado as i64;
+                            // Perpendicular (-dy, dx)/dist * lado +
+                            // avance/ATASCO_DIVISOR_AVANCE, normalizado
+                            // a `vel_objetivo` para no salir por encima.
+                            let vx = -dy * lado + dx / ATASCO_DIVISOR_AVANCE;
+                            let vy = dx * lado + dy / ATASCO_DIVISOR_AVANCE;
+                            let norma = isqrt(vx * vx + vy * vy).max(1);
+                            deseada = (
+                                (vx * vel_objetivo / norma) as i32,
+                                (vy * vel_objetivo / norma) as i32,
+                            );
+                        }
+                    } else {
+                        atasco_nuevo.limpiar();
+                    }
                 }
             } else if let Some(nivel) = acelera {
                 objetivo_steering = true;
@@ -2009,6 +2110,7 @@ impl Mundo {
                 }
             });
             self.entidades[i].rumbo_deseado = rumbo_deseado_nuevo;
+            self.entidades[i].memoria.atasco = atasco_nuevo;
             self.entidades[i].vel = vel;
             let cuerpo_id = self.entidades[i].id;
             // La designación vive en el actor mientras su blanco exista:

@@ -882,6 +882,7 @@ impl SaveMvsr {
                         casa: memoria.casa.map(|[x, y]| Pos::new(x, y)),
                         intencion: memoria.intencion,
                         ticks_sin_ver: 0,
+                        atasco: crate::mundo::Atasco::default(),
                     },
                     None => crate::mundo::Memoria {
                         objetivo: entidad.perseguir_lock.map(Id),
@@ -889,6 +890,7 @@ impl SaveMvsr {
                         casa: Some(Pos::new(entidad.x, entidad.y)),
                         intencion: crate::mundo::Intencion::Quieto,
                         ticks_sin_ver: 0,
+                        atasco: crate::mundo::Atasco::default(),
                     },
                 },
                 percepcion: None,
@@ -3883,6 +3885,31 @@ mod pruebas {
         let percepcion = entidad.percepcion.as_ref().expect("percepción fresca");
         assert_eq!(percepcion.radio_sin_los.len(), 1);
         assert_eq!(percepcion.radio_sin_los[0].radio, 8192);
+    }
+
+    #[test]
+    fn atasco_es_runtime_y_no_viaja_en_el_save() {
+        let mut mundo = mundo_de_prueba();
+        let atasco = crate::mundo::Atasco {
+            destino: Some((8192, 1024)),
+            distancia_ancla: Some(4321),
+            ticks_sin_progreso: 49,
+            desvio_ticks: 12,
+            lado: -1,
+            intentos: 3,
+        };
+        mundo.entidades[0].memoria.atasco = atasco;
+        let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
+        assert!(
+            !texto.contains("atasco"),
+            "el estado runtime `Atasco` no se serializa en el save: {texto}"
+        );
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(
+            cargado.entidades()[0].memoria.atasco,
+            crate::mundo::Atasco::default(),
+            "al cargar el anti-atasco arranca limpio"
+        );
     }
 
 }

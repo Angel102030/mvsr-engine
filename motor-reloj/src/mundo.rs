@@ -611,6 +611,56 @@ pub struct BandasConfig {
     pub anclas: Vec<String>,
 }
 
+/// Anti-atasco de navegación: ticks consecutivos sin acercarse al
+/// destino antes de iniciar un desvío perpendicular.
+const ATASCO_TICKS_SIN_PROGRESO: u32 = 50;
+/// Mejora mínima de distancia al destino (unidades 1024) que cuenta
+/// como progreso: 1/8 de celda.
+const ATASCO_UMBRAL_PROGRESO: i64 = 128;
+/// Duración en ticks del desvío perpendicular.
+const ATASCO_TICKS_DESVIO: u32 = 25;
+/// Distancia mínima al destino (unidades 1024) para aplicar el
+/// anti-atasco: con destino cercano el cuerpo puede estar atacando
+/// parado o corrigiendo la última celda.
+const ATASCO_DISTANCIA_MINIMA: i64 = 1536;
+/// Divisor de la componente frontal al desviar: conserva un tercio
+/// de avance hacia el destino junto a la perpendicular.
+const ATASCO_DIVISOR_AVANCE: i64 = 3;
+
+/// Estado runtime explícito del anti-atasco de navegación. No viaja
+/// en el save: al cargar arranca en [`Atasco::default`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Atasco {
+    /// Últimas coordenadas seguidas del destino; un salto mayor que
+    /// `ATASCO_UMBRAL_PROGRESO` reinicia el progreso y el desvío en
+    /// curso, mientras que un blanco móvil que se desplaza poco solo
+    /// actualiza el seguimiento.
+    pub destino: Option<(i32, i32)>,
+    /// Distancia al destino (unidades 1024) en el último progreso
+    /// observado; `None` = sin ancla todavía.
+    pub distancia_ancla: Option<i64>,
+    /// Ticks seguidos sin acercarse al menos `ATASCO_UMBRAL_PROGRESO`.
+    pub ticks_sin_progreso: u32,
+    /// Ticks de desvío perpendicular restantes.
+    pub desvio_ticks: u32,
+    /// Lado del desvío vigente: +1 o -1.
+    pub lado: i32,
+    /// Desvíos iniciados; alterna el lado con la paridad del id.
+    pub intentos: u32,
+}
+
+impl Atasco {
+    /// Limpia el seguimiento de progreso y el desvío en curso. Los
+    /// intentos y el lado se conservan para que la alternancia
+    /// determinista continúe tras un destino nuevo.
+    pub fn limpiar(&mut self) {
+        self.destino = None;
+        self.distancia_ancla = None;
+        self.ticks_sin_progreso = 0;
+        self.desvio_ticks = 0;
+    }
+}
+
 /// Memoria del agente: el estado que comparten percepción y
 /// decisión. Es un solo lugar para las referencias que un comportamiento
 /// necesita recordar; los números siguen en `vars`.
@@ -628,6 +678,8 @@ pub struct Memoria {
     /// (histéresis de retención en `paso_interno`): se resetea al verlo.
     /// No viaja en el save; al cargar arranca en 0.
     pub ticks_sin_ver: u32,
+    /// Anti-atasco de navegación: runtime puro, no viaja en el save.
+    pub atasco: Atasco,
 }
 
 /// Modo de puntería declarado por el cuerpo: multiplicadores en

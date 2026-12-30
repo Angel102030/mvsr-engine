@@ -21289,3 +21289,275 @@ fn sin_los_habilita_oferta_y_disparo_manual_instantaneo() {
         "sin sin_los la oferta no atraviesa el muro"
     );
 }
+
+#[test]
+fn anti_atasco_desvia_y_converge_en_destino_lejano() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            vel_max: 205,
+            agilidad: 1024,
+            radio: 220,
+            perseguir: Some(Objetivo::Fijo("presa".into())),
+            ..Cuerpo::nuevo()
+        },
+    );
+    // Un anclado en la recta exacta al destino lejano: sin mapa no hay
+    // ruta de campo que lo rodee y el steering empuja de frente.
+    mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "bloqueo",
+        Cuerpo {
+            anclado: true,
+            radio: 300,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let presa = mundo.engendrar_def(
+        Pos::centro_celda(20, 1),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            anclado: true,
+            radio: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut desvio_perpendicular = false;
+    let mut desvio_activo_en_perpendicular = false;
+    let mut intentos = 0;
+    for _ in 0..600 {
+        mundo.paso(&[]);
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == cazador)
+            .expect("cazador vivo");
+        intentos = intentos.max(e.memoria.atasco.intentos);
+        if e.memoria.atasco.desvio_ticks > 0 && e.vel.1.abs() >= 50 {
+            desvio_activo_en_perpendicular = true;
+        }
+        if (e.pos.celda().1 - 1).abs() >= 2 {
+            desvio_perpendicular = true;
+        }
+    }
+    let caz = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo");
+    let presa_pos = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == presa)
+        .expect("presa viva")
+        .pos;
+    let dx = (caz.pos.x - presa_pos.x) as i64;
+    let dy = (caz.pos.y - presa_pos.y) as i64;
+    let dist = isqrt(dx * dx + dy * dy);
+    assert!(
+        intentos >= 1,
+        "el atasco en destino lejano dispara el anti-atasco"
+    );
+    assert!(
+        desvio_activo_en_perpendicular,
+        "durante el desvío la velocidad sale en perpendicular al destino: {:?}",
+        caz.vel
+    );
+    assert!(
+        desvio_perpendicular,
+        "el desvío saca al cazador de la fila del bloqueo: {:?}",
+        caz.pos
+    );
+    assert!(
+        dist <= 2 * 1024,
+        "tras el desvío vuelve a converger al destino lejano: dist={dist} pos={:?}",
+        caz.pos
+    );
+}
+
+#[test]
+fn anti_atasco_se_reinicia_al_cambiar_destino_lejano() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            vel_max: 205,
+            agilidad: 1024,
+            radio: 220,
+            perseguir: Some(Objetivo::Fijo("presa".into())),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "bloqueo",
+        Cuerpo {
+            anclado: true,
+            radio: 300,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let presa = mundo.engendrar_def(
+        Pos::centro_celda(20, 1),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            anclado: true,
+            radio: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut en_desvio = false;
+    for _ in 0..100 {
+        mundo.paso(&[]);
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == cazador)
+            .expect("cazador vivo");
+        if e.memoria.atasco.desvio_ticks > 0 {
+            en_desvio = true;
+            break;
+        }
+    }
+    assert!(en_desvio, "el cazador entra en desvío contra el bloqueo");
+    let antes = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo")
+        .memoria
+        .atasco;
+
+    // Destino lejano B a distancia parecida al A: no debe heredar el
+    // desvío ni los ticks sin progreso del destino anterior.
+    let idx_presa = mundo
+        .entidades()
+        .iter()
+        .position(|entidad| entidad.id == presa)
+        .expect("presa viva");
+    mundo.entidades[idx_presa].pos = Pos::centro_celda(20, 2);
+    mundo.paso(&[]);
+    let despues = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo")
+        .memoria
+        .atasco;
+    assert_eq!(
+        despues.destino,
+        Some((mundo.entidades[idx_presa].pos.x, mundo.entidades[idx_presa].pos.y)),
+        "el atasco sigue al destino nuevo"
+    );
+    assert_eq!(despues.desvio_ticks, 0, "no hereda el desvío de A");
+    assert_eq!(
+        despues.ticks_sin_progreso, 0,
+        "no hereda ticks sin progreso de A"
+    );
+    assert_eq!(
+        despues.intentos, antes.intentos,
+        "un destino nuevo no inicia un intento de desvío por sí solo"
+    );
+}
+
+#[test]
+fn anti_atasco_no_se_cancela_con_blanco_movil_lento() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            vel_max: 205,
+            agilidad: 1024,
+            radio: 220,
+            perseguir: Some(Objetivo::Fijo("presa".into())),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "bloqueo",
+        Cuerpo {
+            anclado: true,
+            radio: 300,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let presa = mundo.engendrar_def(
+        Pos::centro_celda(20, 1),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            anclado: true,
+            radio: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let idx_presa = mundo
+        .entidades()
+        .iter()
+        .position(|entidad| entidad.id == presa)
+        .expect("presa viva");
+    let mut intentos = 0;
+    let mut desvio_perpendicular = false;
+    let mut salio_de_fila = false;
+    // Blanco móvil que avanza 1 subunidad por tick: el destino exacto
+    // cambia cada tick, pero sigue siendo el mismo blanco.
+    for _ in 0..150 {
+        mundo.entidades[idx_presa].pos.x += 1;
+        mundo.paso(&[]);
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == cazador)
+            .expect("cazador vivo");
+        intentos = intentos.max(e.memoria.atasco.intentos);
+        if e.memoria.atasco.desvio_ticks > 0 && e.vel.1.abs() >= 50 {
+            desvio_perpendicular = true;
+        }
+        if (e.pos.celda().1 - 1).abs() >= 2 {
+            salio_de_fila = true;
+        }
+    }
+    let caz = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo");
+    let presa_pos = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == presa)
+        .expect("presa viva")
+        .pos;
+    assert!(
+        intentos >= 1,
+        "el anti-atasco se activa aunque el blanco se mueva 1 subunidad por tick"
+    );
+    assert!(
+        desvio_perpendicular,
+        "el desvío perpendicular continúa con el blanco móvil: {:?}",
+        caz.vel
+    );
+    assert!(
+        salio_de_fila,
+        "el desvío saca al cazador de la fila del bloqueo: {:?}",
+        caz.pos
+    );
+    assert_eq!(
+        caz.memoria.atasco.destino,
+        Some((presa_pos.x, presa_pos.y)),
+        "el seguimiento del destino acompaña al blanco móvil"
+    );
+}

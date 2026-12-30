@@ -1776,6 +1776,7 @@ impl Mundo {
                 casa: Some(pos),
                 intencion: Intencion::Quieto,
                 ticks_sin_ver: 0,
+                atasco: Atasco::default(),
             },
             percepcion: cuerpo.percepcion,
             reacciones: cuerpo.reacciones,
