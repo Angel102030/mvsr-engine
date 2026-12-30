@@ -19,3 +19,5 @@ jobs:
         run: cargo test --workspace --locked
       - name: example
         run: cargo run -q -p motor-reloj --example simular_lab -- lab_dominios_mvsr 20
+      - name: benchmarks-compile
+        run: cargo build --release --locked -p motor-reloj --example benchmarks

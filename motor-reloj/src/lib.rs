@@ -27,7 +27,8 @@ pub use efectos::{Effect, FinEstado};
 pub use agencia::{Audiencia, Oferta, TargetRef, digest as digest_foto};
 pub use mundo::{
     AplicaGlobal, AtaqueDef, Banda, BandasConfig, CapaDef, CasillaRuntime, Colision,
-    CondicionReaccion, ContenedorDef, ModificadorGlobal,
+    CondicionReaccion, ContenedorDef, EfectoDef, EfectoOp, FalloffArea, ImpactoArea,
+    ModificadorGlobal, RadioSinLos,
     Cuerpo, Entidad, Estadisticas, HpAlTransformar, Id,
     Intencion, Memoria,
     Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, PoliticaBlanco, Proyectil,
