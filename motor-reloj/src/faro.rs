@@ -192,6 +192,9 @@ struct TorretaJson {
     /// Fuego automático encendido; default true.
     #[serde(default = "auto_por_defecto")]
     auto: bool,
+    /// Apuntado predictivo opt-in (solo ataque de proyectil); default false.
+    #[serde(default)]
+    predecir: bool,
     /// Retorno al reposo tras perder el lock (opcional, apagado por
     /// defecto): `{ "tras_ticks": N }` — al superar N ticks seguidos
     /// sin lock válido (el primero sin lock cuenta 1; `0` retorna en
@@ -3220,6 +3223,14 @@ fn armar_torretas(
         if let Some(a) = &j.ataque {
             validar_ataque(id_juego, &qué, a, plantillas, spawn_names, vars_casilla)?;
         }
+        if j.predecir {
+            ensure!(
+                j.ataque.as_ref().is_some_and(|a| {
+                    a.tipo == crate::mundo::TipoAtaque::Proyectil
+                }),
+                "{qué}: `predecir: true` exige un `ataque` de tipo proyectil"
+            );
+        }
         if let Some(objetivo) = &j.objetivo {
             validar_objetivo(
                 id_juego,
@@ -3262,6 +3273,7 @@ fn armar_torretas(
             lock: None,
             cuando: j.cuando,
             auto: j.auto,
+            predecir: j.predecir,
             origen: None,
             retorno: j.retorno.map(|r| r.tras_ticks),
             manual_rumbo: None,
@@ -5648,6 +5660,7 @@ mod pruebas {
                 auto: true,
                 retorno: None,
                 descanso: None,
+                predecir: false,
             }],
             &plantillas(&["piedra"]),
             &spawn_names(),
@@ -5663,9 +5676,102 @@ mod pruebas {
     }
 
     #[test]
+    fn el_faro_rechaza_predecir_fuera_de_ataque_proyectil() {
+        let base = || TorretaJson {
+            offset: [0, 0],
+            giro: 0,
+            arco: None,
+            canon: 0,
+            ataque: None,
+            objetivo: None,
+            cuando: None,
+            auto: true,
+            predecir: true,
+            retorno: None,
+            descanso: None,
+        };
+        let mut sin_ataque = base();
+        sin_ataque.ataque = None;
+        let error = armar_torretas(
+            "lab",
+            "tanque",
+            vec![sin_ataque],
+            &plantillas(&["piedra"]),
+            &spawn_names(),
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashSet::new(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("predecir"), "{error}");
+
+        let instantaneo: crate::mundo::AtaqueDef = serde_json::from_value(serde_json::json!({
+            "id": "puno",
+            "tipo": "instantaneo",
+            "alcance": 1024,
+            "cadencia": 5,
+            "danio": 1,
+            "colision": "todo"
+        }))
+        .unwrap();
+        let mut con_instantaneo = base();
+        con_instantaneo.ataque = Some(instantaneo.clone());
+        let error = armar_torretas(
+            "lab",
+            "tanque",
+            vec![con_instantaneo],
+            &plantillas(&["piedra"]),
+            &spawn_names(),
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashSet::new(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("predecir"), "{error}");
+
+        let mut instantaneo_sin_flag = base();
+        instantaneo_sin_flag.predecir = false;
+        instantaneo_sin_flag.ataque = Some(instantaneo);
+        armar_torretas(
+            "lab",
+            "tanque",
+            vec![instantaneo_sin_flag],
+            &plantillas(&["piedra"]),
+            &spawn_names(),
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashSet::new(),
+        )
+        .expect("false conserva válido el ataque instantáneo");
+
+        let proyectil: crate::mundo::AtaqueDef = serde_json::from_value(serde_json::json!({
+            "id": "tiro",
+            "tipo": "proyectil",
+            "alcance": 1024,
+            "cadencia": 5,
+            "proyectil": "piedra"
+        }))
+        .unwrap();
+        let mut con_proyectil = base();
+        con_proyectil.ataque = Some(proyectil);
+        let torretas = armar_torretas(
+            "lab",
+            "tanque",
+            vec![con_proyectil],
+            &plantillas(&["piedra"]),
+            &spawn_names(),
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashSet::new(),
+        )
+        .unwrap();
+        assert!(torretas[0].predecir, "el flag viaja a la torreta armada");
+    }
+
+    #[test]
     fn el_faro_rechaza_def_dura_invalida() {
         let casos = [
-            ("giro", TorretaJson { offset: [0, 0], giro: 2000, arco: None, canon: 0, ataque: None, objetivo: None, cuando: None, auto: true, retorno: None, descanso: None }),
+            ("giro", TorretaJson { offset: [0, 0], giro: 2000, arco: None, canon: 0, ataque: None, objetivo: None, cuando: None, auto: true, retorno: None, descanso: None , predecir: false }),
             (
                 "apertura",
                 TorretaJson {
@@ -5679,9 +5785,10 @@ mod pruebas {
                     auto: true,
                     retorno: None,
                     descanso: None,
+                    predecir: false,
                 },
             ),
-            ("canon", TorretaJson { offset: [0, 0], giro: 0, arco: None, canon: -8, ataque: None, objetivo: None, cuando: None, auto: true, retorno: None, descanso: None }),
+            ("canon", TorretaJson { offset: [0, 0], giro: 0, arco: None, canon: -8, ataque: None, objetivo: None, cuando: None, auto: true, retorno: None, descanso: None , predecir: false }),
             (
                 "plantilla",
                 TorretaJson {
@@ -5720,6 +5827,7 @@ mod pruebas {
                     auto: true,
                     retorno: None,
                     descanso: None,
+                    predecir: false,
                 },
             ),
         ];
@@ -8155,6 +8263,14 @@ mod pruebas {
         let torreta = &schema["$defs"]["torreta"]["properties"];
         assert!(torreta["cuando"].is_object(), "la guarda es de la torreta");
         assert!(torreta["auto"].is_object(), "el auto es de la torreta");
+        assert!(
+            torreta["predecir"].is_object(),
+            "el apuntado predictivo opt-in es de la torreta"
+        );
+        assert!(
+            schema["$defs"]["torreta"]["allOf"].is_array(),
+            "`predecir: true` queda acotado a ataques de proyectil en el schema"
+        );
         assert!(
             torreta["ataque"]["properties"].get("cuando").is_none(),
             "la guarda no va dentro de `ataque`"

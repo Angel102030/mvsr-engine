@@ -2298,6 +2298,7 @@ impl Mundo {
                         descanso_def,
                         descanso_dir_snap,
                         descanso_pausa_snap,
+                        predecir_tiro,
                     ) = {
                         let p = &self.entidades[i].torretas[idx];
                         (
@@ -2315,6 +2316,7 @@ impl Mundo {
                             p.descanso,
                             p.descanso_dir,
                             p.descanso_pausa,
+                            p.predecir,
                         )
                     };
                     let manual_vigente = manual_rumbo.is_some() && manual_ticks > 0;
@@ -2731,6 +2733,7 @@ impl Mundo {
                                             ataque,
                                             blanco,
                                             vel_def,
+                                            predecir_tiro,
                                         )
                                     })
                                     .unwrap_or(rumbo_tiro);

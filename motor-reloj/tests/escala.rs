@@ -109,6 +109,7 @@ fn torreta(offset: (i32, i32), canon: i32, ataque: AtaqueDef, en: &[&str]) -> To
         descanso: None,
         descanso_dir: 0,
         descanso_pausa: 0,
+        predecir: false,
     }
 }
 

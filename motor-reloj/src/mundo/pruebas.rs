@@ -1044,6 +1044,7 @@ fn el_disparo_manual_no_lo_pisa_la_ia_de_la_torreta() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..crate::Cuerpo::nuevo()
         },
@@ -2055,6 +2056,7 @@ fn torreta_de_prueba() -> Torreta {
         cargando: false,
 
         carga: 0,
+        predecir: false,
     }
 }
 
@@ -3872,6 +3874,7 @@ fn el_quieto_con_objetivo_dispara_plantado() {
                 ticks_sin_lock: 0,
                 cargando: false,
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -6715,6 +6718,7 @@ fn la_torreta_apunta_al_intercepto_del_blanco_que_cruza() {
                 manual_rumbo: None,
                 manual_ticks: 0,
                 ticks_sin_lock: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -6837,6 +6841,7 @@ fn el_misil_guiado_vira_hacia_el_intercepto_y_pega() {
                 manual_rumbo: None,
                 manual_ticks: 0,
                 ticks_sin_lock: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -7506,6 +7511,7 @@ fn disparo_en_ruta(colision: Colision, objetivo: Option<crate::mundo::Objetivo>)
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -7720,6 +7726,7 @@ fn misil_guiado_vira_y_choca_con_su_target() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -7834,6 +7841,7 @@ fn misil_guiado_no_choca_con_terceros_en_el_camino() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -7973,6 +7981,7 @@ fn el_disparo_manual_hereda_la_presa_del_punto() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -8089,6 +8098,7 @@ fn punto_ia_dispara_y_la_bala_lleva_el_target() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -8191,6 +8201,7 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -8291,6 +8302,7 @@ fn punto_con_arco_trasero_no_dispara_al_frente_y_topea_el_cañon() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -8403,6 +8415,7 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 },
                 Torreta {
                     offset: (1024, 0),
@@ -8459,6 +8472,7 @@ fn dos_puntos_del_mismo_cuerpo_reparten_presas() {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 },
             ],
             ..Cuerpo::nuevo()
@@ -8572,6 +8586,7 @@ fn punto_suelta_lock_cuando_la_presa_sale_del_rango() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -8684,6 +8699,7 @@ fn punto_ignora_lo_que_no_esta_en_la_whitelist() {
                 cargando: false,
 
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -9117,6 +9133,7 @@ fn punto_dispara_con_el_rumbo_del_cañon_y_offset_rotado() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -9201,6 +9218,7 @@ fn punto_bala_vel_cero_sobre_dueño_no_daña_ni_muere() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -9282,6 +9300,7 @@ fn punto_bala_le_pega_al_vecino_no_al_dueño() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -9339,6 +9358,7 @@ fn cañon_fijo_al_casco_hereda_su_giro_y_el_cooldown_decae() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -9491,6 +9511,7 @@ fn cobertura_de_arco_gira_el_casco_sin_parar() {
                 ticks_sin_lock: 0,
                 cargando: false,
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -9825,6 +9846,7 @@ fn mundo_torreta_objetivo(retorno: Option<u32>) -> Mundo {
                 descanso: None,
                 descanso_dir: 0,
                 descanso_pausa: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -10447,6 +10469,7 @@ fn pasajero_no_es_blanco_ni_recibe_dano_directo() {
                 ticks_sin_lock: 0,
                 cargando: false,
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -10722,6 +10745,7 @@ fn disparo_con_indice_o_plantilla_invalida_se_ignora() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -11342,6 +11366,7 @@ fn proyectil_con_friccion_comparte_la_inercia_del_cuerpo() {
 
                     carga: 0,
                     cargando: false,
+                    predecir: false,
                 }],
                 ..Cuerpo::nuevo()
             },
@@ -11432,6 +11457,7 @@ fn el_dano_deja_amenaza_en_la_memoria_de_la_victima() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -11583,6 +11609,7 @@ fn el_dano_dispara_la_reaccion_de_huida() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -11934,6 +11961,7 @@ fn el_arma_de_un_agente_con_reacciones_solo_dispara_en_perseguir() {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..Cuerpo::nuevo()
             },
@@ -12320,6 +12348,7 @@ fn la_amenaza_fuera_de_radio_no_dispara_la_reaccion() {
 
                 carga: 0,
                 cargando: false,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -14807,6 +14836,7 @@ fn objetivo_fijo_fuera_de_rango_no_dispara() {
                 ticks_sin_lock: 0,
                 cargando: false,
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -14926,6 +14956,7 @@ fn el_proyectil_salta_cuerpos_fuera_de_su_dominio() {
                 ticks_sin_lock: 0,
                 cargando: false,
                 carga: 0,
+                predecir: false,
             }],
             ..Cuerpo::nuevo()
         },
@@ -15361,6 +15392,7 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
                 manual_rumbo: None,
                 manual_ticks: 0,
                 ticks_sin_lock: 0,
+                predecir: false,
             }],
             hp: Some(10),
             ..Cuerpo::nuevo()
@@ -15824,6 +15856,7 @@ fn el_disparo_manual_con_torreta_tambien_suma_calor() {
             manual_rumbo: None,
             manual_ticks: 0,
             ticks_sin_lock: 0,
+            predecir: false,
         }],
         ..Cuerpo::nuevo()
     };
@@ -15935,6 +15968,7 @@ fn el_instantaneo_manual_por_orden_tambien_suma_calor() {
             manual_rumbo: None,
             manual_ticks: 0,
             ticks_sin_lock: 0,
+            predecir: false,
         }],
         ..Cuerpo::nuevo()
     };
@@ -16216,6 +16250,7 @@ fn torreta_auto() -> Torreta {
         ticks_sin_lock: 0,
         cargando: false,
         carga: 0,
+        predecir: false,
     }
 }
 
@@ -16623,6 +16658,7 @@ fn torreta_bando(politica: PoliticaBlanco, objetivo: Option<Objetivo>) -> Torret
         manual_rumbo: None,
         manual_ticks: 0,
         ticks_sin_lock: 0,
+        predecir: false,
     }
 }
 
@@ -23582,5 +23618,121 @@ fn detona_al_impactar_en_muro_respeta_bloqueo_con_radio_cero() {
         !mundo.mapa().expect("mapa").es_solida(cx, cy),
         "el centro de detonación queda en la última celda libre antes del muro: {:?}",
         explosiones[0]
+    );
+}
+
+#[test]
+fn predecir_impacto_cubre_casos_borde_y_enteros() {
+    let o = Pos::new(0, 0);
+    // Blanco inmóvil: devuelve su posición actual.
+    assert_eq!(
+        predecir_impacto(o, 1000, Pos::new(500, 300), (0, 0)),
+        Some(Pos::new(500, 300))
+    );
+    // Velocidad de proyectil no positiva: None (incluso con blanco inmóvil).
+    assert_eq!(predecir_impacto(o, 0, Pos::new(500, 300), (0, 0)), None);
+    assert_eq!(predecir_impacto(o, -10, Pos::new(500, 300), (0, 0)), None);
+    // Perpendicular: t=1.25 (3-4-5), intercepto exacto (1000, 750).
+    assert_eq!(
+        predecir_impacto(o, 1000, Pos::new(1000, 0), (0, 600)),
+        Some(Pos::new(1000, 750))
+    );
+    // Blanco más rápido alejándose: sin raíz positiva.
+    assert_eq!(
+        predecir_impacto(o, 1000, Pos::new(1000, 0), (2000, 0)),
+        None
+    );
+    // Caso lineal degenerado a == 0 (misma rapidez): t = 1.
+    assert_eq!(
+        predecir_impacto(o, 100, Pos::new(200, 0), (-100, 0)),
+        Some(Pos::new(100, 0))
+    );
+    assert_eq!(
+        predecir_impacto(o, 100, Pos::new(200, 0), (100, 0)),
+        None
+    );
+    // Coordenadas y velocidades grandes sin desbordamiento.
+    let pred = predecir_impacto(
+        Pos::new(-1_000_000_000, -500_000_000),
+        1_000_000_000,
+        Pos::new(1_000_000_000, 500_000_000),
+        (0, 1_000_000),
+    )
+    .expect("intercepto con coordenadas grandes");
+    assert_eq!(pred.x, 1_000_000_000);
+    assert!(pred.y > 500_000_000);
+    // Extremos de i32 en coordenadas y velocidades: no desborda ni entra en pánico.
+    assert_eq!(
+        predecir_impacto(
+            Pos::new(i32::MIN, i32::MIN),
+            i32::MAX,
+            Pos::new(i32::MAX, i32::MAX),
+            (i32::MAX, i32::MIN),
+        ),
+        None
+    );
+}
+
+fn correr_torreta_predictiva(predecir: bool) -> Option<i32> {
+    let mut plantilla = proyectil_bando("bala", 20, 10, None);
+    plantilla.vel = 200;
+    plantilla.radio = 16;
+    let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla]);
+    let mut torreta = torreta_de_prueba();
+    let mut ataque = torreta.ataque.take().expect("ataque de prueba");
+    ataque.tipo = TipoAtaque::Proyectil;
+    ataque.proyectil = Some("bala".into());
+    ataque.alcance = 8192;
+    ataque.cadencia = 100;
+    ataque.danio = 0;
+    torreta.ataque = Some(ataque);
+    torreta.predecir = predecir;
+    mundo.engendrar_def(
+        Pos::new(512, 512),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            torretas: vec![torreta],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let blanco = mundo.engendrar_def(
+        Pos::new(512 + 2000, 512),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            radio: 64,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let idx = mundo
+        .entidades
+        .iter()
+        .position(|e| e.id == blanco)
+        .expect("blanco");
+    mundo.entidades[idx].vel = (0, 120);
+    for _ in 0..20 {
+        mundo.paso(&[]);
+    }
+    mundo
+        .entidades
+        .iter()
+        .find(|e| e.id == blanco)
+        .and_then(|e| e.hp)
+}
+
+#[test]
+fn torreta_predictiva_opt_in_acierta_a_blanco_en_movimiento() {
+    assert_eq!(
+        correr_torreta_predictiva(false),
+        Some(100),
+        "sin `predecir` conserva la predicción lineal histórica y falla el cruce"
+    );
+    assert_eq!(
+        correr_torreta_predictiva(true),
+        Some(90),
+        "con `predecir` usa el intercepto cuadrático y acierta"
     );
 }

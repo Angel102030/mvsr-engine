@@ -112,6 +112,7 @@ fn torreta(
         descanso: None,
         descanso_dir: 0,
         descanso_pausa: 0,
+        predecir: false,
     }
 }
 

@@ -2929,6 +2929,7 @@ mod tests {
             cargando: false,
 
             carga: 0,
+            predecir: false,
         }
 }
 
@@ -3221,6 +3222,7 @@ mod tests {
 
     carga: 0,
     cargando: false,
+                    predecir: false,
 }],
                 ..crate::mundo::Cuerpo::nuevo()
             },
@@ -3336,6 +3338,7 @@ mod tests {
     cargando: false,
 
     carga: 0,
+                    predecir: false,
 }],
                 ..crate::mundo::Cuerpo::nuevo()
             },
@@ -3584,6 +3587,7 @@ mod tests {
     cargando: false,
 
     carga: 0,
+                        predecir: false,
 }],
                     ..crate::Cuerpo::nuevo()
                 },
@@ -4055,6 +4059,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -4117,6 +4122,7 @@ mod tests {
 
     carga: 0,
     cargando: false,
+                    predecir: false,
 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -5091,6 +5097,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -5256,6 +5263,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -5434,6 +5442,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -5658,6 +5667,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -5757,6 +5767,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -6087,6 +6098,7 @@ mod tests {
     cargando: false,
 
     carga: 0,
+                    predecir: false,
 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -6163,6 +6175,7 @@ mod tests {
                     cargando: false,
 
                     carga: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -7889,6 +7902,7 @@ mod tests_ejes_bloqueo {
             ticks_sin_lock: 0,
             cargando: false,
             carga: 0,
+            predecir: false,
         }
     }
 
