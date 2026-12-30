@@ -23674,6 +23674,10 @@ fn predecir_impacto_cubre_casos_borde_y_enteros() {
 }
 
 fn correr_torreta_predictiva(predecir: bool) -> Option<i32> {
+    correr_torreta_predictiva_con(predecir, 0)
+}
+
+fn correr_torreta_predictiva_con(predecir: bool, canon: i32) -> Option<i32> {
     let mut plantilla = proyectil_bando("bala", 20, 10, None);
     plantilla.vel = 200;
     plantilla.radio = 16;
@@ -23687,6 +23691,7 @@ fn correr_torreta_predictiva(predecir: bool) -> Option<i32> {
     ataque.danio = 0;
     torreta.ataque = Some(ataque);
     torreta.predecir = predecir;
+    torreta.canon = canon;
     mundo.engendrar_def(
         Pos::new(512, 512),
         (0, 0),
@@ -23734,5 +23739,154 @@ fn torreta_predictiva_opt_in_acierta_a_blanco_en_movimiento() {
         correr_torreta_predictiva(true),
         Some(90),
         "con `predecir` usa el intercepto cuadrático y acierta"
+    );
+}
+
+#[test]
+fn torreta_predictiva_con_canon_512_supera_al_apuntado_lineal() {
+    let correr = |predecir: bool| -> Option<i32> {
+        let mut plantilla = proyectil_bando("bala", 50, 10, None);
+        plantilla.vel = 300;
+        plantilla.radio = 16;
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla]);
+        let mut torreta = torreta_de_prueba();
+        let mut ataque = torreta.ataque.take().expect("ataque de prueba");
+        ataque.tipo = TipoAtaque::Proyectil;
+        ataque.proyectil = Some("bala".into());
+        ataque.alcance = 32768;
+        ataque.cadencia = 1000;
+        ataque.danio = 0;
+        torreta.ataque = Some(ataque);
+        torreta.predecir = predecir;
+        torreta.canon = 512;
+        mundo.engendrar_def(
+            Pos::new(512, 512),
+            (0, 0),
+            "tirador",
+            Cuerpo {
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let blanco = mundo.engendrar_def(
+            Pos::new(512 + 4000, 512),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                hp: Some(100),
+                hp_max: Some(100),
+                radio: 64,
+                ..Cuerpo::nuevo()
+            },
+        );
+        let idx = mundo
+            .entidades
+            .iter()
+            .position(|e| e.id == blanco)
+            .expect("blanco");
+        mundo.entidades[idx].vel = (0, 200);
+        for _ in 0..40 {
+            mundo.paso(&[]);
+        }
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == blanco)
+            .and_then(|e| e.hp)
+    };
+    assert_eq!(
+        correr(false),
+        Some(100),
+        "el apuntado lineal desde el pivote falla con canon 512"
+    );
+    assert_eq!(
+        correr(true),
+        Some(90),
+        "`predecir` descuenta canon y acierta al blanco móvil"
+    );
+}
+
+#[test]
+fn torreta_predictiva_con_punto_llegada_adelanta_destino_y_explosion() {
+    let area = ImpactoArea {
+        radio: 512,
+        danio: 10,
+        celdas: None,
+        falloff: None,
+        dominios_ataque: None,
+        politica_blanco: None,
+        efectos: Vec::new(),
+        bloquea: false,
+        empuje_blanco: 0,
+        detona_al_impactar: false,
+    };
+    let mut bomba = proyectil_bando("bomba", 50, 0, Some(area));
+    bomba.vel = 200;
+    bomba.radio = 16;
+    bomba.colision = Colision::Ninguna;
+    bomba.punto_llegada = true;
+    let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![bomba]);
+    let mut torreta = torreta_de_prueba();
+    let mut ataque = torreta.ataque.take().expect("ataque de prueba");
+    ataque.id = "bomba".into();
+    ataque.tipo = TipoAtaque::Proyectil;
+    ataque.proyectil = Some("bomba".into());
+    ataque.alcance = 16384;
+    ataque.cadencia = 100;
+    ataque.danio = 0;
+    torreta.ataque = Some(ataque);
+    torreta.predecir = true;
+    mundo.engendrar_def(
+        Pos::new(512, 512),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            bando: Some("azul".into()),
+            torretas: vec![torreta],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let blanco = mundo.engendrar_def(
+        Pos::new(512 + 2000, 512),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            bando: Some("rojo".into()),
+            hp: Some(100),
+            hp_max: Some(100),
+            radio: 64,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let idx = mundo
+        .entidades
+        .iter()
+        .position(|e| e.id == blanco)
+        .expect("blanco");
+    mundo.entidades[idx].vel = (0, 120);
+    let mut destino = None;
+    for _ in 0..30 {
+        if mundo.proyectiles().is_empty() && mundo.tick > 0 {
+            break;
+        }
+        mundo.paso(&[]);
+        if destino.is_none() {
+            destino = mundo.proyectiles().first().and_then(|p| p.destino);
+        }
+    }
+    let destino = destino.expect("el tiro a punto guarda su destino al nacer");
+    assert!(
+        destino.y > 512 + 1000,
+        "el destino se adelanta al blanco en movimiento: {destino:?}"
+    );
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == blanco)
+        .and_then(|e| e.hp);
+    assert_eq!(
+        hp,
+        Some(90),
+        "la explosión en el destino adelantado alcanza al blanco en movimiento"
     );
 }

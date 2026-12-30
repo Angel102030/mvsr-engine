@@ -1733,11 +1733,15 @@ pub(super) fn magnitud_con_herencia(
 /// desplazaba el deseo fuera del arco al moverse (y bloqueaba el tiro).
 /// `vel_def` es la velocidad de la plantilla ya resuelta por el
 /// llamador: evita buscar la plantilla por id en cada apuntado.
-/// Con `predecir` (opt-in de la torreta) usa `predecir_impacto`
-/// (cuadrática exacta) y cae a la posición actual si no hay intercepto;
-/// sin la bandera conserva la predicción lineal histórica.
+/// Con `predecir` (opt-in de la torreta) usa la cuadrática exacta
+/// (`predecir_impacto_con_canon`) descontando `canon` del recorrido de
+/// vuelo y cae a la posición actual si no hay intercepto; sin la bandera
+/// conserva la predicción lineal histórica desde el pivote. La
+/// predicción asume velocidad constante del blanco y del proyectil (sin
+/// `acel`, `fric` ni `hereda_velocidad`).
 pub(super) fn rumbo_hacia_blanco(
     origen: Pos,
+    canon: i32,
     ataque: &AtaqueDef,
     objetivo: &Entidad,
     vel_def: Option<i32>,
@@ -1749,7 +1753,13 @@ pub(super) fn rumbo_hacia_blanco(
         && let Some(vel_def) = vel_def.filter(|v| *v > 0)
     {
         if predecir {
-            return match predecir_impacto(origen, vel_def, objetivo.pos, objetivo.vel) {
+            return match predecir_impacto_con_canon(
+                origen,
+                canon,
+                vel_def,
+                objetivo.pos,
+                objetivo.vel,
+            ) {
                 Some(pos) => rumbo::angulo(
                     pos.x as i64 - origen.x as i64,
                     pos.y as i64 - origen.y as i64,
@@ -1891,7 +1901,14 @@ impl Mundo {
             .and_then(|pid| self.plantillas_proy.iter().find(|p| &p.id == pid))
             .map(|p| p.vel);
         let pivote = Pos::new(actor_e.pos.x, actor_e.pos.y);
-        let deseo = rumbo_hacia_blanco(pivote, &ataque, obj, vel_def, torreta.predecir);
+        let deseo = rumbo_hacia_blanco(
+            pivote,
+            torreta.canon,
+            &ataque,
+            obj,
+            vel_def,
+            torreta.predecir,
+        );
         if let Some((centro, apertura)) = torreta.arco {
             let base = (actor_e.rumbo + centro).rem_euclid(rumbo::VUELTA);
             if rumbo::diferencia(base, deseo).abs() > apertura / 2 {

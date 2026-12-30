@@ -2730,6 +2730,7 @@ impl Mundo {
                                             .map(|p| p.vel);
                                         rumbo_hacia_blanco(
                                             Pos::new(pos_x, pos_y),
+                                            canon,
                                             ataque,
                                             blanco,
                                             vel_def,
@@ -3417,15 +3418,28 @@ impl Mundo {
                 punto.canon,
             );
             // Punto de llegada: con blanco fijado por la IA es
-            // ese blanco (posición ya predicha al apuntar); sin él
-            // (orden manual a rumbo) cae a alcance de la torreta
-            // sobre el rumbo de salida — sin alcance declarado, a
-            // `vel × ttl` del nacimiento. La dispersión desplaza el
-            // punto y la de velocidad la magnitud inicial.
+            // ese blanco (o su intercepto exacto si la torreta tiene
+            // `predecir`, cayendo a la posición actual sin solución);
+            // sin él (orden manual a rumbo) cae a alcance de la
+            // torreta sobre el rumbo de salida — sin alcance
+            // declarado, a `vel × ttl` del nacimiento. La dispersión
+            // desplaza el punto y la de velocidad la magnitud inicial.
             let escala = escala_para(origen, &plantilla);
             let destino_punto = if plantilla.punto_llegada {
                 let crudo = match blanco {
-                    Some(blanco) => blanco,
+                    Some(blanco) => {
+                        if punto.predecir {
+                            let vel_blanco = target
+                                .and_then(|tid| self.indice_por_id(tid))
+                                .and_then(|idx| self.entidades.get(idx))
+                                .map(|e| e.vel)
+                                .unwrap_or((0, 0));
+                            predecir_impacto(pos, plantilla.vel, blanco, vel_blanco)
+                                .unwrap_or(blanco)
+                        } else {
+                            blanco
+                        }
+                    }
                     None => {
                         // Orden manual dirigida: la magnitud de su vector
                         // es la distancia al punto buscado (tope: el

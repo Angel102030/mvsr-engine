@@ -370,12 +370,19 @@ y solo los saves v≤23 lo migran al cargar:
   para ataques de proyectil. Con `true`, la torreta usa la función
   pública `predecir_impacto(origen, vel_proyectil, blanco_pos,
   blanco_vel) -> Option<Pos>` (reexportada por `motor_reloj`; cuadrática
-  entera de intercepto, sin flotantes) y cae a la posición actual del
+  entera de intercepto, sin flotantes) desde la boca del cañón
+  (descontando `canon` del recorrido) y cae a la posición actual del
   blanco si no hay solución; con `false` conserva la predicción lineal
   histórica (misma fórmula que antes, sin cambio de digest). El faro
   rechaza `predecir: true` si falta el ataque o si no es de tipo
-  `proyectil`. Viaja en save v76 (`TorretaGuardada.predecir`) y se
-  rehidrata de la def fresca al cargar sobre manifiesto.
+  `proyectil`. La predicción asume velocidad constante del blanco y del
+  proyectil: no modela `acel`, `fric` ni `hereda_velocidad`; las
+  torretas emitidas desde ítems equipados usan `predecir: false` por
+  ahora. En proyectiles con `punto_llegada`, `predecir: true` fija
+  `destino` al punto devuelto por `predecir_impacto` (si devuelve
+  `None`, a la posición actual del blanco). Viaja en save v76
+  (`TorretaGuardada.predecir`) y se rehidrata de la def fresca al
+  cargar sobre manifiesto.
 - `retorno` (opcional, apagado por defecto): `{ "tras_ticks": N }` en
   la torreta — al superar N ticks seguidos sin lock válido (solo
   torretas con `objetivo` y auto; `N=0` retorna en el primer tick sin
@@ -1213,9 +1220,12 @@ torreta **anticipan** (predict): apuntan al intercepto predicho
 (posición del blanco + su velocidad × distancia ÷ velocidad tope del
 proyectil) en vez de a su posición actual — solo con proyectiles; un
 ataque instantáneo apunta al centro, sin vuelo que anticipar. Con
-`predecir: true` en la torreta el apuntado resuelve la cuadrática de
-intercepto con `predecir_impacto` (enteros, sin flotantes); el default
-`false` conserva la aproximación lineal histórica.
+`predecir: true` en la torreta el apuntado resuelve la misma cuadrática
+entera de intercepto que `predecir_impacto` (sin flotantes) desde la
+boca del cañón, descontando `canon`; el default `false` conserva la
+aproximación lineal histórica. La predicción asume velocidad constante
+(sin `acel`, `fric` ni `hereda_velocidad`), y las torretas de ítems
+equipados usan `predecir: false` por ahora.
 
 **Apuntado desde el pivote (2026-12-23):** la dirección al intercepto
 (`rumbo_hacia_blanco`) se mide desde el centro del casco, no desde la

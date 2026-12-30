@@ -531,9 +531,12 @@ pub struct Torreta {
     /// manual sigue disponible con el auto apagado.
     pub auto: bool,
     /// Apuntado predictivo opt-in: con `true` en un ataque de proyectil
-    /// usa `predecir_impacto` (intercepto cuadrático exacto) y cae a la
-    /// posición actual del blanco si no hay solución; `false` conserva
-    /// la predicción lineal histórica. Default `false`.
+    /// usa la cuadrática entera de intercepto descontando `canon` del
+    /// recorrido de vuelo y cae a la posición actual del blanco si no
+    /// hay solución; `false` conserva la predicción lineal histórica.
+    /// Asume velocidad constante (sin `acel`, `fric` ni
+    /// `hereda_velocidad`); las torretas emitidas desde ítems equipados
+    /// usan `false` por ahora. Default `false`.
     pub predecir: bool,
     /// `None` = torreta base del cuerpo; `Some` = la materializó un
     /// ítem equipado y muere con él.
@@ -3788,7 +3791,10 @@ fn punto_predicho(blanco: Pos, vx: i128, vy: i128, t_escalado: i128) -> Pos {
 /// impacto; `None` si no hay intercepción (velocidad de proyectil no
 /// positiva, discriminante negativo o raíces no positivas). Blanco
 /// inmóvil devuelve su posición actual. El caso lineal degenerado
-/// (`|V| == v`) se resolve sin dividir por cero.
+/// (`|V| == v`) se resuelve sin dividir por cero. Asume velocidad
+/// constante del blanco y del proyectil: no modela `acel`, `fric` ni
+/// `hereda_velocidad`. Las torretas materializadas por ítems equipados
+/// usan `predecir: false` por ahora.
 pub fn predecir_impacto(
     origen: Pos,
     vel_proyectil: i32,
@@ -3832,6 +3838,72 @@ pub fn predecir_impacto(
     let raiz_escalada = ((raiz << 16) + frac) as i128;
     let neg_p = -p * ESCALA_PREDICCION;
     let den = if a < 0 { -a } else { a };
+    let mut numerador: Option<i128> = None;
+    for n in [neg_p - raiz_escalada, neg_p + raiz_escalada] {
+        let num = if a < 0 { -n } else { n };
+        if num > 0 && numerador.is_none_or(|m| num < m) {
+            numerador = Some(num);
+        }
+    }
+    let num = numerador?;
+    let t_escalado = num / den;
+    Some(punto_predicho(blanco_pos, vx, vy, t_escalado))
+}
+
+/// Variante interna de `predecir_impacto` para apuntado con cañón
+/// adelantado: resuelve `|D + V t| = canon + v t`, asumiendo que el
+/// proyectil nace `canon` unidades delante del pivote sobre su propio
+/// rumbo de salida. Mismo contrato entero y determinista; `canon <= 0`
+/// equivale a `predecir_impacto`.
+pub(crate) fn predecir_impacto_con_canon(
+    origen: Pos,
+    canon: i32,
+    vel_proyectil: i32,
+    blanco_pos: Pos,
+    blanco_vel: (i32, i32),
+) -> Option<Pos> {
+    if canon <= 0 {
+        return predecir_impacto(origen, vel_proyectil, blanco_pos, blanco_vel);
+    }
+    if vel_proyectil <= 0 {
+        return None;
+    }
+    if blanco_vel == (0, 0) {
+        return Some(blanco_pos);
+    }
+    let dx = blanco_pos.x as i128 - origen.x as i128;
+    let dy = blanco_pos.y as i128 - origen.y as i128;
+    let vx = blanco_vel.0 as i128;
+    let vy = blanco_vel.1 as i128;
+    let s = vel_proyectil as i128;
+    let c = canon as i128;
+    let a = vx * vx + vy * vy - s * s;
+    let p = dx * vx + dy * vy - c * s;
+    let d = dx * dx + dy * dy - c * c;
+    if a == 0 {
+        if p == 0 {
+            return None;
+        }
+        let num = -d;
+        let den = 2 * p;
+        if num == 0 || (num > 0) != (den > 0) {
+            return None;
+        }
+        let t_escalado = num.abs().checked_mul(ESCALA_PREDICCION)? / den.abs();
+        return Some(punto_predicho(blanco_pos, vx, vy, t_escalado));
+    }
+    let disc4 = p.checked_mul(p)?.checked_sub(a.checked_mul(d)?)?;
+    if disc4 < 0 {
+        return None;
+    }
+    let disc4 = disc4 as u128;
+    let raiz = isqrt_u128(disc4);
+    let resto = disc4 - raiz * raiz;
+    let denom_raiz = raiz * 2 + 1;
+    let frac = (resto << 16) / denom_raiz;
+    let raiz_escalada = ((raiz << 16) + frac) as i128;
+    let neg_p = -p * ESCALA_PREDICCION;
+    let den = a.abs();
     let mut numerador: Option<i128> = None;
     for n in [neg_p - raiz_escalada, neg_p + raiz_escalada] {
         let num = if a < 0 { -n } else { n };
