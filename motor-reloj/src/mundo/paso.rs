@@ -86,6 +86,39 @@ fn aplicar_descanso_torreta(
     (base + nd).rem_euclid(vuelta)
 }
 
+/// Rebote de un proyectil en un muro: refleja el eje de aproximación
+/// a la celda sólida y conserva 3/4 de la velocidad (determinista en
+/// enteros). En una esquina elige el eje de mayor componente.
+fn velocidad_rebotada(vel: (i32, i32), prev: Pos, celda: (i32, i32)) -> (i32, i32) {
+    let (cx, cy) = celda;
+    let x0 = cx as i64 * 1024;
+    let x1 = x0 + 1024;
+    let y0 = cy as i64 * 1024;
+    let y1 = y0 + 1024;
+    let mut reflejar_x =
+        (prev.x as i64 <= x0 && vel.0 > 0) || (prev.x as i64 >= x1 && vel.0 < 0);
+    let mut reflejar_y =
+        (prev.y as i64 <= y0 && vel.1 > 0) || (prev.y as i64 >= y1 && vel.1 < 0);
+    if !reflejar_x && !reflejar_y {
+        let centro_x = x0 + 512;
+        let centro_y = y0 + 512;
+        if (prev.x as i64 - centro_x).abs() >= (prev.y as i64 - centro_y).abs() {
+            reflejar_x = true;
+        } else {
+            reflejar_y = true;
+        }
+    } else if reflejar_x && reflejar_y {
+        if vel.1.abs() > vel.0.abs() {
+            reflejar_x = false;
+        } else {
+            reflejar_y = false;
+        }
+    }
+    let vx = if reflejar_x { -vel.0 as i64 } else { vel.0 as i64 };
+    let vy = if reflejar_y { -vel.1 as i64 } else { vel.1 as i64 };
+    (sat_i32(vx * 3 / 4), sat_i32(vy * 3 / 4))
+}
+
 impl Mundo {
     /// Un tick: órdenes, steering por def, rozamiento, integración,
     /// colisión por eje contra el mapa, proyectiles y sus colisiones.
@@ -908,6 +941,7 @@ impl Mundo {
                                 politica_blanco: PoliticaBlanco::Hostiles,
                                 efectos: plantilla.efectos.clone(),
                                 destino,
+                                rebotes_restantes: plantilla.rebotes,
                             });
                             self.emitir_hecho(Hecho::Disparo { tirador: *id });
                         }
@@ -3350,6 +3384,7 @@ impl Mundo {
                 politica_blanco,
                 efectos: plantilla.efectos.clone(),
                 destino: destino_punto,
+                rebotes_restantes: plantilla.rebotes,
             });
             aplicar_empuje(self, dueño, dir, empuje);
             if tiene_ataque
@@ -3545,11 +3580,15 @@ impl Mundo {
             // Colisión declarada: `todo` = toda víctima menos
             // su dueño; `solo_objetivo` = solo su presa (o nadie, si ya
             // no la tiene); `ninguna` = transparente a todos.
-            let colision = plantillas_idx
+            let (colision, granada) = plantillas_idx
                 .get(proyectil.def_id.as_str())
-                .map(|&i| self.plantillas_proy[i].colision)
-                .unwrap_or_default();
-            if colision == Colision::Ninguna
+                .map(|&i| {
+                    let p = &self.plantillas_proy[i];
+                    (p.colision, p.rebotes > 0 && p.al_expirar.is_some())
+                })
+                .unwrap_or((Colision::Todo, false));
+            if granada
+                || colision == Colision::Ninguna
                 || (colision == Colision::SoloObjetivo && proyectil.target.is_none())
             {
                 continue;
@@ -3684,6 +3723,50 @@ impl Mundo {
                 .iter()
                 .any(|(p_idx, _, entrada)| p_idx == i && entrada <= t)
         });
+
+        // Rebotes opt-in: el muro refleja la velocidad (3/4) y consume un
+        // rebote; la granada temporizada atraviesa cuerpos y, agotados
+        // los rebotes, se detiene en el muro esperando el TTL. Sin
+        // rebotes nada de esto corre y el muro destruye como siempre.
+        let mut choques_destructivos: Vec<(usize, (i32, i32), i64)> = Vec::new();
+        for (i, celda, t) in choques.drain(..) {
+            let Some(&plantilla_idx) = plantillas_idx.get(self.proyectiles[i].def_id.as_str())
+            else {
+                choques_destructivos.push((i, celda, t));
+                continue;
+            };
+            let (rebotes, granada) = {
+                let p = &self.plantillas_proy[plantilla_idx];
+                (p.rebotes, p.al_expirar.is_some())
+            };
+            if rebotes == 0 {
+                choques_destructivos.push((i, celda, t));
+                continue;
+            }
+            let quedan = self.proyectiles[i].rebotes_restantes;
+            let prev = poses_previas[i];
+            if quedan > 0 {
+                let vel = velocidad_rebotada(
+                    self.proyectiles[i].vel,
+                    Pos::new(prev.0, prev.1),
+                    celda,
+                );
+                let proyectil = &mut self.proyectiles[i];
+                proyectil.pos = Pos::new(prev.0, prev.1);
+                proyectil.vel = vel;
+                proyectil.rebotes_restantes -= 1;
+                if !granada {
+                    proyectil.danio = (proyectil.danio * 3 / 4).max(1);
+                }
+            } else if granada {
+                let proyectil = &mut self.proyectiles[i];
+                proyectil.pos = Pos::new(prev.0, prev.1);
+                proyectil.vel = (0, 0);
+            } else {
+                choques_destructivos.push((i, celda, t));
+            }
+        }
+        let choques = choques_destructivos;
 
         let mut danio: HashMap<usize, i32> = HashMap::new();
         let mut agresor: HashMap<usize, Option<Id>> = HashMap::new();

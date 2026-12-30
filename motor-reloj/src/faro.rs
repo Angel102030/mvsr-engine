@@ -621,6 +621,9 @@ struct ProyectilJson {
     /// `solo_objetivo` · `ninguna`.
     #[serde(default)]
     colision: crate::mundo::Colision,
+    /// Rebotes opt-in en muro (1..=8); ausente = 0 (histórico).
+    #[serde(default)]
+    rebotes: Option<u8>,
     /// Daño en área al expirar.
     #[serde(default)]
     al_expirar: Option<crate::mundo::ImpactoArea>,
@@ -2614,6 +2617,40 @@ fn armar_proyectil(
             d.id
         );
     }
+    if let Some(rebotes) = d.rebotes {
+        ensure!(
+            (1..=8).contains(&rebotes),
+            "{id_juego}: proyectil '{}' con `rebotes` fuera de 1..=8",
+            d.id
+        );
+        ensure!(
+            d.colision == crate::mundo::Colision::Todo,
+            "{id_juego}: proyectil '{}' con `rebotes` y `colision` no `todo` (solo rebota en muros con colisión total)",
+            d.id
+        );
+        ensure!(
+            d.guiado.is_none(),
+            "{id_juego}: proyectil '{}' con `rebotes` y `guiado` (el guiado no rebota)",
+            d.id
+        );
+        ensure!(
+            !d.punto_llegada,
+            "{id_juego}: proyectil '{}' con `rebotes` y `punto_llegada` (el punto fijo no rebota)",
+            d.id
+        );
+        ensure!(
+            d.al_impactar.is_none(),
+            "{id_juego}: proyectil '{}' con `rebotes` y `al_impactar` (el rebote no daña la celda del muro)",
+            d.id
+        );
+        if d.al_expirar.is_some() {
+            ensure!(
+                d.danio == 0,
+                "{id_juego}: proyectil '{}' con `rebotes` y `al_expirar` exige `danio: 0` (granada temporizada)",
+                d.id
+            );
+        }
+    }
     if let Some(area) = &d.al_expirar {
         validar_area_celdas(
             id_juego,
@@ -2653,6 +2690,7 @@ fn armar_proyectil(
         hereda_velocidad: d.hereda_velocidad,
         acel: d.acel,
         colision: d.colision,
+        rebotes: d.rebotes.unwrap_or(0),
         al_expirar: d.al_expirar,
         punto_llegada: d.punto_llegada,
         dispersion: d.dispersion,
@@ -7494,6 +7532,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
+            rebotes: None,
             al_expirar: None,
             al_impactar: None,
             punto_llegada: false,
@@ -7542,6 +7581,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
+            rebotes: None,
             al_expirar: None,
             punto_llegada: false,
             dispersion: 0,
@@ -7963,6 +8003,10 @@ mod pruebas {
             "`al_expirar` declara el canal de celdas"
         );
         assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["rebotes"].is_object(),
+            "`rebotes` está en el schema de proyectiles"
+        );
+        assert!(
             item["ataque"]["properties"]["area"].is_object()
                 && item["ataque"]["properties"]["centro"].is_object(),
             "el ataque de ítem declara área/centro"
@@ -8193,6 +8237,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
+            rebotes: None,
             al_expirar: None,
             al_impactar: None,
             punto_llegada: false,
@@ -8758,6 +8803,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
+            rebotes: None,
             al_expirar: None,
             al_impactar: None,
             punto_llegada: false,
@@ -8797,6 +8843,94 @@ mod pruebas {
         })).unwrap());
         armar_proyectil("lab", solo_area, &vars)
             .expect("un área con danio 0 y solo efectos es válida");
+    }
+
+    #[test]
+    fn el_faro_valida_rebotes_y_granada_temporizada() {
+        use crate::mundo::{Colision, DanioCelda, FalloffArea, ImpactoArea};
+        let vars = HashSet::from(["vida".to_string()]);
+        let base = || ProyectilJson {
+            efectos: Vec::new(),
+            id: "granada".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 40,
+            danio: 0,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 90,
+            colision: Colision::Todo,
+            rebotes: Some(4),
+            al_expirar: Some(ImpactoArea {
+                radio: 2048,
+                danio: 10,
+                celdas: None,
+                falloff: Some(FalloffArea { piso: 40 }),
+                dominios_ataque: None,
+                politica_blanco: None,
+                efectos: vec![],
+                bloquea: false,
+            }),
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            al_impactar: None,
+        };
+        let def = armar_proyectil("lab", base(), &vars).expect("granada temporizada válida");
+        assert_eq!(def.rebotes, 4);
+        assert_eq!(def.danio, 0);
+
+        let mut clasica = base();
+        clasica.al_expirar = None;
+        clasica.danio = 4;
+        clasica.rebotes = Some(1);
+        let def = armar_proyectil("lab", clasica, &vars).expect("rebote clásico válido");
+        assert_eq!(def.rebotes, 1);
+        assert_eq!(def.danio, 4);
+
+        let mut cero = base();
+        cero.rebotes = Some(0);
+        let error = armar_proyectil("lab", cero, &vars).unwrap_err();
+        assert!(error.to_string().contains("rebotes"), "{error}");
+
+        let mut nueve = base();
+        nueve.rebotes = Some(9);
+        let error = armar_proyectil("lab", nueve, &vars).unwrap_err();
+        assert!(error.to_string().contains("rebotes"), "{error}");
+
+        let mut no_todo = base();
+        no_todo.colision = Colision::SoloObjetivo;
+        let error = armar_proyectil("lab", no_todo, &vars).unwrap_err();
+        assert!(error.to_string().contains("rebotes"), "{error}");
+
+        let mut guiado = base();
+        guiado.guiado = Some(64);
+        let error = armar_proyectil("lab", guiado, &vars).unwrap_err();
+        assert!(error.to_string().contains("rebotes"), "{error}");
+
+        let mut punto = base();
+        punto.punto_llegada = true;
+        let error = armar_proyectil("lab", punto, &vars).unwrap_err();
+        assert!(error.to_string().contains("rebotes"), "{error}");
+
+        let mut impactar = base();
+        impactar.al_impactar = Some(DanioCelda {
+            var: "vida".into(),
+            danio: 1,
+            canal: None,
+        });
+        let error = armar_proyectil("lab", impactar, &vars).unwrap_err();
+        assert!(error.to_string().contains("rebotes"), "{error}");
+
+        let mut con_danio = base();
+        con_danio.danio = 1;
+        let error = armar_proyectil("lab", con_danio, &vars).unwrap_err();
+        assert!(error.to_string().contains("danio"), "{error}");
     }
 }
 

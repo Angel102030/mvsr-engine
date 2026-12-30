@@ -526,6 +526,12 @@
             "default": "todo",
             "description": "Colisión declarada, ortogonal a `guiado`: `todo` (default) choca con cuerpos menos su dueño; `solo_objetivo` solo con su presa (sin presa: transparente); `ninguna` no choca con nada (atraviesa cuerpos y muros; el daño de contacto no se aplica). Un `ninguna` con `al_expirar` es portador y daña al expirar."
           },
+          "rebotes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "description": "Rebotes opt-in en muro (1..=8). Exige `colision: todo`, sin `guiado`, `punto_llegada` ni `al_impactar`. Sin `al_expirar` el rebote clásico multiplica el daño de contacto por 3/4 (piso 1); con `al_expirar` exige `danio: 0` y es granada temporizada (atraviesa cuerpos, se para al agotar rebotes y detona al TTL). Ausente = sin rebote."
+          },
           "fric": {
             "type": "integer",
             "minimum": 0,
@@ -632,7 +638,28 @@
             "minLength": 1,
             "description": "Var de escala de la dispersión de puntería: nombre de una var de la entidad que dispara leída al nacer; su valor/1024 multiplica el medio-cono y el disco del punto. El faro exige que el cuerpo la declare en `vars`. Ausente = ×1. No escala `dispersion_vel`."
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": { "required": ["rebotes"] },
+            "then": {
+              "properties": {
+                "colision": { "const": "todo" },
+                "punto_llegada": { "const": false }
+              },
+              "not": {
+                "anyOf": [
+                  { "required": ["guiado"] },
+                  { "required": ["al_impactar"] }
+                ]
+              }
+            }
+          },
+          {
+            "if": { "required": ["rebotes", "al_expirar"] },
+            "then": { "properties": { "danio": { "const": 0 } } }
+          }
+        ]
       },
       "description": "Plantillas de proyectiles. Opcional; ausente = no hay proyectiles declarados."
     },
