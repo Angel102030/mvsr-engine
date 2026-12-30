@@ -1383,8 +1383,8 @@ impl Mundo {
         // Atractor: el desplazamiento no puede superar la distancia al
         // origen; al llegar exactamente se detiene (evita oscilación).
         let alcance = if empuje < 0 { magnitud.min(dist) } else { magnitud };
-        let mx = dx * alcance / dist;
-        let my = dy * alcance / dist;
+        let mx = (dx as i128 * alcance as i128 / dist as i128) as i64;
+        let my = (dy as i128 * alcance as i128 / dist as i128) as i64;
         let (ex, ey) = if empuje > 0 { (mx, my) } else { (-mx, -my) };
         if ex == 0 && ey == 0 {
             return;

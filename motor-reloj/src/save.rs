@@ -1061,7 +1061,7 @@ impl SaveMvsr {
                 politica_blanco: proyectil.politica_blanco,
                 efectos: proyectil.efectos.clone(),
                 rebotes_restantes: proyectil.rebotes_restantes.min(8),
-                empuje_blanco: proyectil.empuje_blanco,
+                empuje_blanco: proyectil.empuje_blanco.clamp(-8192, 8192),
             })
             .collect();
         Ok(Partes {
