@@ -1,5 +1,5 @@
-//! Utilidades puras compartidas por el motor: entero determinista y sin
-//! dependencias.
+//! RNG xorshift64* determinista del motor: entero puro, sin dependencias
+//! externas ni reloj de pared.
 
 #![forbid(unsafe_code)]
 

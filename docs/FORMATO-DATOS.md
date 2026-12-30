@@ -18,7 +18,7 @@ MVS-R.
 - `tick_hz` — Hz maestro por juego (default **20**; se mide, no se
   decreta). El motor tickea con esto: el driver o el harnés decide
   cuántos ticks avanzar; el motor jamás lee el reloj de pared.
-- `seed` (u64, default 0) — semilla del mundo (RNG compartido `comun`).
+- `seed` (u64, default 0) — semilla del mundo (RNG determinista del motor, `motor_reloj::rng::Rng`).
 - `jugador` (opcional) — **el cuerpo que maneja el humano**: el nombre
   de un spawn de `spawn.entities`. Nombre que no existe = **error duro
   de carga**; clave ausente = el juego no tiene jugador y los drivers no

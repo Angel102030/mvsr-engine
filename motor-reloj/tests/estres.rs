@@ -9,7 +9,7 @@
 use motor_reloj::{Colision, Cuerpo, HpAlTransformar, Mapa, Mundo, Objetivo, Orden, Pos, ProyectilDef};
 use std::collections::HashMap;
 
-use comun::Rng;
+use motor_reloj::rng::Rng;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static MAPA_SEQ: AtomicU64 = AtomicU64::new(0);

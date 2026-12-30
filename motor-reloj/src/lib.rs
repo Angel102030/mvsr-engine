@@ -15,6 +15,7 @@ mod mapa;
 mod mundo;
 mod pos;
 pub mod replay;
+pub mod rng;
 pub mod rumbo;
 pub mod save;
 pub mod tile;

@@ -7,7 +7,6 @@ description = "Motor realtime determinista en punto fijo: mundo, contenido y sim
 
 [dependencies]
 anyhow = "1.0.104"
-comun = { path = "../comun" }
 formato-mapa = { path = "../formato-mapa" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"

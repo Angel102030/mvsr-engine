@@ -9,10 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
-name = "comun"
-version = "0.1.0"
-
-[[package]]
 name = "formato-mapa"
 version = "0.1.0"
 dependencies = [
@@ -46,7 +42,6 @@ name = "motor-reloj"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "comun",
  "formato-mapa",
  "mapa-mvsr",
  "serde",
