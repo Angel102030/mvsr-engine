@@ -2,7 +2,7 @@
 //!
 //! Uso (siempre en release):
 //!   cargo run --release --example benchmarks
-//!   cargo run --release --example benchmarks -- completo
+//!   cargo run --release --example benchmarks -- --completo
 //!   cargo run --release --example benchmarks -- navegacion_anclados
 //!   cargo run --release --example benchmarks -- --ticks 5 navegacion_anclados
 //!
@@ -391,7 +391,7 @@ fn construir_navegacion(con_gigante: bool) -> Caso {
         cuerpo_ancla(300),
     );
 
-    // Muchos obstáculos anclados chicos: ejercita AncladosNav y C9.
+    // Muchos obstáculos anclados chicos: ejercita AncladosNav y anti-atasco de navegación.
     let mut anclas = 0usize;
     'anclas: for y in (2..alto - 2).step_by(4) {
         for x in (24..ancho - 4).step_by(5) {
@@ -1086,10 +1086,9 @@ fn ejecutar_medido(caso: Caso, warmup: usize, ticks: usize) -> Resultado {
             let digest = digest(&mundo);
             let entidades = mundo.entidades().len();
             let proyectiles = mundo.proyectiles().len();
-            let mut ordenadas = muestras.clone();
-            ordenadas.sort_unstable();
-            let suma: u64 = ordenadas.iter().sum();
-            let avg_us = suma as f64 / ordenadas.len() as f64 / 1000.0;
+            muestras.sort_unstable();
+            let suma: u64 = muestras.iter().sum();
+            let avg_us = suma as f64 / muestras.len() as f64 / 1000.0;
             Resultado {
                 nombre: "",
                 ticks,
@@ -1097,10 +1096,10 @@ fn ejecutar_medido(caso: Caso, warmup: usize, ticks: usize) -> Resultado {
                 proyectiles,
                 ordenes_tick: ordenes.len(),
                 avg_us,
-                p50_us: percentil(&ordenadas, 0.50),
-                p95_us: percentil(&ordenadas, 0.95),
-                p99_us: percentil(&ordenadas, 0.99),
-                max_us: *ordenadas.last().unwrap_or(&0) as f64 / 1000.0,
+                p50_us: percentil(&muestras, 0.50),
+                p95_us: percentil(&muestras, 0.95),
+                p99_us: percentil(&muestras, 0.99),
+                max_us: *muestras.last().unwrap_or(&0) as f64 / 1000.0,
                 digest,
                 ok: true,
             }
@@ -1321,12 +1320,17 @@ fn main() {
     let mut fallo = false;
     for esc in seleccionados {
         // Segunda construcción para verificar determinismo (misma seed, mismo digest).
-        let mudos = (esc.construir)();
-        let mut resultado = ejecutar_medido(mudos, warmup, ticks);
+        let caso = (esc.construir)();
+        let mut resultado = ejecutar_medido(caso, warmup, ticks);
         resultado.nombre = esc.nombre;
         let segundo = digest_sin_cronometrar((esc.construir)(), warmup, ticks);
         let determinista = resultado.digest == segundo;
-        let ok = resultado.ok && determinista;
+        let etiqueta = match (resultado.ok, determinista) {
+            (true, true) => "",
+            (false, true) => "DIGEST_SAVE_DISTINTO",
+            (true, false) => "NO_DETERMINISTA",
+            (false, false) => "DIGEST_SAVE_DISTINTO+NO_DETERMINISTA",
+        };
         println!(
             "{:<30} {:>5} {:>7} {:>7} {:>8} {:>10.1} {:>10.1} {:>10.1} {:>10.1} {:>10.1} {:016x} {}",
             resultado.nombre,
@@ -1340,9 +1344,20 @@ fn main() {
             resultado.p99_us,
             resultado.max_us,
             resultado.digest,
-            if ok { "" } else { "NO_DETERMINISTA" }
+            etiqueta
         );
-        if !ok {
+        if !resultado.ok {
+            eprintln!(
+                "fallo en {}: el digest del save recargado no coincide con el original",
+                resultado.nombre
+            );
+            fallo = true;
+        }
+        if !determinista {
+            eprintln!(
+                "fallo en {}: digest no determinista entre dos corridas",
+                resultado.nombre
+            );
             fallo = true;
         }
     }

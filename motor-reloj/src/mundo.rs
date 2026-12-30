@@ -3407,9 +3407,9 @@ pub struct Mundo {
     /// ruedas/casco lo sienten; ver `TileEfecto::solo_avanza`).
     tile_efecto_solo_avanza: Vec<bool>,
     /// Por id de tile: máscara de dominios que exige el efecto (0 = sin
-    /// filtro; ver `TileEfecto::dominios`). Tabla densa para el llenado
-    /// caliente de costos; un cuerpo fuera de la máscara ignora el
-    /// efecto y paga coste neutro en A*.
+    /// filtro; ver `TileEfecto::dominios`). Mismo dimensionado `max_id`
+    /// que el resto de tablas `tile_efecto_*`; un cuerpo fuera de la
+    /// máscara ignora el efecto y paga coste neutro en A*.
     tile_efecto_dominios: Vec<u64>,
     /// ¿Algún tile declara modificadores de efecto?
     hay_efecto_tiles: bool,
@@ -4365,7 +4365,7 @@ impl Mundo {
         let mut tile_efecto_mods: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
         let mut tile_efecto_mods_avanza: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
         let mut tile_efecto_solo_avanza: Vec<bool> = vec![false; max_id];
-        let mut tile_efecto_dominios: Vec<u64> = vec![0; TILES_DENSOS];
+        let mut tile_efecto_dominios: Vec<u64> = vec![0; max_id];
         for (&id, def) in &tiles {
             let idx = id as usize;
             if def.pasa.is_some() {
@@ -4878,20 +4878,20 @@ impl Mundo {
     /// el efecto del tile declara filtro de dominios y el cuerpo no
     /// comparte ninguno, el efecto no aplica y el coste es neutro.
     #[inline]
-    fn costo_tile(&self, id: u16, dominios: u64) -> Option<u32> {
+    fn costo_tile(&self, id: u16, dominios: u64) -> u32 {
         let filtro = self
             .tile_efecto_dominios
             .get(id as usize)
             .copied()
             .unwrap_or(0);
         if filtro != 0 && filtro & dominios == 0 {
-            return Some(1024);
+            return 1024;
         }
         self.tile_costos
             .get(id as usize)
             .copied()
             .flatten()
-            .or(Some(1024))
+            .unwrap_or(1024)
     }
 
     /// Coste ponderado de entrar a la celda; `None` si no pasa (o

@@ -10,7 +10,9 @@ Suite determinista de `Mundo::paso` y del roundtrip de `SaveMvsr`, en
 - El setup (construcción de mundos, compilación/carga del mapa binario,
   poblado inicial) queda fuera del cronómetro.
 - Warmup por escenario antes de medir: `50` ticks en el modo normal y
-  `100` ticks con `-- completo`. Los ticks de warmup se descartan.
+  `100` ticks con `--completo`. Los ticks de warmup se descartan. En
+  `save_roundtrip` el warmup se limita a `min(20)` roundtrips para no
+  alargar la preparación.
 - El loop medido solo llama a `Mundo::paso(ordenes)` (o al roundtrip de
   save) y cronometra con `Instant`. No hay `println!`, I/O ni
   colecciones nuevas dentro del loop; las muestras viven en un vector
@@ -36,7 +38,7 @@ Suite determinista de `Mundo::paso` y del roundtrip de `SaveMvsr`, en
 cargo run --release --example benchmarks
 
 # Suite larga (N=180, warmup=100)
-cargo run --release --example benchmarks -- completo
+cargo run --release --example benchmarks -- --completo
 
 # Filtrar por nombre (subcadena)
 cargo run --release --example benchmarks -- navegacion_anclados
@@ -50,7 +52,7 @@ cargo run --release --example benchmarks -- --ticks 5 navegacion_anclados
 
 | Escenario | Qué construye | Qué regresión caza |
 |---|---|---|
-| `navegacion_anclados` | Mapa 128×64 con pilares, 256 móviles persiguiendo una meta lejana y 256 obstáculos anclados chicos (radio 220). | Índices `AncladosNav` (cubos 4×4), anti-atasco de navegación (C9), steering con colisiones y obstáculos. |
+| `navegacion_anclados` | Mapa 128×64 con pilares, 256 móviles persiguiendo una meta lejana y 256 obstáculos anclados chicos (radio 220). | Índices `AncladosNav` (cubos 4×4), anti-atasco de navegación, steering con colisiones y obstáculos. |
 | `navegacion_anclado_gigante` | El mismo mundo más una estructura anclada gigante (radio 3000) en el centro. | Coste global del `max_radio` de anclados: un gigante no debe degradar a todos los cuerpos. |
 | `pathfinding_plano` | Mapa 100×64 abierto, 96 móviles con `MoverA` reemitido cada tick a destinos lejanos distintos. | Atajo de recta, coste uniforme y ruta en zona sin obstáculos. |
 | `pathfinding_laberinto` | Laberinto serpenteante 65×65, 4 móviles con `MoverA` cada tick a metas distintas; cada ruta recorre el laberinto completo. | Expansión A*, caché local/portales y coste por búsqueda en el peor caso de corredores. |
@@ -98,7 +100,7 @@ cargo run --release --example benchmarks -- --ticks 5 navegacion_anclados
 
 Los números son de una sola máquina; úsalos para comparar antes/después
 del mismo entorno, no como umbral absoluto de CI. El peor promedio actual
-es `pathfinding_laberinto` (~19.3 ms/tick) con solo 4 rutas completas
+es `pathfinding_laberinto` (~19.05 ms/tick) con solo 4 rutas completas
 recalculadas cada tick en un laberinto de 65×65; el presupuesto de
 20 Hz (50 ms/tick) sigue holgado, pero cualquier cambio en A* o en la
 caché de bloques debería mirarse ahí primero.
