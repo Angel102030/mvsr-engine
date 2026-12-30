@@ -889,6 +889,10 @@ pub struct Entidad {
     /// Puntos de disparo anclados al casco; el estado
     /// de cada punto (rumbo del cañón, cooldown) viaja en el save.
     pub torretas: Vec<Torreta>,
+    /// Opt-in de fuego concentrado entre torretas hermanas (contenido
+    /// por def; viaja en el save v72): con `true`, las torretas
+    /// `cercano` del mismo cuerpo pueden fijar el mismo blanco.
+    pub concentrar_fuego: bool,
     /// Blanco manual designado por el actor: manda el apuntado y
     /// el destino de todas las torretas con ataque mientras viva; cada
     /// torreta lo valida por tick. `None` = cada torreta usa su selector
@@ -1761,6 +1765,11 @@ pub struct Cuerpo {
     /// rumbo del cañón = centro del arco o 0, cooldown 0 — el cargador
     /// del contenido los arma; el motor no adivina).
     pub torretas: Vec<Torreta>,
+    /// Opt-in de fuego concentrado entre torretas hermanas: si es
+    /// `true`, la adquisición de una torreta `cercano` no excluye a
+    /// los blancos ya fijados por las otras torretas del mismo cuerpo.
+    /// Default `false`: se reparten las presas (pile-on entre cuerpos).
+    pub concentrar_fuego: bool,
     /// Rozamiento por tick, fracción 1024 (0 = sin rozamiento).
     pub fric: i32,
     /// Objetivo de persecución (steering por def).
@@ -1888,6 +1897,7 @@ impl Cuerpo {
             vista: 0,
             vista_presupuesto: None,
             torretas: Vec::new(),
+            concentrar_fuego: false,
             fric: 0,
             perseguir: None,
             hp: None,
@@ -3396,6 +3406,11 @@ pub struct Mundo {
     /// Por id de tile: su efecto es `solo_avanza` (solo cuerpos con
     /// ruedas/casco lo sienten; ver `TileEfecto::solo_avanza`).
     tile_efecto_solo_avanza: Vec<bool>,
+    /// Por id de tile: máscara de dominios que exige el efecto (0 = sin
+    /// filtro; ver `TileEfecto::dominios`). Mismo dimensionado `max_id`
+    /// que el resto de tablas `tile_efecto_*`; un cuerpo fuera de la
+    /// máscara ignora el efecto y paga coste neutro en A*.
+    tile_efecto_dominios: Vec<u64>,
     /// ¿Algún tile declara modificadores de efecto?
     hay_efecto_tiles: bool,
     /// ¿Algún tile modifica `Stat::Radio`? Si no, el radio efectivo
@@ -4258,6 +4273,7 @@ impl Mundo {
             tile_efecto_mods: Vec::new(),
             tile_efecto_mods_avanza: Vec::new(),
             tile_efecto_solo_avanza: Vec::new(),
+            tile_efecto_dominios: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
             hay_global_radio: false,
@@ -4349,6 +4365,7 @@ impl Mundo {
         let mut tile_efecto_mods: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
         let mut tile_efecto_mods_avanza: Vec<Box<[Modificador]>> = vec![Box::default(); max_id];
         let mut tile_efecto_solo_avanza: Vec<bool> = vec![false; max_id];
+        let mut tile_efecto_dominios: Vec<u64> = vec![0; max_id];
         for (&id, def) in &tiles {
             let idx = id as usize;
             if def.pasa.is_some() {
@@ -4366,6 +4383,7 @@ impl Mundo {
             }
             let solo_avanza = def.efecto.as_ref().is_some_and(|e| e.solo_avanza);
             tile_efecto_solo_avanza[idx] = solo_avanza;
+            tile_efecto_dominios[idx] = def.efecto_dominios.unwrap_or(0);
             // Un efecto `solo_avanza` no cobra coste de A*: la
             // navegación es de los que caminan y ellos no lo sienten.
             // Por lo mismo el coste sale de `efecto_mods` (`vel_max`
@@ -4407,6 +4425,7 @@ impl Mundo {
         self.tile_efecto_mods = tile_efecto_mods;
         self.tile_efecto_mods_avanza = tile_efecto_mods_avanza;
         self.tile_efecto_solo_avanza = tile_efecto_solo_avanza;
+        self.tile_efecto_dominios = tile_efecto_dominios;
         self.invalidar_campos();
         self
     }
@@ -4855,6 +4874,26 @@ impl Mundo {
         &self.tile_costos
     }
 
+    /// Coste de entrar por un tile para un cuerpo con `dominios`: si
+    /// el efecto del tile declara filtro de dominios y el cuerpo no
+    /// comparte ninguno, el efecto no aplica y el coste es neutro.
+    #[inline]
+    fn costo_tile(&self, id: u16, dominios: u64) -> u32 {
+        let filtro = self
+            .tile_efecto_dominios
+            .get(id as usize)
+            .copied()
+            .unwrap_or(0);
+        if filtro != 0 && filtro & dominios == 0 {
+            return 1024;
+        }
+        self.tile_costos
+            .get(id as usize)
+            .copied()
+            .flatten()
+            .unwrap_or(1024)
+    }
+
     /// Coste ponderado de entrar a la celda; `None` si no pasa (o
     /// el terreno no deja avanzar: factor 0). Sin def en catálogo,
     /// coste neutro 1024.
@@ -4872,11 +4911,21 @@ impl Mundo {
             return None;
         }
         match id {
-            Some(id) => tabla
-                .get(id as usize)
-                .copied()
-                .flatten()
-                .or(Some(1024)),
+            Some(id) => {
+                let filtro = self
+                    .tile_efecto_dominios
+                    .get(id as usize)
+                    .copied()
+                    .unwrap_or(0);
+                if filtro != 0 && filtro & dominios == 0 {
+                    return Some(1024);
+                }
+                tabla
+                    .get(id as usize)
+                    .copied()
+                    .flatten()
+                    .or(Some(1024))
+            }
             None => Some(1024),
         }
     }
@@ -5144,6 +5193,7 @@ impl Mundo {
             tile_efecto_mods: Vec::new(),
             tile_efecto_mods_avanza: Vec::new(),
             tile_efecto_solo_avanza: Vec::new(),
+            tile_efecto_dominios: Vec::new(),
             hay_efecto_tiles: false,
             hay_efecto_radio: false,
             hay_global_radio: false,

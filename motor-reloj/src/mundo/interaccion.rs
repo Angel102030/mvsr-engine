@@ -1824,6 +1824,7 @@ impl Mundo {
             camino: Vec::new(),
             camino_indice: 0,
             torretas: cuerpo.torretas,
+            concentrar_fuego: cuerpo.concentrar_fuego,
             designacion: None,
             vars: cuerpo
                 .vars

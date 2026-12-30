@@ -166,7 +166,14 @@
               "agilidad": { "type": "integer", "minimum": 0, "maximum": 2048, "default": 1024 },
               "fric": { "type": "integer", "minimum": 0, "maximum": 2048, "default": 1024 },
               "vel_max_avanza": { "type": "integer", "minimum": 0, "maximum": 2048, "description": "Multiplicador de vel_max solo para cuerpos avanza (1/1024). Con solo_avanza es redundante y el faro lo rechaza." },
-              "solo_avanza": { "type": "boolean", "default": false, "description": "Solo lo sienten los cuerpos avanza; los que caminan y A* lo ignoran." }
+              "solo_avanza": { "type": "boolean", "default": false, "description": "Solo lo sienten los cuerpos avanza; los que caminan y A* lo ignoran." },
+              "dominios": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "minLength": 1 },
+                "description": "Filtro opcional por dominios del cuerpo (nombres del registro `dominios`, compilados a máscara en el faro): el efecto solo aplica a cuerpos cuya máscara comparte algún bit. Ausente = aplica a todos."
+              }
             },
             "not": {
               "properties": {
@@ -1151,6 +1158,11 @@
                   "verbo": { "type": "string" }
                 }
               },
+              "concentrar_fuego": {
+                "type": "boolean",
+                "default": false,
+                "description": "Opt-in de fuego concentrado entre torretas hermanas: con true, la adquisición `cercano` no excluye blancos ya fijados por torretas del mismo cuerpo; default false (se reparten presas)."
+              },
               "torretas": {
                 "type": "array",
                 "items": {
@@ -1421,6 +1433,7 @@
           "colision_proyectiles": { "type": "boolean", "default": true, "description": "Los proyectiles chocan con el cuerpo; false = lo atraviesan." },
           "sin_blanco": { "type": "boolean", "default": false, "description": "No es elegible como blanco de búsquedas, ofertas, objetivo fijo, persecución ni designación." },
           "sin_efectos": { "type": "boolean", "default": false, "description": "No recibe efectos temporales (`EfectoDef`)." },
+          "concentrar_fuego": { "type": "boolean", "default": false, "description": "Opt-in de fuego concentrado entre torretas hermanas; default false." },
           "campo": { "$ref": "#/$defs/campo" }
         },
         "additionalProperties": true

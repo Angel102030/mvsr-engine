@@ -154,6 +154,13 @@ fn mundo_de_tres_celdas() -> Mundo {
 /// Mapa 8×1 de prado con lodo en (1,0): el cuerpo nace ahí para
 /// probar el efecto del tile que ocupa al inicio del tick.
 fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
+    mundo_con_terreno_filtrado(efecto, None)
+}
+
+fn mundo_con_terreno_filtrado(
+    efecto: crate::TileEfecto,
+    efecto_dominios: Option<u64>,
+) -> Mundo {
     let efecto_mods = efecto.modificadores();
     let efecto_mods_avanza = efecto.modificadores_avanza();
     let tiles = TileCatalog::from([
@@ -177,6 +184,7 @@ fn mundo_con_terreno(efecto: crate::TileEfecto) -> Mundo {
                 efecto: Some(efecto),
                 efecto_mods,
                 efecto_mods_avanza,
+                efecto_dominios,
                 ofertas: Vec::new(),
                 ..crate::TileDef::default()
             },
@@ -1383,6 +1391,7 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = mundo.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1410,6 +1419,7 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = avanza.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1437,6 +1447,7 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = fango.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1462,6 +1473,7 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = boost.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1487,6 +1499,7 @@ fn el_terreno_recorta_vel_max_y_agilidad() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = camino.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1519,6 +1532,7 @@ fn el_terreno_solo_avanza_frena_ruedas_no_pies() {
             fric: 1024,
             vel_max_avanza: None,
             solo_avanza: true,
+            dominios: None,
         });
         let id = mundo.engendrar_def(
             Pos::centro_celda(1, 0),
@@ -1542,6 +1556,80 @@ fn el_terreno_solo_avanza_frena_ruedas_no_pies() {
 }
 
 #[test]
+fn el_terreno_filtrado_por_dominio_afecta_solo_a_los_cuerpos_del_filtro() {
+    let efecto = |dominios: Option<Vec<String>>| crate::TileEfecto {
+        vel_max: 1280,
+        agilidad: 1024,
+        fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
+        dominios,
+    };
+    let mut mundo = mundo_con_terreno_filtrado(
+        efecto(Some(vec!["piloto".into()])),
+        Some(0b01),
+    );
+    let piloto = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "piloto",
+        Cuerpo {
+            vel_max: 1024,
+            dominios: 0b01,
+            traspasable: true,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mecha = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "mecha",
+        Cuerpo {
+            vel_max: 1024,
+            dominios: 0b10,
+            traspasable: true,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let sin_dominio = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "sin_dominio",
+        Cuerpo {
+            vel_max: 1024,
+            traspasable: true,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let vel_max = |id: Id| {
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .expect("entidad viva");
+        mundo.estadisticas_efectivas(e).vel_max
+    };
+    assert_eq!(vel_max(piloto), 1280, "el piloto recibe el x1.25 de la calle");
+    assert_eq!(vel_max(mecha), 1024, "la mecha fuera del filtro conserva su base");
+    assert_eq!(vel_max(sin_dominio), 1024, "un cuerpo sin dominios no coincide");
+
+    let mut general = mundo_con_terreno(efecto(None));
+    let id = general.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "cualquiera",
+        Cuerpo {
+            vel_max: 1024,
+            dominios: 0b10,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let stats = general.estadisticas_efectivas(&general.entidades()[0]);
+    assert_eq!(stats.vel_max, 1280, "sin filtro el efecto aplica a todos");
+    assert_eq!(general.entidades()[0].id, id);
+}
+
+#[test]
 fn el_terreno_vel_max_avanza_frena_mas_las_ruedas_que_los_pies() {
     let vel_efectiva = |avanza: bool| -> i32 {
         let mut mundo = mundo_con_terreno(crate::TileEfecto {
@@ -1550,6 +1638,7 @@ fn el_terreno_vel_max_avanza_frena_mas_las_ruedas_que_los_pies() {
             fric: 1024,
             vel_max_avanza: Some(260),
             solo_avanza: false,
+            dominios: None,
         });
         let id = mundo.engendrar_def(
             Pos::centro_celda(1, 0),
@@ -1580,6 +1669,7 @@ fn el_terreno_puede_frenar_por_friccion() {
         fric: 2048,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = mundo.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1605,6 +1695,7 @@ fn el_terreno_puede_frenar_por_friccion() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     let id = neutral.engendrar_def(
         Pos::centro_celda(1, 0),
@@ -1637,6 +1728,7 @@ fn movera_iguala_el_crucero_de_velocidad_directa_con_friccion() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     };
     let crucero = |efecto: Option<crate::TileEfecto>, directo: bool| -> i32 {
         let mut mundo = mundo_con_calzada(40, 1, efecto);
@@ -3490,6 +3582,7 @@ fn el_costo_grueso_prefiere_prado_a_lodo() {
                     fric: 1024,
                     vel_max_avanza: None,
                     solo_avanza: false,
+                    dominios: None,
                 }),
                 efecto_mods: crate::TileEfecto {
                     vel_max: 512,
@@ -3497,6 +3590,7 @@ fn el_costo_grueso_prefiere_prado_a_lodo() {
                     fric: 1024,
                     vel_max_avanza: None,
                     solo_avanza: false,
+                    dominios: None,
                 }
                 .modificadores(),
                 efecto_mods_avanza: crate::TileEfecto {
@@ -3505,6 +3599,7 @@ fn el_costo_grueso_prefiere_prado_a_lodo() {
                     fric: 1024,
                     vel_max_avanza: None,
                     solo_avanza: false,
+                    dominios: None,
                 }
                 .modificadores_avanza(),
                 ofertas: Vec::new(),
@@ -4818,6 +4913,7 @@ fn el_camino_ponderado_prefiere_prado_al_lodo() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     };
     let efecto_mods = efecto.modificadores();
     let tiles = TileCatalog::from([
@@ -19969,6 +20065,7 @@ fn modificadores_globales_van_tras_tile_y_antes_de_efectos() {
         fric: 1024,
         vel_max_avanza: None,
         solo_avanza: false,
+        dominios: None,
     });
     mundo = mundo
         .con_vars_globales(vec![(
@@ -21559,5 +21656,156 @@ fn anti_atasco_no_se_cancela_con_blanco_movil_lento() {
         caz.memoria.atasco.destino,
         Some((presa_pos.x, presa_pos.y)),
         "el seguimiento del destino acompaña al blanco móvil"
+    );
+}
+
+#[test]
+fn concentrar_fuego_hace_que_las_torretas_hermanas_apunten_al_mismo_blanco() {
+    let locks = |concentrar_fuego: bool| -> Vec<Option<Id>> {
+        let mut mundo = Mundo::nuevo(1);
+        let atacante = mundo.engendrar_def(
+            Pos::desde_celda(0, 0),
+            (0, 0),
+            "torre",
+            Cuerpo {
+                torretas: vec![torreta_de_prueba(), torreta_de_prueba()],
+                concentrar_fuego,
+                ..Cuerpo::nuevo()
+            },
+        );
+        let blanco = mundo.engendrar_def(
+            Pos::desde_celda(3, 0),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                anclado: true,
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[]);
+        let torre = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == atacante)
+            .expect("la torre vive");
+        assert!(
+            torre.torretas.iter().all(|t| t.lock.is_none() || t.lock == Some(blanco)),
+            "ninguna torreta fija otro blanco"
+        );
+        torre.torretas.iter().map(|t| t.lock).collect()
+    };
+
+    let por_defecto = locks(false);
+    assert_eq!(
+        por_defecto,
+        vec![Some(Id(1)), None],
+        "por defecto las torretas hermanas se reparten presas"
+    );
+    let concentrado = locks(true);
+    assert_eq!(
+        concentrado,
+        vec![Some(Id(1)), Some(Id(1))],
+        "con concentrar_fuego todas las torretas en arco fijan el mismo blanco"
+    );
+}
+
+#[test]
+fn concentrar_fuego_dispara_ambas_torretas_en_el_paso() {
+    let hp_tras_un_paso = |concentrar_fuego: bool| -> Option<i32> {
+        let mut mundo = Mundo::nuevo(1);
+        mundo.engendrar_def(
+            Pos::desde_celda(0, 0),
+            (0, 0),
+            "torre",
+            Cuerpo {
+                torretas: vec![torreta_de_prueba(), torreta_de_prueba()],
+                concentrar_fuego,
+                ..Cuerpo::nuevo()
+            },
+        );
+        let blanco = mundo.engendrar_def(
+            Pos::desde_celda(3, 0),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                anclado: true,
+                hp: Some(10),
+                hp_max: Some(10),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[]);
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == blanco)
+            .and_then(|e| e.hp)
+    };
+    assert_eq!(
+        hp_tras_un_paso(false),
+        Some(9),
+        "sin concentrar_fuego solo dispara la primera torreta hermana"
+    );
+    assert_eq!(
+        hp_tras_un_paso(true),
+        Some(8),
+        "con concentrar_fuego ambas torretas hermanas disparan al mismo blanco"
+    );
+}
+
+#[test]
+fn el_ast_ignora_el_coste_del_tile_filtrado_para_otro_dominio() {
+    let efecto = crate::TileEfecto {
+        vel_max: 256,
+        agilidad: 1024,
+        fric: 1024,
+        vel_max_avanza: None,
+        solo_avanza: false,
+        dominios: Some(vec!["rapido".into()]),
+    };
+    let tiles = TileCatalog::from([
+        (
+            1,
+            crate::TileDef {
+                id: "prado".into(),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            2,
+            crate::TileDef {
+                id: "lodo".into(),
+                efecto: Some(efecto.clone()),
+                efecto_mods: efecto.modificadores(),
+                efecto_mods_avanza: efecto.modificadores_avanza(),
+                efecto_dominios: Some(0b01),
+                ..crate::TileDef::default()
+            },
+        ),
+    ]);
+    let bytes = mapa_mvsr::compilar_mapa(".....\n.....\n.....", "#").unwrap();
+    let mut mapa = Mapa::desde_binario_bytes(&bytes).unwrap();
+    assert!(mapa.reemplazar_tile_en(2, 1, 0, 2, false));
+    let mundo = Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles);
+    let desde = Pos::centro_celda(0, 1);
+    let hasta = Pos::centro_celda(4, 1);
+    let ajeno = mundo
+        .camino_hacia(desde, hasta, 0b10, 0)
+        .expect("ruta del cuerpo ajeno al filtro");
+    assert_eq!(
+        ajeno,
+        vec![hasta],
+        "sin coincidir con efecto.dominios el tile lento cuesta 1024 y el A* toma la recta: {ajeno:?}"
+    );
+    let propio = mundo
+        .camino_hacia(desde, hasta, 0b01, 0)
+        .expect("ruta del cuerpo dentro del filtro");
+    assert!(
+        !propio.iter().any(|p| p.celda() == (2, 1)),
+        "coincidiendo con efecto.dominios el A* rodea el tile lento: {propio:?}"
+    );
+    assert!(
+        propio.len() > 1,
+        "la ruta con filtro rodea el lodo en vez de usar la recta: {propio:?}"
     );
 }

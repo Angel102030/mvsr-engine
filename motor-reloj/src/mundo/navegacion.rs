@@ -1841,6 +1841,7 @@ impl Mundo {
             let tile_pasa = self.tile_pasa.as_slice();
             let tile_costos = self.tile_costos.as_slice();
             let tile_costos_denso = self.tile_costos_denso.as_slice();
+            let tile_efecto_dominios = self.tile_efecto_dominios.as_slice();
             for y in 0..ah {
                 let fila = y * aw;
                 let base_bits = y * palabras;
@@ -1860,8 +1861,16 @@ impl Mundo {
                             .zip(t_row.chunks_mut(64).zip(c_row.chunks_mut(64)))
                             .enumerate()
                         {
-                            filas[base_bits + w] =
-                                llenar_tramo_paso(ids_w, sol_w, t_w, c_w, tp, tc, dominios);
+                            filas[base_bits + w] = llenar_tramo_paso(
+                                ids_w,
+                                sol_w,
+                                t_w,
+                                c_w,
+                                tp,
+                                tc,
+                                tile_efecto_dominios,
+                                dominios,
+                            );
                         }
                     } else {
                         for (w, ((ids_w, sol_w), (t_w, c_w))) in ids
@@ -1888,11 +1897,17 @@ impl Mundo {
                                     acum |= bit;
                                     // `tile_costos` ya está en [1, 1_000_000] o
                                     // ausente → 1024; no hace falta max(1).
-                                    *c_slot = tile_costos
-                                        .get(id as usize)
-                                        .copied()
-                                        .flatten()
-                                        .unwrap_or(1024);
+                                    let filtro =
+                                        self.tile_efecto_dominios.get(id as usize).copied().unwrap_or(0);
+                                    *c_slot = if filtro != 0 && filtro & dominios == 0 {
+                                        1024
+                                    } else {
+                                        tile_costos
+                                            .get(id as usize)
+                                            .copied()
+                                            .flatten()
+                                            .unwrap_or(1024)
+                                    };
                                 }
                                 bit <<= 1;
                             }
@@ -1958,9 +1973,7 @@ impl Mundo {
                             acum |= 1u64 << (x - x0);
                             if construir_costos {
                                 let c = id
-                                    .and_then(|id| {
-                                        self.tile_costos.get(id as usize).copied().flatten()
-                                    })
+                                    .map(|id| self.costo_tile(id, dominios))
                                     .unwrap_or(1024);
                                 costos[i] = c.max(1);
                             }
@@ -1996,12 +2009,7 @@ impl Mundo {
                                 .unwrap_or_else(|| {
                                     mapa.tile_id_en_entrada_por_indice(entrada_cima as usize, i)
                                 });
-                            let c = self
-                                .tile_costos
-                                .get(id_eff as usize)
-                                .copied()
-                                .flatten()
-                                .unwrap_or(1024);
+                            let c = self.costo_tile(id_eff, dominios);
                             costos[i] = c.max(1);
                         } else {
                             costos[i] = 0;
@@ -2592,9 +2600,7 @@ impl Mundo {
                                     Some(cs) => cs[idx_celda],
                                     None => cima
                                         .and_then(|ids| ids.get(idx_celda).copied())
-                                        .and_then(|id| {
-                                            self.tile_costos.get(id as usize).copied().flatten()
-                                        })
+                                        .map(|id| self.costo_tile(id, dominios))
                                         .unwrap_or(1024),
                                 };
                                 suma += costo as u64;
