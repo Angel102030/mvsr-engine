@@ -934,6 +934,7 @@ pub(super) fn llenar_tramo_paso(
     c_w: &mut [u32],
     tile_pasa: &[Option<u64>; TILES_DENSOS],
     tile_costos_denso: &[u32; TILES_DENSOS],
+    tile_efecto_dominios: &[u64; TILES_DENSOS],
     dominios: u64,
 ) -> u64 {
     let mut acum = 0u64;
@@ -952,7 +953,12 @@ pub(super) fn llenar_tramo_paso(
         *t_slot = v;
         if v {
             acum |= bit;
-            *c_slot = tile_costos_denso[id as usize];
+            let filtro = tile_efecto_dominios[id as usize];
+            *c_slot = if filtro != 0 && filtro & dominios == 0 {
+                1024
+            } else {
+                tile_costos_denso[id as usize]
+            };
         }
         bit <<= 1;
     }

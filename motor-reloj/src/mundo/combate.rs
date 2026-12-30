@@ -224,6 +224,16 @@ impl Mundo {
         {
             return &[];
         }
+        // Filtro por dominios del cuerpo: fuera de la máscara el
+        // efecto no aplica (la base queda intacta).
+        let filtro = self
+            .tile_efecto_dominios
+            .get(id as usize)
+            .copied()
+            .unwrap_or(0);
+        if filtro != 0 && entidad.dominios & filtro == 0 {
+            return &[];
+        }
         // Cada tipo de cuerpo lee su juego compilado: el de ruedas
         // lleva `vel_max_avanza` si el tile lo declara; el de pies,
         // el `vel_max` base. Sin declaración son el mismo juego.

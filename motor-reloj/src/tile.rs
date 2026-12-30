@@ -42,6 +42,11 @@ pub struct TileEfecto {
     /// cuerpo, como siempre.
     #[serde(default, skip_serializing_if = "es_falso")]
     pub solo_avanza: bool,
+    /// Filtro opcional por dominios del cuerpo: lista de nombres del
+    /// registro `dominios` que el faro compila a máscara en
+    /// `TileDef::efecto_dominios`. Ausente = aplica a todos los cuerpos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dominios: Option<Vec<String>>,
 }
 
 impl TileEfecto {
@@ -190,6 +195,10 @@ pub struct TileDef {
     /// `vel_max_avanza`. `serde(skip)`; lo llena el faro.
     #[serde(skip)]
     pub(crate) efecto_mods_avanza: Vec<Modificador>,
+    /// Máscara compilada de `TileEfecto::dominios`; `None` = aplica a
+    /// todos. `serde(skip)`; lo llena el faro.
+    #[serde(skip)]
+    pub(crate) efecto_dominios: Option<u64>,
     /// Ofertas que el tile publica cuando el avatar apunta su celda al
     /// alcance. Vacío = la celda no ofrece nada.
     #[serde(default)]

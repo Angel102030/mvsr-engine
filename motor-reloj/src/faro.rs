@@ -3467,6 +3467,12 @@ fn cargar_tiles(
                 !efecto.es_neutro(),
                 "{id_juego}: tile '{id}' `efecto` todo neutro (1024) no hace nada"
             );
+            if let Some(nombres) = &efecto.dominios {
+                def.efecto_dominios = Some(registro.mascara(
+                    nombres,
+                    &format!("{id_juego}: tile '{id}' `efecto.dominios`"),
+                )?);
+            }
         }
         let mut ids_oferta = HashSet::new();
         for (i, oferta) in def.ofertas.iter().enumerate() {
@@ -6677,6 +6683,44 @@ mod pruebas {
         let mut vacio = base;
         vacio["tiles"]["agua"]["dominios"] = serde_json::json!([]);
         assert!(cargar_tiles(&vacio, "x", &items, &vars, &registro).is_err());
+    }
+
+    #[test]
+    fn terreno_efecto_dominios_compila_y_rechaza_nombres_invalidos() {
+        let items = HashSet::new();
+        let vars = HashSet::new();
+        let registro = crate::dominios::RegistroDominios::desde_lista(
+            &["piloto".to_string(), "mecha".to_string()],
+            "x",
+        )
+        .expect("registro válido");
+        let base = serde_json::json!({
+            "tiles": {
+                "calle": { "efecto": { "vel_max": 1280, "dominios": ["piloto"] } },
+                "general": { "efecto": { "vel_max": 1280 } }
+            }
+        });
+        let catalogo = cargar_tiles(&base, "x", &items, &vars, &registro).unwrap();
+        let tile = |id: &str| catalogo.values().find(|t| t.id == id).unwrap();
+        assert_eq!(tile("calle").efecto_dominios, Some(0b01));
+        assert_eq!(
+            tile("calle").efecto.as_ref().unwrap().dominios,
+            Some(vec!["piloto".to_string()])
+        );
+        assert_eq!(tile("general").efecto_dominios, None);
+
+        for dominios in [
+            serde_json::json!(["fuego"]),
+            serde_json::json!([]),
+            serde_json::json!(["piloto", "piloto"]),
+        ] {
+            let mut malo = base.clone();
+            malo["tiles"]["calle"]["efecto"]["dominios"] = dominios;
+            assert!(
+                cargar_tiles(&malo, "x", &items, &vars, &registro).is_err(),
+                "el faro rechaza un filtro de efecto inválido"
+            );
+        }
     }
 
     #[test]
