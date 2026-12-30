@@ -439,6 +439,60 @@ mod pruebas {
     }
 
     #[test]
+    fn reproducir_curar_y_despawn_es_bit_exacto() {
+        fn mundo_b5_b7() -> Mundo {
+            let mut mundo = Mundo::nuevo(7);
+            mundo.engendrar_def(
+                Pos::new(1024, 1024),
+                (0, 0),
+                "curado",
+                crate::Cuerpo {
+                    hp: Some(3),
+                    hp_max: Some(10),
+                    ..crate::Cuerpo::nuevo()
+                },
+            );
+            mundo.engendrar_def(
+                Pos::new(2048, 1024),
+                (0, 0),
+                "retirado",
+                crate::Cuerpo {
+                    hp: Some(4),
+                    drops: vec![crate::mundo::Drop {
+                        item: "rama".into(),
+                        chance: 100,
+                        count: 1,
+                    }],
+                    ..crate::Cuerpo::nuevo()
+                },
+            );
+            mundo
+        }
+        let mut a = mundo_b5_b7();
+        let mut b = mundo_b5_b7();
+        let mut grabador = GrabadorReplay::nuevo();
+        for _ in 0..3 {
+            let ordenes = vec![
+                Orden::Curar {
+                    id: crate::Id(0),
+                    cantidad: 4,
+                },
+                Orden::Despawn {
+                    id: crate::Id(1),
+                },
+            ];
+            let tick_antes = a.tick();
+            a.paso(&ordenes);
+            grabador.registrar(tick_antes, &ordenes);
+        }
+        let cinta = grabador.to_replay("lab".into(), 7, 3);
+        let aplicadas = reproducir(&mut b, &cinta).expect("replay");
+        assert_eq!(aplicadas, 3);
+        assert_eq!(a.estado_cuantizado(), b.estado_cuantizado());
+        assert_eq!(a.tick(), b.tick());
+    }
+
+    #[test]
     fn reproducir_rechaza_tick_inicial_ajeno() {
         // Una cinta nacida tras cargar un save (tick_inicial > 0)
         // no se puede reproducir desde el manifiesto fresco:

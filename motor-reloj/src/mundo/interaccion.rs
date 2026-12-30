@@ -228,6 +228,81 @@ impl Mundo {
             .unwrap_or(idx)
     }
 
+    /// Retira una entidad por orden administrativa (`Orden::Despawn`):
+    /// no es una muerte, no suelta drops ni emite `Hecho::Muerte`.
+    /// No-op si el id no existe o ya fue retirado. Limpia de forma
+    /// determinista todas las referencias que apuntaban a ella
+    /// (designación, locks, memoria, embarques, pasajeros, nombres,
+    /// asiento/controladores y proyectiles). Los pasajeros de un
+    /// vehículo despawnado siguen la política `transporte_al_morir`.
+    pub(super) fn despawn_entidad(&mut self, id: Id) {
+        let Some(idx) = self.indice_por_id(id) else {
+            return;
+        };
+        let era_anclado = self.entidades[idx].anclado;
+        let idx = self.resolver_pasajeros_al_retirar(idx);
+        if idx >= self.entidades.len() || self.entidades[idx].id != id {
+            // La resolución de pasajeros pudo retirar/reindexar; buscar de nuevo.
+            let Some(idx) = self.indice_por_id(id) else {
+                self.limpiar_referencias_entidad(id);
+                return;
+            };
+            self.entidades.remove(idx);
+        } else {
+            self.entidades.remove(idx);
+        }
+        if era_anclado {
+            self.campos_epoch = self.campos_epoch.wrapping_add(1);
+        }
+        self.nombres.retain(|_, v| *v != id);
+        if self.asiento == Some(id) {
+            self.asiento = None;
+        }
+        self.externos.remove(&id);
+        self.empuje_pendiente.remove(&id);
+        self.limpiar_referencias_entidad(id);
+    }
+
+    /// Limpia todas las referencias persistidas en otros cuerpos o
+    /// proyectiles que apuntan a `id`. Es idempotente y determinista:
+    /// recorre el vector de entidades en su orden estable.
+    fn limpiar_referencias_entidad(&mut self, id: Id) {
+        for entidad in &mut self.entidades {
+            if entidad.designacion == Some(id) {
+                entidad.designacion = None;
+            }
+            for torreta in &mut entidad.torretas {
+                if torreta.lock == Some(id) {
+                    torreta.lock = None;
+                }
+            }
+            if entidad.memoria.objetivo == Some(id) {
+                entidad.memoria.objetivo = None;
+            }
+            if entidad.memoria.amenaza == Some(id) {
+                entidad.memoria.amenaza = None;
+            }
+            if entidad.embarcando == Some(id) {
+                entidad.embarcando = None;
+                entidad.embarque_limite = 0;
+                entidad.embarque_ultima_dist2 = i64::MAX;
+                entidad.embarque_sin_progreso = 0;
+            }
+            entidad.pasajeros.retain(|p| *p != id);
+            if entidad.ubicacion == Ubicacion::DentroDe(id) {
+                entidad.ubicacion = Ubicacion::Libre;
+            }
+        }
+        for proyectil in &mut self.proyectiles {
+            if proyectil.dueño == Some(id) {
+                proyectil.dueño = None;
+            }
+            if proyectil.target == Some(id) {
+                proyectil.target = None;
+            }
+        }
+    }
+
     /// Pasajero suspendido: sigue la posición del vehículo (snapshot
     /// del tick) y no juega este tick. Devuelve true si lo saltó.
     pub(super) fn sincronizar_pasajero(

@@ -2432,6 +2432,7 @@ fn preparar_ataque_accion(
                     (area, ataque_actual.centro.unwrap_or_default())
                 }),
                 &ataque_actual.efectos,
+                ataque_actual.empuje_blanco,
             );
             if let Some(def) = ataque_actual.engendra.as_deref() {
                 mundo.engendrar_junto_a(actor, def);
@@ -2908,6 +2909,7 @@ mod tests {
             efectos: Vec::new(),
                 engendra: None,
                 sin_los: false,
+            empuje_blanco: 0,
         }),
             objetivo: None,
             rumbo: 0,
@@ -2953,6 +2955,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let crudo_cuerpo = |hp: Option<i32>, vel_max: i32| crate::Cuerpo {
             hp,
@@ -3000,6 +3003,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3187,6 +3191,7 @@ mod tests {
             dispersion_escala_var: None,
                 efectos: Vec::new(),
                             rebotes: 0,
+                empuje_blanco: 0,
             }]);
         let actor = mundo.engendrar_def(
             Pos::desde_celda(1, 1),
@@ -3275,6 +3280,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let actor = mundo.engendrar_def(
             Pos::new(0, 0),
@@ -3310,6 +3316,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -3474,6 +3481,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3520,6 +3528,7 @@ mod tests {
             dispersion_escala_var: None,
                 efectos: Vec::new(),
                             rebotes: 0,
+                empuje_blanco: 0,
             }]);
             let jugador = mundo.engendrar_def(
                 Pos::new(1024, 1024),
@@ -3555,6 +3564,7 @@ mod tests {
             efectos: Vec::new(),
                             engendra: None,
                             sin_los: false,
+            empuje_blanco: 0,
         }),
                         objetivo: None,
                         rumbo: 0,
@@ -3588,7 +3598,7 @@ mod tests {
             (mundo, jugador)
         };
 
-        let (mundo, jugador) = con_area(Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None }));
+        let (mundo, jugador) = con_area(Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 }));
         let ofertas = catalogo_de_actor(&mundo, jugador);
         assert!(
             ofertas.iter().any(|oferta| oferta.verbo == "atacar"),
@@ -3626,6 +3636,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let mut torreta = torreta_prueba(8192);
         torreta
@@ -3706,6 +3717,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3764,6 +3776,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3818,6 +3831,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3876,6 +3890,7 @@ mod tests {
             
                 bloquea: false,
                 politica_blanco: None,
+                empuje_blanco: 0,
             }),
             centro: Some(CentroArea::Objetivo),
 
@@ -3891,6 +3906,7 @@ mod tests {
             efectos: Vec::new(),
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         });
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -3944,6 +3960,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let jugador = mundo.engendrar_def(
             Pos::new(1024, 1024),
@@ -4002,7 +4019,7 @@ mod tests {
                         canal: None,
                         colision: Colision::Todo,
                         proyectil: None,
-                        area: Some(ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None }),
+                        area: Some(ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 }),
                         centro: Some(CentroArea::Objetivo),
 
                         carga: None,
@@ -4017,6 +4034,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -4561,6 +4579,7 @@ mod tests {
             efectos: Vec::new(),
                     engendra: None,
                     sin_los: false,
+            empuje_blanco: 0,
         }),
             },
         );
@@ -4846,6 +4865,7 @@ mod tests {
             efectos: Vec::new(),
                     engendra: None,
                     sin_los: false,
+            empuje_blanco: 0,
         }),
             },
         );
@@ -4943,6 +4963,7 @@ mod tests {
                     def: "bloque".into(),
                     pos: Pos::centro_celda(5, 5),
                 }],
+                destinatario: crate::mundo::DestinatarioCron::Asiento,
             }]);
         mundo.registrar_spawn_def("bloque".into(), crate::Cuerpo::nuevo());
         let jugador = mundo.engendrar_def(
@@ -5049,6 +5070,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5208,6 +5230,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5390,6 +5413,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5536,6 +5560,7 @@ mod tests {
             efectos: Vec::new(),
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         });
         torreta.cooldown = 10;
         let jugador = mundo.engendrar_def(
@@ -5612,6 +5637,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -5705,6 +5731,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -6028,6 +6055,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
@@ -6108,6 +6136,7 @@ mod tests {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
@@ -6699,6 +6728,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let mut torreta = torreta_prueba(8192);
         if let Some(ataque) = torreta.ataque.as_mut() {
@@ -7068,6 +7098,7 @@ mod tests {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         let mut torreta = torreta_prueba(8192);
         if let Some(ataque) = torreta.ataque.as_mut() {
@@ -7366,6 +7397,7 @@ mod tests {
                 modificadores: Vec::new(),
             }],
                     rebotes: 0,
+            empuje_blanco: 0,
         };
         let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla]);
         let actor = mundo.engendrar_def(
@@ -7744,6 +7776,7 @@ mod tests_debug {
             dispersion_escala_var: None,
             efectos: Vec::new(),
                     rebotes: 0,
+            empuje_blanco: 0,
         }]);
         // Genera el cuerpo ANTES de adoptar baseline.
         let jugador = mundo.engendrar_def(crate::Pos::new(1000, 1000), (0, 0), "jugador", crate::Cuerpo {
@@ -7805,6 +7838,7 @@ mod tests_ejes_bloqueo {
 
             efectos: Vec::new(),
             rebotes: 0,
+            empuje_blanco: 0,
         }
     }
 
@@ -7836,6 +7870,7 @@ mod tests_ejes_bloqueo {
 
                 engendra: None,
                 sin_los: false,
+                empuje_blanco: 0,
             }),
             objetivo: None,
             rumbo: 0,

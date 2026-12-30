@@ -653,6 +653,9 @@ struct ProyectilJson {
     /// Efectos aplicados al cuerpo impactado (curación/daño/buffs).
     #[serde(default)]
     efectos: Vec<crate::mundo::EfectoDef>,
+    /// Impulso físico al blanco al impactar (unidades 1024; 0 = no-op).
+    #[serde(default)]
+    empuje_blanco: i32,
 }
 
 fn radio_proy_de_def() -> i32 {
@@ -2516,7 +2519,7 @@ fn revisar_ataques_proyectil(
                 if ataque.get("tipo").and_then(serde_json::Value::as_str) != Some("proyectil") {
                     continue;
                 }
-                for campo in ["danio", "colision"] {
+                for campo in ["danio", "colision", "empuje_blanco"] {
                     ensure!(
                         ataque.get(campo).is_none(),
                         "{id_juego}: torreta #{indice} de '{id}' (tipo proyectil): `{campo}` pertenece a la plantilla, no al ataque"
@@ -2580,6 +2583,11 @@ fn armar_proyectil(
     ensure!(
         d.dispersion >= 0,
         "{id_juego}: proyectil '{}' con `dispersion` negativa",
+        d.id
+    );
+    ensure!(
+        d.empuje_blanco.unsigned_abs() <= 8192,
+        "{id_juego}: proyectil '{}' con `empuje_blanco` fuera de ±8192",
         d.id
     );
     ensure!(
@@ -2705,6 +2713,7 @@ fn armar_proyectil(
         dispersion_escala_var: d.dispersion_escala_var,
         al_impactar: d.al_impactar,
         efectos: d.efectos,
+        empuje_blanco: d.empuje_blanco,
     })
 }
 
@@ -2993,8 +3002,8 @@ fn validar_area_celdas(
         "{id_juego}: {qué} con `danio` de cuerpos negativo"
     );
     ensure!(
-        area.danio > 0 || area.celdas.is_some() || !area.efectos.is_empty(),
-        "{id_juego}: {qué} sin `danio` de cuerpos, `celdas` ni `efectos`"
+        area.danio > 0 || area.celdas.is_some() || !area.efectos.is_empty() || area.empuje_blanco != 0,
+        "{id_juego}: {qué} sin `danio` de cuerpos, `celdas`, `efectos` ni `empuje_blanco`"
     );
     if let Some(celdas) = &area.celdas {
         validar_danio_celda(id_juego, &format!("{qué} `celdas`"), celdas, vars_casilla)?;
@@ -3009,6 +3018,10 @@ fn validar_area_celdas(
     ensure!(
         area.dominios_ataque != Some(0),
         "{id_juego}: {qué} con `dominios_ataque` vacío (omite el campo para dañar todo dominio)"
+    );
+    ensure!(
+        area.empuje_blanco.unsigned_abs() <= 8192,
+        "{id_juego}: {qué} con `empuje_blanco` fuera de ±8192"
     );
     Ok(())
 }
@@ -3032,6 +3045,10 @@ fn validar_ataque(
     ensure!(
         ataque.empuje_tirador.abs() <= 8192,
         "{qué}: `empuje_tirador` fuera de ±8192 (brincos de ≤8 celdas por tick)"
+    );
+    ensure!(
+        ataque.empuje_blanco.unsigned_abs() <= 8192,
+        "{qué}: `empuje_blanco` fuera de ±8192"
     );
     ensure!(
         ataque.cuesta_var.as_ref().is_none_or(|v| !v.trim().is_empty() && ataque.cuesta_cantidad > 0),
@@ -3118,6 +3135,7 @@ fn validar_ataque(
                 ataque.danio > 0
                     || ataque.area.is_some()
                     || ataque.engendra.is_some()
+                    || ataque.empuje_blanco != 0
                     || !ataque.efectos.is_empty()
                     || ataque
                         .carga
@@ -3127,7 +3145,11 @@ fn validar_ataque(
                         > 0,
                 "{qué}: `ataque.danio` debe ser > 0 (o declarar `area`/`efectos`/`engendra`/`carga.danio_max`)"
             );
-            if ataque.area.is_none() && ataque.efectos.is_empty() && ataque.engendra.is_none() {
+            if ataque.area.is_none()
+                && ataque.efectos.is_empty()
+                && ataque.engendra.is_none()
+                && ataque.empuje_blanco == 0
+            {
                 ensure!(
                     ataque.colision != crate::mundo::Colision::Ninguna,
                     "{qué}: un ataque instantáneo con `colision: ninguna` no daña"
@@ -4245,6 +4267,8 @@ fn armar_cron(
             tick: Option<u64>,
             #[serde(default)]
             cuando: Option<Condition>,
+            #[serde(default)]
+            destinatario: Option<String>,
             hacer: Vec<serde_json::Value>,
         },
     }
@@ -4254,7 +4278,7 @@ fn armar_cron(
     let vars_entidad = vars_de_entidades(mundo);
     let mut cron = Vec::with_capacity(jsons.len());
     for (i, j) in jsons.into_iter().enumerate() {
-        let (cadencia, cuando, acciones) = match j {
+        let (cadencia, cuando, destinatario, acciones) = match j {
             CronJson::Simple {
                 cada_ticks,
                 var,
@@ -4271,6 +4295,7 @@ fn armar_cron(
                 (
                     CadenciaCron::Cada(cada_ticks),
                     None,
+                    crate::mundo::DestinatarioCron::Asiento,
                     vec![CronAccion::AddVar { var, value: delta }],
                 )
             }
@@ -4278,6 +4303,7 @@ fn armar_cron(
                 cada_ticks,
                 tick,
                 cuando,
+                destinatario,
                 hacer,
             } => {
                 let cadencia = match (cada_ticks, tick) {
@@ -4296,6 +4322,21 @@ fn armar_cron(
                         "{id_juego}: 'cron[{i}]' necesita `cada_ticks` o `tick`"
                     ),
                 };
+                let destinatario = match destinatario.as_deref() {
+                    None | Some("asiento") => crate::mundo::DestinatarioCron::Asiento,
+                    Some("") => bail!(
+                        "{id_juego}: 'cron[{i}]' `destinatario` vacío"
+                    ),
+                    Some(def) => {
+                        ensure!(
+                            spawn_names.contains(def),
+                            "{id_juego}: 'cron[{i}]' `destinatario` nombra '{def}', que no es 'asiento' ni un spawn/plantilla del manifiesto"
+                        );
+                        crate::mundo::DestinatarioCron::Def(def.to_string())
+                    }
+                };
+                let hay_objetivo = hay_asiento
+                    || matches!(destinatario, crate::mundo::DestinatarioCron::Def(_));
                 let vars_propias = hay_asiento.then_some(&vars_entidad);
                 if let Some(condicion) = &cuando {
                     validar_condicion_vars(
@@ -4399,20 +4440,35 @@ fn armar_cron(
                                 pos: Pos::centro_celda(x, y),
                             });
                         }
-                        GameAction::SetVar { var, value, scope } => {
-                            ensure!(
-                                scope.is_none(),
-                                "{id_juego}: '{contexto}' set_var con scope; MVS-R solo evalúa vars globales"
-                            );
-                            ensure!(
-                                vars_nombres.contains(&var),
-                                "{id_juego}: '{contexto}' la var '{var}' no está declarada en 'vars'"
-                            );
-                            acciones.push(CronAccion::SetVar {
-                                var,
-                                value: value as i64,
-                            });
-                        }
+                        GameAction::SetVar { var, value, scope } => match scope {
+                            None => {
+                                ensure!(
+                                    vars_nombres.contains(&var),
+                                    "{id_juego}: '{contexto}' la var '{var}' no está declarada en 'vars'"
+                                );
+                                acciones.push(CronAccion::SetVar {
+                                    var,
+                                    value: value as i64,
+                                });
+                            }
+                            Some(crate::vocabulario::events::Scope::Propio) => {
+                                ensure!(
+                                    hay_objetivo,
+                                    "{id_juego}: '{contexto}' set_var propio sin destinatario (declara `jugador`/asiento o `destinatario` def)"
+                                );
+                                ensure!(
+                                    vars_entidad.contains(&var),
+                                    "{id_juego}: '{contexto}' set_var propio a '{var}': ninguna entidad la declara en sus `vars`"
+                                );
+                                acciones.push(CronAccion::SetVarEntidad {
+                                    var,
+                                    value: value as i64,
+                                });
+                            }
+                            Some(otro_scope) => bail!(
+                                "{id_juego}: '{contexto}' set_var con scope {otro_scope:?}; MVS-R solo evalúa alcance global y propio"
+                            ),
+                        },
                         GameAction::AddVar { var, value, scope } => match scope {
                             None => {
                                 ensure!(
@@ -4426,8 +4482,8 @@ fn armar_cron(
                             }
                             Some(crate::vocabulario::events::Scope::Propio) => {
                                 ensure!(
-                                    hay_asiento,
-                                    "{id_juego}: '{contexto}' add_var propio sin `jugador` (el asiento)"
+                                    hay_objetivo,
+                                    "{id_juego}: '{contexto}' add_var propio sin destinatario (declara `jugador`/asiento o `destinatario` def)"
                                 );
                                 ensure!(
                                     vars_entidad.contains(&var),
@@ -4444,8 +4500,8 @@ fn armar_cron(
                         },
                         GameAction::Dano { cantidad, canal } => {
                             ensure!(
-                                hay_asiento,
-                                "{id_juego}: '{contexto}' usa damage sin `jugador` (el asiento)"
+                                hay_objetivo,
+                                "{id_juego}: '{contexto}' usa damage sin destinatario (declara `jugador`/asiento o `destinatario` def)"
                             );
                             ensure!(
                                 cantidad >= 1,
@@ -4460,8 +4516,8 @@ fn armar_cron(
                             efectos,
                         } => {
                             ensure!(
-                                hay_asiento,
-                                "{id_juego}: '{contexto}' usa affect_area sin `jugador` (el asiento)"
+                                hay_objetivo,
+                                "{id_juego}: '{contexto}' usa affect_area sin destinatario (declara `jugador`/asiento o `destinatario` def)"
                             );
                             acciones.push(CronAccion::Area(compilar_area(
                                 id_juego,
@@ -4474,8 +4530,8 @@ fn armar_cron(
                         }
                         GameAction::Heal { amount } => {
                             ensure!(
-                                hay_asiento,
-                                "{id_juego}: '{contexto}' usa heal sin `jugador` (el asiento)"
+                                hay_objetivo,
+                                "{id_juego}: '{contexto}' usa heal sin destinatario (declara `jugador`/asiento o `destinatario` def)"
                             );
                             ensure!(
                                 amount >= 1,
@@ -4488,12 +4544,13 @@ fn armar_cron(
                         ),
                     }
                 }
-                (cadencia, cuando, acciones)
+                (cadencia, cuando, destinatario, acciones)
             }
         };
         cron.push(CronEntry {
             cadencia,
             cuando,
+            destinatario,
             acciones,
         });
     }
@@ -5640,6 +5697,7 @@ mod pruebas {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     cuando: None,
@@ -7079,9 +7137,10 @@ mod pruebas {
             efectos: Vec::new(),
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         };
         validar_ataque("x", "prueba", &base, &plantillas, &spawn_names(), &HashSet::new()).expect("instantáneo válido");
-        let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None };
+        let area = ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 };
 
         let sin_centro = AtaqueDef {
             area: Some(area.clone()),
@@ -7154,6 +7213,7 @@ mod pruebas {
             }],
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         };
         validar_ataque("x", "prueba", &base, &plantillas, &spawn_names(), &HashSet::new())
             .expect("ataque directo de apoyo válido");
@@ -7174,6 +7234,7 @@ mod pruebas {
             politica_blanco: None,
             efectos: base.efectos.clone(),
             bloquea: false,
+            empuje_blanco: 0,
         });
         con_area.centro = Some(CentroArea::Objetivo);
         validar_ataque("x", "prueba", &con_area, &plantillas, &spawn_names(), &HashSet::new())
@@ -7320,6 +7381,7 @@ mod pruebas {
             efectos: Vec::new(),
             engendra: Some("ogro".into()),
             sin_los: true,
+            empuje_blanco: 0,
         };
         validar_ataque(
             "x",
@@ -7402,6 +7464,7 @@ mod pruebas {
             efectos: Vec::new(),
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         };
         let mut ataque = base.clone();
         ataque.carga = Some(CargaDef {
@@ -7546,6 +7609,7 @@ mod pruebas {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            empuje_blanco: 0,
         };
         let vars = HashSet::new();
         assert!(armar_proyectil("lab", base(), &vars).is_ok());
@@ -7599,6 +7663,7 @@ mod pruebas {
                 danio: 1,
                 canal: None,
             }),
+            empuje_blanco: 0,
         };
         assert!(armar_proyectil("lab", base(), &vars).is_ok());
 
@@ -7645,6 +7710,7 @@ mod pruebas {
         
             bloquea: false,
             politica_blanco: None,
+            empuje_blanco: 0,
         });
         assert!(
             armar_proyectil("lab", area.clone(), &vars).is_ok(),
@@ -7674,6 +7740,7 @@ mod pruebas {
         
             bloquea: false,
             politica_blanco: None,
+            empuje_blanco: 0,
         });
         assert!(
             armar_proyectil("lab", negativo, &vars).is_err(),
@@ -7693,6 +7760,7 @@ mod pruebas {
         
             bloquea: false,
             politica_blanco: None,
+            empuje_blanco: 0,
         });
         assert!(
             armar_proyectil("lab", con_falloff.clone(), &vars).is_err(),
@@ -8251,6 +8319,7 @@ mod pruebas {
             dispersion_vel: 0,
             dispersion_angulo: 0,
             dispersion_escala_var: None,
+            empuje_blanco: 0,
         };
         let vars = HashSet::new();
         assert!(armar_proyectil("lab", base(), &vars).is_ok());
@@ -8823,6 +8892,7 @@ mod pruebas {
                 "inmediato": true,
                 "ops": [{ "tipo": "cura", "cantidad": 3 }]
             })).unwrap()],
+            empuje_blanco: 0,
         };
         let vars = HashSet::new();
         let def = armar_proyectil("lab", base(), &vars).expect("proyectil de curación válido");
@@ -8879,6 +8949,7 @@ mod pruebas {
                 politica_blanco: None,
                 efectos: vec![],
                 bloquea: false,
+                empuje_blanco: 0,
             }),
             punto_llegada: false,
             dispersion: 0,
@@ -8886,6 +8957,7 @@ mod pruebas {
             dispersion_angulo: 0,
             dispersion_escala_var: None,
             al_impactar: None,
+            empuje_blanco: 0,
         };
         let def = armar_proyectil("lab", base(), &vars).expect("granada temporizada válida");
         assert_eq!(def.rebotes, 4);
@@ -9186,6 +9258,139 @@ mod pruebas_capas {
         escribir(&manifiesto);
         let error = cargar(&ruta, "x").err().expect("capa de ítem negativa");
         assert!(error.to_string().contains("negativo"), "{error}");
+        let _ = std::fs::remove_dir_all(&ruta);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_empuje_y_cron_def {
+    use super::*;
+
+    #[test]
+    fn faro_valida_empuje_blanco_y_destinatario_cron_por_def() {
+        let ruta = std::env::temp_dir().join("mvsr-b5-b7-faro");
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        let mut manifiesto = serde_json::json!({
+            "id": "x", "engine": "mvsr", "version": "0", "name": "x", "description": "x",
+            "jugador": "jugador",
+            "vars": { "global": { "init": 0, "min": 0, "max": 10 } },
+            "proyectiles": [{
+                "id": "pelota", "vel": 2048, "ttl": 20, "danio": 1, "radio": 128,
+                "colision": "todo", "empuje_blanco": 1024,
+                "al_expirar": { "radio": 2048, "danio": 0, "empuje_blanco": -512 }
+            }],
+            "spawn": {
+                "entities": [
+                    { "id": "jugador", "pos": [0, 0], "hp": 10 },
+                    {
+                        "id": "soldado", "pos": [1, 1], "hp": 10,
+                        "vars": { "mana": { "init": 0, "min": 0, "max": 10 } }
+                    },
+                    {
+                        "id": "torre", "pos": [2, 1], "hp": 10,
+                        "torretas": [{
+                            "offset": [0, 0],
+                            "ataque": {
+                                "id": "golpe", "tipo": "instantaneo",
+                                "alcance": 4096, "cadencia": 5, "danio": 1,
+                                "empuje_blanco": 2048,
+                                "area": { "radio": 1024, "danio": 0, "empuje_blanco": 512 },
+                                "centro": "objetivo"
+                            }
+                        }]
+                    }
+                ]
+            },
+            "cron": [{
+                "cada_ticks": 1,
+                "destinatario": "soldado",
+                "hacer": [
+                    { "action": "heal", "amount": 2 },
+                    { "action": "damage", "amount": 1 },
+                    { "action": "affect_area", "dx": 1, "dy": 0, "radius": 2,
+                      "effects": [{ "effect": "damage", "amount": 1 }] },
+                    { "action": "add_var", "var": "mana", "value": 1, "scope": "propio" },
+                    { "action": "set_var", "var": "mana", "value": 5, "scope": "propio" }
+                ]
+            }]
+        });
+        let escribir = |m: &serde_json::Value| {
+            std::fs::write(casa.join("manifest.json"), m.to_string()).unwrap();
+        };
+        escribir(&manifiesto);
+        let cargado = cargar(&ruta, "x").expect("manifiesto con empuje y cron por def carga");
+        assert_eq!(cargado.mundo.plantillas_proy[0].empuje_blanco, 1024);
+        assert_eq!(
+            cargado.mundo.plantillas_proy[0]
+                .al_expirar
+                .as_ref()
+                .unwrap()
+                .empuje_blanco,
+            -512
+        );
+        let ataque = cargado.mundo.spawn_defs()["torre"].torretas[0]
+            .ataque
+            .as_ref()
+            .unwrap();
+        assert_eq!(ataque.empuje_blanco, 2048);
+        assert_eq!(
+            ataque.area.as_ref().unwrap().empuje_blanco,
+            512
+        );
+        assert_eq!(
+            cargado.mundo.cron()[0].destinatario,
+            crate::mundo::DestinatarioCron::Def("soldado".into())
+        );
+        // Sin `jugador`, el destinatario def alcanza para heal/damage/area/vars.
+        manifiesto.as_object_mut().unwrap().remove("jugador");
+        escribir(&manifiesto);
+        cargar(&ruta, "x").expect("sin asiento pero con destinatario def carga");
+
+        // Destinatario desconocido o vacío: error duro.
+        manifiesto["cron"][0]["destinatario"] = serde_json::json!("no_existe");
+        escribir(&manifiesto);
+        let error = cargar(&ruta, "x").err().expect("destinatario desconocido");
+        assert!(error.to_string().contains("destinatario"), "{error}");
+        manifiesto["cron"][0]["destinatario"] = serde_json::json!("");
+        escribir(&manifiesto);
+        let error = cargar(&ruta, "x").err().expect("destinatario vacío");
+        assert!(error.to_string().contains("destinatario"), "{error}");
+        manifiesto["cron"][0]["destinatario"] = serde_json::json!("soldado");
+
+        // Cotas ±8192 en proyectil, ataque y área.
+        manifiesto["proyectiles"][0]["empuje_blanco"] = serde_json::json!(8193);
+        escribir(&manifiesto);
+        let error = cargar(&ruta, "x").err().expect("proyectil fuera de cota");
+        assert!(error.to_string().contains("empuje_blanco"), "{error}");
+        manifiesto["proyectiles"][0]["empuje_blanco"] = serde_json::json!(1024);
+
+        manifiesto["proyectiles"][0]["al_expirar"]["empuje_blanco"] = serde_json::json!(-8193);
+        escribir(&manifiesto);
+        let error = cargar(&ruta, "x").err().expect("área fuera de cota");
+        assert!(error.to_string().contains("empuje_blanco"), "{error}");
+        manifiesto["proyectiles"][0]["al_expirar"]["empuje_blanco"] = serde_json::json!(-512);
+
+        manifiesto["spawn"]["entities"][2]["torretas"][0]["ataque"]["empuje_blanco"] =
+            serde_json::json!(8193);
+        escribir(&manifiesto);
+        let error = cargar(&ruta, "x").err().expect("ataque fuera de cota");
+        assert!(error.to_string().contains("empuje_blanco"), "{error}");
+        manifiesto["spawn"]["entities"][2]["torretas"][0]["ataque"]["empuje_blanco"] =
+            serde_json::json!(2048);
+
+        // Un ataque de proyectil no admite empuje_blanco en el ataque.
+        let ataque = &mut manifiesto["spawn"]["entities"][2]["torretas"][0]["ataque"];
+        ataque.as_object_mut().unwrap().remove("danio");
+        ataque.as_object_mut().unwrap().remove("area");
+        ataque.as_object_mut().unwrap().remove("centro");
+        ataque["tipo"] = serde_json::json!("proyectil");
+        ataque["proyectil"] = serde_json::json!("pelota");
+        ataque["empuje_blanco"] = serde_json::json!(512);
+        escribir(&manifiesto);
+        let error = cargar(&ruta, "x").err().expect("proyectil con empuje en ataque");
+        assert!(error.to_string().contains("empuje_blanco"), "{error}");
         let _ = std::fs::remove_dir_all(&ruta);
     }
 }

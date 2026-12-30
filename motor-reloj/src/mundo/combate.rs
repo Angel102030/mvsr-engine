@@ -453,6 +453,7 @@ impl Mundo {
         tipo: Option<&str>,
         area: Option<(ImpactoArea, CentroArea)>,
         efectos: &[EfectoDef],
+        empuje_blanco: i32,
     ) {
         let Some(desde_pos) = self
             .entidades
@@ -498,7 +499,7 @@ impl Mundo {
                 .indice_por_id(desde)
                 .and_then(|idx| self.entidades.get(idx))
                 .and_then(|entidad| entidad.bando.clone());
-            self.aplicar_area_bando(
+            self.aplicar_area_bando_con_empuje(
                 centro,
                 area.radio,
                 area.danio,
@@ -511,7 +512,19 @@ impl Mundo {
                 &area.efectos,
                 area.bloquea,
                 area.politica_blanco.unwrap_or(PoliticaBlanco::Hostiles),
+                area.empuje_blanco,
             );
+        }
+        // Impulso físico directo (opt-in): después del área para que el
+        // blanco no escape del área del mismo golpe; no-op si murió, si
+        // ya estaba en el origen o si es anclado.
+        if empuje_blanco != 0
+            && self
+                .entidades
+                .iter()
+                .any(|e| e.id == objetivo && e.hp.is_none_or(|hp| hp > 0))
+        {
+            self.aplicar_empuje_blanco(objetivo, desde_pos, empuje_blanco);
         }
     }
 
@@ -784,6 +797,49 @@ impl Mundo {
             efectos,
             bloquea,
             politica_blanco,
+            0,
+            None,
+        );
+        self.profundidad_area -= 1;
+    }
+
+    /// Variante de `aplicar_area_bando` con el `empuje_blanco` del
+    /// `ImpactoArea`: el mismo helper entero aplica a cada víctima.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn aplicar_area_bando_con_empuje(
+        &mut self,
+        centro: Pos,
+        radio: i32,
+        danio: i32,
+        tipo: Option<&str>,
+        celdas: Option<&DanioCelda>,
+        falloff: Option<&FalloffArea>,
+        dominios_ataque: Option<u64>,
+        dueño: Option<Id>,
+        bando: Option<String>,
+        efectos: &[EfectoDef],
+        bloquea: bool,
+        politica_blanco: PoliticaBlanco,
+        empuje_blanco: i32,
+    ) {
+        if self.profundidad_area >= 16 {
+            return;
+        }
+        self.profundidad_area += 1;
+        self.aplicar_area_bando_inner(
+            centro,
+            radio,
+            danio,
+            tipo,
+            celdas,
+            falloff,
+            dominios_ataque,
+            dueño,
+            bando,
+            efectos,
+            bloquea,
+            politica_blanco,
+            empuje_blanco,
             None,
         );
         self.profundidad_area -= 1;
@@ -807,6 +863,7 @@ impl Mundo {
         efectos: &[EfectoDef],
         bloquea: bool,
         politica_blanco: PoliticaBlanco,
+        empuje_blanco: i32,
         rejilla: Option<&RejillaArea>,
     ) {
         if self.profundidad_area >= 16 {
@@ -826,6 +883,7 @@ impl Mundo {
             efectos,
             bloquea,
             politica_blanco,
+            empuje_blanco,
             rejilla,
         );
         self.profundidad_area -= 1;
@@ -845,9 +903,12 @@ impl Mundo {
         efectos: &[EfectoDef],
         bloquea: bool,
         politica_blanco: PoliticaBlanco,
+        empuje_blanco: i32,
         rejilla: Option<&RejillaArea>,
     ) {
-        if radio <= 0 || (danio <= 0 && celdas.is_none() && efectos.is_empty()) {
+        if radio <= 0
+            || (danio <= 0 && celdas.is_none() && efectos.is_empty() && empuje_blanco == 0)
+        {
             return;
         }
         self.efectos
@@ -858,7 +919,7 @@ impl Mundo {
         if celdas_primero {
             self.danar_celdas_en_area(centro, radio, celdas.unwrap(), falloff);
         }
-        if danio > 0 || !efectos.is_empty() {
+        if danio > 0 || !efectos.is_empty() || empuje_blanco != 0 {
             let radio2 = radio as i64 * radio as i64;
             let filtrar = |entidad: &Entidad| -> Option<(Id, i64)> {
                 if Some(entidad.id) == dueño {
@@ -869,7 +930,8 @@ impl Mundo {
                 // un cuerpo `sin_efectos` recibe daño si tiene hp.
                 let puede_danio = danio > 0 && entidad.hp.is_some();
                 let puede_efecto = !efectos.is_empty() && !entidad.sin_efectos;
-                if !puede_danio && !puede_efecto {
+                let puede_empuje = empuje_blanco != 0 && !entidad.anclado;
+                if !puede_danio && !puede_efecto && !puede_empuje {
                     return None;
                 }
                 // El pasajero suspendido no recibe daño de área:
@@ -921,6 +983,9 @@ impl Mundo {
                 // sea 0 o el falloff lo haya redondeado a cero.
                 for def_efecto in efectos {
                     self.aplicar_efecto(victima, def_efecto, dueño);
+                }
+                if empuje_blanco != 0 {
+                    self.aplicar_empuje_blanco(victima, centro, empuje_blanco);
                 }
             }
         }
@@ -1278,6 +1343,114 @@ impl Mundo {
                 }
             }
         }
+    }
+
+    /// Impulso físico entero y determinista al blanco de un impacto o
+    /// área: `empuje > 0` lo aleja de `origen`, `empuje < 0` lo atrae
+    /// sin rebasar el origen (si la magnitud supera la distancia, queda
+    /// exactamente en el origen). No-op si `empuje == 0`, la víctima es
+    /// `anclado`, no existe o coincide con el origen (`dist == 0`).
+    /// El desplazamiento se aplica por ejes con la misma colisión
+    /// contra muros y bordes del mapa que el resto de la física.
+    pub(super) fn aplicar_empuje_blanco(&mut self, victima: Id, origen: Pos, empuje: i32) {
+        if empuje == 0 {
+            return;
+        }
+        let Some(idx) = self.indice_por_id(victima) else {
+            return;
+        };
+        let (pos, anclado, dominios, radio) = {
+            let e = &self.entidades[idx];
+            (e.pos, e.anclado, e.dominios, self.radio_efectiva(e))
+        };
+        if anclado {
+            return;
+        }
+        let dx = pos.x as i64 - origen.x as i64;
+        let dy = pos.y as i64 - origen.y as i64;
+        let dist2 = dx * dx + dy * dy;
+        if dist2 == 0 {
+            return;
+        }
+        let dist = isqrt(dist2);
+        if dist <= 0 {
+            return;
+        }
+        let magnitud = empuje.unsigned_abs() as i64;
+        if magnitud == 0 {
+            return;
+        }
+        // Atractor: el desplazamiento no puede superar la distancia al
+        // origen; al llegar exactamente se detiene (evita oscilación).
+        let alcance = if empuje < 0 { magnitud.min(dist) } else { magnitud };
+        let mx = (dx as i128 * alcance as i128 / dist as i128) as i64;
+        let my = (dy as i128 * alcance as i128 / dist as i128) as i64;
+        let (ex, ey) = if empuje > 0 { (mx, my) } else { (-mx, -my) };
+        if ex == 0 && ey == 0 {
+            return;
+        }
+        let mut nx = pos.x;
+        let mut ny = pos.y;
+        if let Some(mapa) = self.mapa.as_ref() {
+            let terreno = Terreno {
+                mapa: Some(mapa),
+                casillas: &self.casillas,
+                tile_pasa: &self.tile_pasa,
+                tile_vista: &self.tile_vista,
+                pasa_densa: None,
+            };
+            if ex != 0 {
+                let hasta_x = sat_i32(nx as i64 + ex);
+                nx = match cruce_bloqueado(
+                    &terreno,
+                    dominios,
+                    ny,
+                    nx,
+                    hasta_x,
+                    true,
+                    radio,
+                ) {
+                    Some(limite) => limite,
+                    None => hasta_x,
+                };
+            }
+            if ey != 0 {
+                let hasta_y = sat_i32(ny as i64 + ey);
+                ny = match cruce_bloqueado(
+                    &terreno,
+                    dominios,
+                    nx,
+                    ny,
+                    hasta_y,
+                    false,
+                    radio,
+                ) {
+                    Some(limite) => limite,
+                    None => hasta_y,
+                };
+            }
+            // Confinamiento al interior del mapa (los muros son el borde),
+            // igual que la integración y la separación por solape.
+            let max_x = mapa.ancho() as i64 * 1024 - 1;
+            let max_y = mapa.alto() as i64 * 1024 - 1;
+            let r = radio.max(0) as i64;
+            if max_x >= 0 && max_y >= 0 {
+                let min_x = r.clamp(0, i32::MAX as i64) as i32;
+                let max_x_i = (max_x - r).max(r).clamp(0, i32::MAX as i64) as i32;
+                if min_x <= max_x_i {
+                    nx = nx.clamp(min_x, max_x_i);
+                }
+                let min_y = r.clamp(0, i32::MAX as i64) as i32;
+                let max_y_i = (max_y - r).max(r).clamp(0, i32::MAX as i64) as i32;
+                if min_y <= max_y_i {
+                    ny = ny.clamp(min_y, max_y_i);
+                }
+            }
+        } else {
+            nx = sat_i32(nx as i64 + ex);
+            ny = sat_i32(ny as i64 + ey);
+        }
+        self.entidades[idx].pos = Pos::new(nx, ny);
     }
 
     /// Cura un cuerpo desde fuera del paso; sin hp no hace nada.

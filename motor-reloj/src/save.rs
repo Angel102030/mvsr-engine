@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 73; // v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 74; // v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -487,6 +487,9 @@ pub struct ProyectilGuardado {
     /// Rebotes restantes del proyectil en vuelo (v73+); ausente = 0.
     #[serde(default, skip_serializing_if = "es_cero_u8")]
     pub rebotes_restantes: u8,
+    /// Empuje al blanco del proyectil en vuelo (v74+); ausente = 0.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub empuje_blanco: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -512,6 +515,9 @@ pub struct DefinicionGuardada {
     /// de saves que aún traían plantillas): ausente = sin rebotes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rebotes: Option<u8>,
+    /// Empuje al blanco de la plantilla legacy (v74+); ausente = 0.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub empuje_blanco: i32,
     /// Rozamiento del proyectil (v20+): el mismo eje de inercia
     /// del cuerpo; ausente en v19 y anteriores = 0.
     #[serde(default, skip_serializing_if = "es_cero")]
@@ -724,6 +730,7 @@ impl SaveMvsr {
                     politica_blanco: proyectil.politica_blanco,
                     efectos: proyectil.efectos.clone(),
                     rebotes_restantes: proyectil.rebotes_restantes,
+                    empuje_blanco: proyectil.empuje_blanco,
                 })
                 .collect(),
             plantillas_proy: Vec::new(),
@@ -839,6 +846,7 @@ impl SaveMvsr {
                 dispersion_escala_var: plantilla.dispersion_escala_var.clone(),
                 al_impactar: plantilla.al_impactar.clone(),
                 efectos: plantilla.efectos.clone(),
+                empuje_blanco: plantilla.empuje_blanco,
             })
             .collect();
         let mut drops: BTreeMap<(i32, i32), Vec<ItemStack>> = BTreeMap::new();
@@ -1008,6 +1016,7 @@ impl SaveMvsr {
                                 cuesta_item_cantidad: 0,
                                 engendra: None,
                                 sin_los: false,
+                                empuje_blanco: 0,
                             })
                         }),
                         objetivo: punto.objetivo.clone(),
@@ -1052,6 +1061,7 @@ impl SaveMvsr {
                 politica_blanco: proyectil.politica_blanco,
                 efectos: proyectil.efectos.clone(),
                 rebotes_restantes: proyectil.rebotes_restantes.min(8),
+                empuje_blanco: proyectil.empuje_blanco.clamp(-8192, 8192),
             })
             .collect();
         Ok(Partes {
@@ -1242,6 +1252,7 @@ impl SaveMvsr {
                     ataque.efectos = def_ataque.efectos.clone();
                     ataque.engendra = def_ataque.engendra.clone();
                     ataque.sin_los = def_ataque.sin_los;
+                    ataque.empuje_blanco = def_ataque.empuje_blanco;
                     ataque.cuesta_var = def_ataque.cuesta_var.clone();
                     ataque.cuesta_cantidad = def_ataque.cuesta_cantidad;
                     ataque.cuesta_item = def_ataque.cuesta_item.clone();
@@ -1251,6 +1262,7 @@ impl SaveMvsr {
                     {
                         area.dominios_ataque = def_area.dominios_ataque;
                         area.politica_blanco = def_area.politica_blanco;
+                        area.empuje_blanco = def_area.empuje_blanco;
                     }
                 }
             }
@@ -1609,6 +1621,7 @@ mod pruebas {
                             efectos: Vec::new(),
                             engendra: None,
                             sin_los: false,
+                            empuje_blanco: 0,
                         }),
                     objetivo: Some(crate::mundo::Objetivo::Cercano {
                         cercano: true,
@@ -1659,7 +1672,7 @@ mod pruebas {
             guiado: None,
             fric: 0,
             colision: Colision::Todo,
-            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None }),
+            al_expirar: Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 }),
             al_impactar: None,
             punto_llegada: false,
             dispersion: 0,
@@ -1667,6 +1680,7 @@ mod pruebas {
             dispersion_angulo: 0,
             dispersion_escala_var: None,
                     rebotes: 0,
+            empuje_blanco: 0,
         }];
         let mut mundo = mundo
             .con_proyectiles(plantillas)
@@ -2080,6 +2094,7 @@ mod pruebas {
 
                 bloquea: false,
                 politica_blanco: None,
+                empuje_blanco: 0,
             }),
             al_impactar: Some(DanioCelda {
                 var: "vida".into(),
@@ -2092,6 +2107,7 @@ mod pruebas {
             dispersion_angulo: 0,
             dispersion_escala_var: None,
                     rebotes: 0,
+            empuje_blanco: 0,
         };
         let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla.clone()]);
         mundo.engendrar_def(
@@ -2128,6 +2144,7 @@ mod pruebas {
 
                             bloquea: false,
                             politica_blanco: None,
+                            empuje_blanco: 0,
                         }),
                         centro: Some(crate::mundo::CentroArea::Objetivo),
 
@@ -2143,6 +2160,7 @@ mod pruebas {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -2240,6 +2258,7 @@ mod pruebas {
             efectos: Vec::new(),
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         };
         let cuerpo_con = |mascara: Option<u64>| crate::Cuerpo {
             hp: Some(10),
@@ -2483,6 +2502,34 @@ mod pruebas {
         assert!(
             schema["properties"]["plantillas_proy"]["items"]["properties"]["rebotes"].is_object(),
             "el schema declara rebotes en plantillas legacy (v73)"
+        );
+        assert!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["empuje_blanco"]
+                .is_object(),
+            "el schema declara empuje_blanco en el proyectil en vuelo (v74)"
+        );
+        assert_eq!(
+            schema["properties"]["proyectiles"]["items"]["properties"]["empuje_blanco"]
+                ["maximum"],
+            8192,
+            "el empuje del proyectil se acota a ±8192"
+        );
+        assert!(
+            schema["properties"]["plantillas_proy"]["items"]["properties"]["empuje_blanco"]
+                .is_object(),
+            "el schema declara empuje_blanco en plantillas legacy (v74)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]
+                ["empuje_blanco"]
+                .is_object(),
+            "el schema declara empuje_blanco en el ataque guardado (v74)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["ataque"]["properties"]["area"]
+                ["properties"]["empuje_blanco"]
+                .is_object(),
+            "el schema declara empuje_blanco en el área guardada (v74)"
         );
         assert!(
             schema["properties"]["proyectiles"]["items"]["properties"]["bando_dueño"].is_object(),
@@ -2750,6 +2797,7 @@ mod pruebas {
             efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+            empuje_blanco: 0,
         }),
                     objetivo: None,
                     rumbo: 0,
@@ -3076,6 +3124,7 @@ mod pruebas {
             efectos: Vec::new(),
             engendra: None,
             sin_los: false,
+            empuje_blanco: 0,
         };
         let item = || {
             let mut ataque = ataque("tiro");
@@ -3213,6 +3262,7 @@ mod pruebas {
             politica_blanco: Some(crate::mundo::PoliticaBlanco::Todos),
             efectos: vec![],
             bloquea: false,
+            empuje_blanco: 0,
         });
         let texto = SaveMvsr::guardar(&mundo).to_string().unwrap();
         let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
@@ -3823,6 +3873,7 @@ mod pruebas {
                         efectos: Vec::new(),
                         engendra: None,
                         sin_los: false,
+                        empuje_blanco: 0,
                     }),
                     objetivo: None,
                     rumbo: 0,
@@ -3888,6 +3939,7 @@ mod pruebas {
                 efectos: Vec::new(),
                 engendra: Some("criatura".into()),
                 sin_los: true,
+                empuje_blanco: 0,
             }),
             objetivo: None,
             rumbo: 0,
@@ -3985,6 +4037,7 @@ mod pruebas {
             dispersion_escala_var: None,
             al_impactar: None,
             efectos: Vec::new(),
+            empuje_blanco: 0,
         };
         let mapa = crate::Mapa::desde_texto("...#..\n...#..\n...#..", "#").unwrap();
         let mut mundo = Mundo::nuevo(7)
@@ -4035,6 +4088,116 @@ mod pruebas {
     }
 
     #[test]
+    fn save_v74_conserva_empuje_blanco_en_proyectil_ataque_y_area() {
+        let plantilla = crate::mundo::ProyectilDef {
+            id: "empujon".into(),
+            vel: 1024,
+            vel_inicial: None,
+            hereda_velocidad: 0,
+            acel: 0,
+            ttl: 20,
+            danio: 1,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: crate::mundo::Colision::Todo,
+            rebotes: 0,
+            al_expirar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            al_impactar: None,
+            efectos: Vec::new(),
+            empuje_blanco: 777,
+        };
+        let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![plantilla]);
+        let tirador = mundo.engendrar_def(
+            Pos::new(512, 512),
+            (0, 0),
+            "tirador",
+            crate::Cuerpo::nuevo(),
+        );
+        mundo.paso(&[crate::mundo::Orden::Disparo {
+            id: tirador,
+            def: "empujon".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let ataque = crate::mundo::AtaqueDef {
+            id: "golpe".into(),
+            tipo: crate::mundo::TipoAtaque::Instantaneo,
+            alcance: 2048,
+            cadencia: 5,
+            danio: 1,
+            canal: None,
+            colision: crate::mundo::Colision::Todo,
+            proyectil: None,
+            area: Some(crate::mundo::ImpactoArea {
+                radio: 1024,
+                danio: 0,
+                celdas: None,
+                falloff: None,
+                dominios_ataque: None,
+                efectos: Vec::new(),
+                bloquea: false,
+                politica_blanco: None,
+                empuje_blanco: -123,
+            }),
+            centro: Some(crate::mundo::CentroArea::Objetivo),
+            carga: None,
+            dominios_ataque: None,
+            empuje_tirador: 0,
+            empuje_blanco: 321,
+            cuesta_var: None,
+            cuesta_cantidad: 0,
+            cuesta_item: None,
+            cuesta_item_cantidad: 0,
+            politica_blanco: Default::default(),
+            efectos: Vec::new(),
+            engendra: None,
+            sin_los: false,
+        };
+        let mut torreta = mundo_de_prueba().entidades[1].torretas[0].clone();
+        torreta.ataque = Some(ataque);
+        mundo.engendrar_def(
+            Pos::new(0, 0),
+            (0, 0),
+            "torre",
+            crate::Cuerpo {
+                torretas: vec![torreta],
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.version, VERSION);
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"empuje_blanco\":777"), "{texto}");
+        assert!(texto.contains("\"empuje_blanco\":321"), "{texto}");
+        assert!(texto.contains("\"empuje_blanco\":-123"), "{texto}");
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert_eq!(cargado.proyectiles()[0].empuje_blanco, 777);
+        let ataque = cargado.entidades()[1].torretas[0]
+            .ataque
+            .as_ref()
+            .expect("ataque guardado");
+        assert_eq!(ataque.empuje_blanco, 321);
+        assert_eq!(
+            ataque.area.as_ref().expect("área guardada").empuje_blanco,
+            -123
+        );
+    }
+
+    #[test]
+    fn save_v73_sin_empuje_blanco_carga_con_cero() {
+        let texto = r#"{"tipo":"mvsr-save","version":73,"tick":0,"semilla":7,"siguiente_id":1,"rng_estado":9,"entidades":[],"proyectiles":[{"def_id":"p","x":1024,"y":1024,"vx":1024,"vy":0,"danio":1,"ttl":10,"radio":128}]}"#;
+        let mundo = SaveMvsr::from_str(texto).unwrap().cargar().unwrap();
+        assert_eq!(mundo.proyectiles()[0].empuje_blanco, 0);
+    }
+
+    #[test]
     fn save_v72_sin_rebotes_restantes_carga_con_cero() {
         let pelota = crate::mundo::ProyectilDef {
             id: "pelota".into(),
@@ -4058,6 +4221,7 @@ mod pruebas {
             dispersion_escala_var: None,
             al_impactar: None,
             efectos: Vec::new(),
+            empuje_blanco: 0,
         };
         let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![pelota.clone()]);
         let tirador = mundo.engendrar_def(

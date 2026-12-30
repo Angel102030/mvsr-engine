@@ -167,6 +167,21 @@ impl Mundo {
         }])
     }
 
+    /// Resuelve los destinatarios vivos de una regla de cron en orden
+    /// determinista de entidades: el asiento o todos los cuerpos de una
+    /// def/rol (sobrevive a respawn con id nuevo).
+    fn destinatarios_cron(&self, destinatario: &DestinatarioCron) -> Vec<Id> {
+        match destinatario {
+            DestinatarioCron::Asiento => self.asiento.into_iter().collect(),
+            DestinatarioCron::Def(def) => self
+                .entidades
+                .iter()
+                .filter(|e| e.def.as_deref() == Some(def.as_str()))
+                .map(|e| e.id)
+                .collect(),
+        }
+    }
+
     /// Aplica el cron del tick actual y devuelve las órdenes de
     /// var para que el paso las procese. Las condiciones se evalúan
     /// contra las vars del inicio del paso; las acciones inmediatas
@@ -214,8 +229,18 @@ impl Mundo {
                         op: VarOp::Add,
                         valor: *value,
                     }),
+                    CronAccion::SetVarEntidad { var, value } => {
+                        for id in self.destinatarios_cron(&entrada.destinatario) {
+                            ordenes.push(Orden::Var {
+                                destino: VarDestino::Entidad(id),
+                                nombre: var.clone(),
+                                op: VarOp::Set,
+                                valor: *value,
+                            });
+                        }
+                    }
                     CronAccion::AddVarAsiento { var, value } => {
-                        if let Some(id) = asiento {
+                        for id in self.destinatarios_cron(&entrada.destinatario) {
                             ordenes.push(Orden::Var {
                                 destino: VarDestino::Entidad(id),
                                 nombre: var.clone(),
@@ -225,12 +250,12 @@ impl Mundo {
                         }
                     }
                     CronAccion::Dano { cantidad, canal } => {
-                        if let Some(id) = asiento {
+                        for id in self.destinatarios_cron(&entrada.destinatario) {
                             self.daniar_por(id, *cantidad as i32, None, canal.as_deref());
                         }
                     }
                     CronAccion::Curar { cantidad } => {
-                        if let Some(id) = asiento {
+                        for id in self.destinatarios_cron(&entrada.destinatario) {
                             self.curar(id, *cantidad as i32);
                         }
                     }
@@ -238,7 +263,7 @@ impl Mundo {
                         self.aplicar_celda(accion);
                     }
                     CronAccion::Area(area) => {
-                        if let Some(id) = asiento {
+                        for id in self.destinatarios_cron(&entrada.destinatario) {
                             self.aplicar_area_desde(id, area);
                         }
                     }
@@ -329,6 +354,7 @@ impl Mundo {
             Option<(ImpactoArea, CentroArea)>,
             Vec<EfectoDef>,
             Option<String>,
+            i32,
         )> = Vec::new();
         for orden in cron_ordenes.iter().chain(ordenes.iter()) {
             let dirigido = matches!(&orden, Orden::DisparoDirigido { .. });
@@ -787,6 +813,7 @@ impl Mundo {
                                         area,
                                         ataque.efectos.clone(),
                                         ataque.engendra.clone(),
+                                        ataque.empuje_blanco,
                                     ));
                                 }
                                 if let Some(tirador) =
@@ -936,6 +963,7 @@ impl Mundo {
                                 efectos: plantilla.efectos.clone(),
                                 destino,
                                 rebotes_restantes: plantilla.rebotes,
+                                empuje_blanco: plantilla.empuje_blanco,
                             });
                             self.emitir_hecho(Hecho::Disparo { tirador: *id });
                         }
@@ -1009,6 +1037,12 @@ impl Mundo {
                 }
                 Orden::UsarItem { id, item } => {
                     self.usar_item(*id, item);
+                }
+                Orden::Curar { id, cantidad } => {
+                    self.curar(*id, *cantidad);
+                }
+                Orden::Despawn { id } => {
+                    self.despawn_entidad(*id);
                 }
                 Orden::Engendrar { def, pos, bando } => {
                     // Lo construido por el jugador no puede nacer sobre el
@@ -2253,6 +2287,7 @@ impl Mundo {
                         Option<(ImpactoArea, CentroArea)>,
                         Vec<EfectoDef>,
                         Option<String>,
+                        i32,
                     )> = None;
                     let mut danio_tiro = 0;
                     let equipo_origen = claves.equipo_de_indice(i);
@@ -2682,6 +2717,7 @@ impl Mundo {
                                                     }),
                                                     ataque.efectos.clone(),
                                                     ataque.engendra.clone(),
+                                                    ataque.empuje_blanco,
                                                 ));
                                             }
                                         }
@@ -2756,7 +2792,7 @@ impl Mundo {
                         Some(recarga) => {
                             // Instantáneo: se cobra aquí mismo, una sola
                             // vez, porque no pasa por `pendientes`.
-                            if let Some((objetivo, danio, tipo, area, efectos, engendra)) = golpe {
+                            if let Some((objetivo, danio, tipo, area, efectos, engendra, empuje_blanco)) = golpe {
                                 if let Some(ataque_auto) =
                                     self.entidades[i].torretas[idx].ataque_efectivo()
                                 {
@@ -2770,7 +2806,14 @@ impl Mundo {
                                     self.entidades[i].torretas[idx].carga = 0;
                                 }
                                 golpes.push((
-                                    cuerpo_id, objetivo, danio, tipo, area, efectos, engendra,
+                                    cuerpo_id,
+                                    objetivo,
+                                    danio,
+                                    tipo,
+                                    area,
+                                    efectos,
+                                    engendra,
+                                    empuje_blanco,
                                 ));
                                 // Instantáneo automático: el hecho viaja
                                 // encolado hasta tras el loop (el mapa
@@ -3195,7 +3238,7 @@ impl Mundo {
         }
 
         // Golpes instantáneos de la IA: daño + evento visual + efectos.
-        for (actor, objetivo, danio, tipo, area, efectos, engendra) in golpes {
+        for (actor, objetivo, danio, tipo, area, efectos, engendra, empuje_blanco) in golpes {
             self.golpe_instantaneo_con_area(
                 actor,
                 objetivo,
@@ -3203,6 +3246,7 @@ impl Mundo {
                 tipo.as_deref(),
                 area,
                 &efectos,
+                empuje_blanco,
             );
             if let Some(def) = engendra {
                 self.engendrar_junto_a(actor, &def);
@@ -3379,6 +3423,7 @@ impl Mundo {
                 efectos: plantilla.efectos.clone(),
                 destino: destino_punto,
                 rebotes_restantes: plantilla.rebotes,
+                empuje_blanco: plantilla.empuje_blanco,
             });
             aplicar_empuje(self, dueño, dir, empuje);
             if tiene_ataque
@@ -3765,23 +3810,31 @@ impl Mundo {
         let mut danio: HashMap<usize, i32> = HashMap::new();
         let mut agresor: HashMap<usize, Option<Id>> = HashMap::new();
         let mut impactos_efectos: Vec<(Id, Vec<EfectoDef>, Option<Id>)> = Vec::new();
+        let mut impactos_empuje: Vec<(Id, Pos, i32)> = Vec::new();
         let mut proyectiles_destruidos: HashSet<usize> = HashSet::new();
         for (p_idx, e_idx, _) in impactos {
             // El hecho se emite una vez por impacto; el agresor del
             // desenlace (si muere) es el primero del tick, no el último
             // azaroso de un mapa.
-            let (agresor_id, cantidad, tipo, efectos) = {
+            let (agresor_id, cantidad, tipo, efectos, empuje_blanco, origen_impacto) = {
                 let proyectil = &self.proyectiles[p_idx];
                 (
                     proyectil.dueño,
                     proyectil.danio,
                     proyectil.canal.clone(),
                     proyectil.efectos.clone(),
+                    proyectil.empuje_blanco,
+                    proyectil.origen.unwrap_or_else(|| {
+                        Pos::new(poses_previas[p_idx].0, poses_previas[p_idx].1)
+                    }),
                 )
             };
             let victima = self.entidades[e_idx].id;
             if !efectos.is_empty() {
                 impactos_efectos.push((victima, efectos, agresor_id));
+            }
+            if empuje_blanco != 0 {
+                impactos_empuje.push((victima, origen_impacto, empuje_blanco));
             }
             // Misma puerta que instantáneo/área/cron: resistencias y
             // capas ordenadas se resuelven por impacto antes de acumular.
@@ -3971,8 +4024,15 @@ impl Mundo {
                 &area.efectos,
                 area.bloquea,
                 politica_blanco,
+                area.empuje_blanco,
                 rejilla_area.as_ref(),
             );
+        }
+        // Empuje físico del impacto directo del proyectil: tras las
+        // explosiones y muertes para que un blanco muerto no se mueva
+        // y para conservar la semántica del golpe original.
+        for (victima, origen, empuje) in impactos_empuje {
+            self.aplicar_empuje_blanco(victima, origen, empuje);
         }
         let mut ordenados: Vec<usize> = proyectiles_destruidos.into_iter().collect();
         ordenados.sort_unstable_by(|a, b| b.cmp(a));
