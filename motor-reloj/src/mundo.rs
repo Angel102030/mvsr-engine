@@ -227,6 +227,13 @@ pub struct AtaqueDef {
     /// El faro lo acota a ±2048 (brincos de ≤2 celdas por tick).
     #[serde(default, skip_serializing_if = "es_cero")]
     pub empuje_tirador: i32,
+    /// Impulso físico al blanco al impactar (unidades fijas 1024; 0 =
+    /// sin empuje). Positivo aleja del origen del golpe; negativo atrae
+    /// hacia él sin rebasarlo. Solo en ataques instantáneos directos;
+    /// los proyectiles lo declaran en su plantilla y las áreas en su
+    /// `ImpactoArea`. El faro lo acota a ±8192.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub empuje_blanco: i32,
     /// Costo de disparo en una var de la entidad (maná y similares):
     /// sin saldo suficiente el disparo no sale; al salir se descuenta.
     /// Ausente = gratis. El faro exige que la var exista en la def.
@@ -979,6 +986,19 @@ pub enum CadenciaCron {
     Tick(u64),
 }
 
+/// Destinatario único de una regla de cron para las acciones que
+/// apuntan a una entidad (daño, curación, área y vars propias): el
+/// asiento declarado o todos los cuerpos vivos de una def/rol.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DestinatarioCron {
+    /// El asiento (`jugador`) del manifiesto; default histórico.
+    #[default]
+    Asiento,
+    /// Todos los cuerpos vivos cuya `def` es este nombre de spawn o
+    /// plantilla (sobrevive a muerte y respawn con id nuevo).
+    Def(String),
+}
+
 /// Una regla del cron del manifiesto. `cuando` se evalúa sobre las vars
 /// del inicio del paso; las acciones se aplican en orden de
 /// declaración. El runtime no viaja en el save.
@@ -986,13 +1006,16 @@ pub enum CadenciaCron {
 pub struct CronEntry {
     pub cadencia: CadenciaCron,
     pub cuando: Option<crate::vocabulario::events::Condition>,
+    pub destinatario: DestinatarioCron,
     pub acciones: Vec<CronAccion>,
 }
 
-/// Acción compilada del cron. `Dano`/`Curar` apuntan al asiento; las
-/// vars van a la pizarra global; las de celda y el spawn ya vienen
-/// compilados por el faro. `Engendrar` usa el punto exacto en unidades
-/// 1024 y el runtime revalida la celda.
+/// Acción compilada del cron. `Dano`/`Curar`/`Area` y las vars de
+/// entidad (`SetVarEntidad`/`AddVarAsiento`) apuntan al destinatario
+/// de la regla (`DestinatarioCron`); las vars globales van a la
+/// pizarra; las de celda y el spawn ya vienen compilados por el faro.
+/// `Engendrar` usa el punto exacto en unidades 1024 y el runtime
+/// revalida la celda.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CronAccion {
     SetVar {
@@ -1003,8 +1026,14 @@ pub enum CronAccion {
         var: String,
         value: i64,
     },
-    /// Como `AddVar` pero sobre la var de la entidad asiento (el
-    /// jugador): regeneración de maná y similares por contenido.
+    /// `set_var` con `scope: propio` sobre la var homónima de cada
+    /// entidad destinataria (asiento o def/rol).
+    SetVarEntidad {
+        var: String,
+        value: i64,
+    },
+    /// Como `AddVar` pero sobre la var de cada entidad destinataria
+    /// (asiento histórico o def/rol): regeneración y drenaje por contenido.
     AddVarAsiento {
         var: String,
         value: i64,
@@ -1584,6 +1613,16 @@ pub enum Orden {
     /// Consume un ítem de la bolsa `principal` y aplica su `give_vars`
     /// con el recorte de las vars de la entidad (Containers 2).
     UsarItem { id: Id, item: String },
+    /// Cura HP de una entidad viva usando el tope `hp_max` efectivo
+    /// (equipo/efectos incluidos); solo HP, no toca escudos ni capas.
+    /// No-op si el id no existe, está muerto o no tiene HP; publica
+    /// `Hecho::Cura` con el monto realmente curado (también 0).
+    Curar { id: Id, cantidad: i32 },
+    /// Retira una entidad del mundo sin muerte ni drops (despawn
+    /// administrativo, p. ej. fusionar un pelotón): no-op si el id no
+    /// existe o ya murió. Limpia designación, locks, memoria, embarque,
+    /// pasajeros y referencias de proyectiles de forma determinista.
+    Despawn { id: Id },
 }
 
 /// Colisión del proyectil, **ortogonal** al guiado y al objetivo:
@@ -1981,6 +2020,10 @@ pub struct ProyectilDef {
     /// granada temporizada: atraviesa cuerpos sin detonar, al agotar
     /// los rebotes se detiene en el muro y detona al agotar el TTL.
     pub rebotes: u8,
+    /// Impulso físico al blanco al impactar (unidades fijas 1024; 0 =
+    /// sin empuje). Positivo aleja del origen del disparo; negativo atrae
+    /// sin rebasarlo. El faro lo acota a ±8192.
+    pub empuje_blanco: i32,
     /// Efecto al agotar el TTL: daño en área en la posición
     /// final. Independiente de `colision`; `ninguna` es el portador
     /// típico (artillería). `radio`/`danio` en las unidades de siempre.
@@ -2263,6 +2306,11 @@ pub struct ImpactoArea {
     /// Ausente/false = atraviesa (histórico).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bloquea: bool,
+    /// Impulso físico a cada cuerpo alcanzado (unidades fijas 1024; 0 =
+    /// sin empuje). Positivo aleja del centro del área; negativo atrae
+    /// sin rebasarlo. Default 0 = digest intacto; el faro lo acota a ±8192.
+    #[serde(default, skip_serializing_if = "es_cero")]
+    pub empuje_blanco: i32,
 }
 
 /// Proyectil en vuelo: cuerpo de punto con vel
@@ -2314,6 +2362,10 @@ pub struct Proyectil {
     /// `ProyectilDef.rebotes` al nacer y decrece en cada rebote. `0` =
     /// sin rebotes (histórico) o agotados. Viaja en el save.
     pub rebotes_restantes: u8,
+    /// Empuje al blanco copiado de la plantilla al nacer (v74+): el
+    /// impacto directo lo aplica con el helper físico entero. Viaja
+    /// en el save para sobrevivir sin la plantilla.
+    pub empuje_blanco: i32,
 }
 
 /// Vista de un punto de disparo para los bordes (6c-2): el nacimiento

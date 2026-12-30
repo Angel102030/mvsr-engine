@@ -423,6 +423,15 @@ y solo los saves v≤23 lo migran al cargar:
   ordenados, ítems ordenados; una vez por tipo presente). La forma
   vieja `absorcion_var: "<var>"` se migra a `capas: [{ "var": "<var>" }]`.
 
+**`empuje_blanco` del ataque instantáneo**: `ataque.empuje_blanco`
+(unidades 1024, ±8192, default 0) aplica el impulso físico del golpe
+directo al blanco (positivo aleja del tirador, negativo atrae sin
+rebasarlo). No-op en `anclado`, origen coincidente o blanco muerto;
+respeta muros y bordes. Es independiente de `danio`/`area`: un ataque
+instantáneo solo-empuje es válido. En ataques de proyectil el campo se
+rechaza en el ataque (va en la plantilla del proyectil) y las áreas
+tienen el suyo en `area.empuje_blanco`; viaja en el save v74.
+
 ### Targeting/lock
 
 Steering y puntos de disparo comparten **un solo selector**:
@@ -818,7 +827,7 @@ La pizarra de vars se extiende con esqueleto de spawn dinámico:
   termina, el cuerpo se detiene **y se queda anclado**, y dispara el
   evento `fin_ruta` una sola vez (el TD: el último waypoint es el
   cristal; la acción declarada sube `filtraciones`).
-- **`cron`** (opcional; regla general) — acciones por tick deterministas que el `Mundo` aplica al inicio de cada `paso` (el driver no necesita conocerlas). Dos formas: corta `"cron": [{"cada_ticks": 30, "var": "combustible", "delta": -1}]` y regla `{"cada_ticks": N | "tick": T, "cuando"?: {"cond": ...}, "hacer": [...]}`; exactamente una de `cada_ticks` (periódica, N >= 1, tick 0 no dispara) o `tick` (one-shot exacto, incluido 0). Acciones: `set_var` (var global declarada) y `add_var` (global o `"scope": "propio"` sobre la var homónima de la entidad asiento; exige `jugador` y var declarada por alguna entidad), `damage`/`heal` (al **asiento**, el `jugador` declarado; sin él, error de carga), `var_celda`/`set_tile` (ver §Tiles) y `spawn_entity` (`mob` + `at` en celdas; el resto del vocabulario no está soportado). `cuando` acepta `var`/`all`/`any`/`not` con `gte`/`lte`; en `var`, `"scope": "propio"` lee la var homónima de la entidad asiento (exige `jugador`); el resto es error duro. `Manifiesto::aplicar_cron` sigue como envoltorio idempotente por tick; el `Mundo` también lo aplica si un paso ocurre sin llamada del driver. Sin `cada_ticks >= 1`, con `var`/def no declarada o con un `at` fuera del mapa/sólido = **error duro de carga**.
+- **`cron`** (opcional; regla general) — acciones por tick deterministas que el `Mundo` aplica al inicio de cada `paso` (el driver no necesita conocerlas). Dos formas: corta `"cron": [{"cada_ticks": 30, "var": "combustible", "delta": -1}]` y regla `{"cada_ticks": N | "tick": T, "cuando"?: {"cond": ...}, "destinatario"?: "asiento" | "<def>", "hacer": [...]}`; exactamente una de `cada_ticks` (periódica, N >= 1, tick 0 no dispara) o `tick` (one-shot exacto, incluido 0). El **`destinatario`** de la regla (default `asiento`) es único y lo usan las acciones que apuntan a una entidad: `asiento` es el `jugador` declarado; un id de spawn/plantilla apunta a **todos los cuerpos vivos con esa `def`**, en orden de entidades, y sobrevive a muerte y respawn con id nuevo. Acciones: `set_var` (global declarada) y `add_var` (global o `"scope": "propio"` sobre la var homónima de cada entidad destinataria; exige `jugador` o `destinatario` def y var declarada por alguna entidad), `damage`/`heal`/`affect_area` (al destinatario; sin `jugador` ni `destinatario` def, error de carga), `var_celda`/`set_tile` (ver §Tiles) y `spawn_entity` (`mob` + `at` en celdas; el resto del vocabulario no está soportado). `cuando` acepta `var`/`all`/`any`/`not` con `gte`/`lte`; en `var`, `"scope": "propio"` lee la var homónima de la entidad asiento (exige `jugador`); el resto es error duro. `Manifiesto::aplicar_cron` sigue como envoltorio idempotente por tick; el `Mundo` también lo aplica si un paso ocurre sin llamada del driver. Sin `cada_ticks >= 1`, con `var`/def no declarada, `destinatario` desconocido o con un `at` fuera del mapa/sólido = **error duro de carga**.
 - **`ayuda`** (opcional) — el texto que el juego enseña al
   jugador: el cliente lo muestra como ayuda y `estado` lo publica.
   Vacío = **error duro de carga**.
@@ -1003,7 +1012,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v73).
+  estado y viajan en el save (desde v12; hoy v74).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1090,6 +1099,28 @@ en `pantalla::ambiente`):
   mapa (espejo del feed de ELB), con lo nuevo primero. Mismo
   parse estricto que `ambiente`; sin bloque, defaults.
 
+### Órdenes de curación y retirada
+
+- **`Orden::Curar { id, cantidad }`** cura HP de una entidad viva con
+  tope en su `hp_max` efectivo (equipo, efectos y modificadores de
+  celda incluidos); solo toca HP (no escudos ni capas de vars). No-op
+  si el id no existe, ya murió o es inmortal (`hp: None`); `cantidad`
+  negativa no resta. Publica `Hecho::Cura { victima, agresor, cantidad,
+  hp, hp_max }` con el monto realmente curado (también 0 si estaba al
+  tope). Es la vía replay-safe del cron `heal` y de los drivers, en
+  lugar de mutar el mundo fuera de orden. `cantidad` debe ser positiva
+  en el contenido.
+- **`Orden::Despawn { id }`** retira una entidad sin muerte ni drops:
+  no emite `Hecho::Muerte` y no llama a `soltar_drops`. No-op si el id
+  no existe o ya fue retirado. Limpia de forma determinista y en orden
+  estable las referencias del mundo a esa entidad: `designacion`,
+  `lock` de torretas, `memoria.objetivo`/`amenaza`, `embarcando`,
+  `pasajeros`, `ubicacion: DentroDe`, `nombres`, `asiento`, `externos`,
+  `empuje_pendiente` y `dueño`/`target` de proyectiles en vuelo. Los
+  pasajeros de un vehículo retirado siguen la política
+  `transporte_al_morir` (eyectar/matar). El save no viaja órdenes: la
+  retirada es determinista y replay-safe como cualquier otra orden.
+
 ### Proyectiles
 
 Un manifiesto MVS-R puede declarar **plantillas de proyectil**:
@@ -1168,6 +1199,18 @@ en `todo` y `solo_objetivo` (un cuerpo no se daña a sí mismo). Sin
 `guiado` ni `colision`: balístico — trayectoria fija, impacto con
 cualquiera (el default).
 
+**`empuje_blanco` (opt-in, impulso físico)**: `"empuje_blanco": N`
+(unidades 1024, rango ±8192, default 0) aplica un desplazamiento entero
+y determinista al cuerpo impactado: positivo lo aleja del origen del
+disparo, negativo lo atrae sin rebasarlo (si la magnitud supera la
+distancia, queda en el origen). Es no-op si el cuerpo está `anclado`,
+si coincide con el origen o si muere con el impacto; el desplazamiento
+respeta la colisión contra muros y bordes del mapa por ejes. Se copia
+al proyectil al nacer y viaja en el save (v74); las áreas usan su
+propio `empuje_blanco`. En un ataque instantáneo directo se declara en
+`ataque.empuje_blanco` con la misma semántica; un ataque de proyectil
+no lo admite en el ataque (lo lleva la plantilla).
+
 **`rebotes` (opt-in, 1..=8)**: `"rebotes": N` hace que el proyectil
 rebote en muros en vez de morir en el primero. Exige `colision: "todo"`,
 sin `guiado`, `punto_llegada` ni `al_impactar` (el faro lo rechaza). Cada
@@ -1190,7 +1233,12 @@ override opcional `al_expirar.politica_blanco`. Es independiente de
 `colision`: el portador típico es `"colision": "ninguna"` con `danio: 0`,
 atraviesa muros y cuerpos y revienta donde se agota. El driver recibe
 `Effect::Explosion { centro, radio }`; el radio de colisión del
-proyectil no se confunde con el del área.
+proyectil no se confunde con el del área. El área admite además
+`empuje_blanco` (mismo rango ±8192): empuja a cada cuerpo elegible del
+radio alejándolo del centro si es positivo o atrayéndolo sin rebasarlo
+si es negativo; no mueve `anclado`, respeta muros/bordes y por sí solo
+justifica un área sin daño ni efectos. El mismo campo existe en
+`AtaqueDef.area` y en `ImpactoArea`; viaja en el save v74.
 
 **`efectos` (carga de efecto en impacto/área)**: `EfectoDef` es
 `{ "id": "...", "duracion_ticks": N, "cada_ticks": M (default 20),
@@ -1382,16 +1430,18 @@ ataques de proyectil; el proyectil sale con el rumbo exacto al destino
 y **sin lock**, así que puede impactar un muro, un árbol o lo primero
 que encuentre.
 
-**`affect_area` (pulso desde el asiento)**: la acción
+**`affect_area` (pulso desde un destinatario)**: la acción
 compartida `{"action":"affect_area","dx":D,"dy":D,"radius":R,
 "effects":[{"effect":"damage","amount":N}]}` se compila para `cron` y
-`eventos` como un pulso de daño centrado en el asiento (`jugador`) más
-`(dx,dy)`. `dx`/`dy`/`radius` vienen en celdas del vocabulario
-compartido y el faro los pasa a unidades 1024; `effects` debe ser
-exactamente un `damage` positivo (estímulos/otras fuentes quedan fuera).
-Sin `jugador` es error de carga; el asiento no se daña a sí mismo ni a
-su equipo y el driver recibe `Effect::Explosion`. Es el mismo primitivo
-que `al_expirar` y `AtaqueDef.area`, no un sistema aparte.
+`eventos` como un pulso de daño centrado en la entidad destinataria
+(el asiento `jugador`, o cada cuerpo vivo de la def indicada en
+`cron[].destinatario`) más `(dx,dy)`. `dx`/`dy`/`radius` vienen en
+celdas del vocabulario compartido y el faro los pasa a unidades 1024;
+`effects` debe ser exactamente un `damage` positivo (estímulos/otras
+fuentes quedan fuera). Sin `jugador` ni `destinatario` def es error de
+carga; el dueño no se daña a sí mismo ni a su equipo y el driver recibe
+`Effect::Explosion`. Es el mismo primitivo que `al_expirar` y
+`AtaqueDef.area`, no un sistema aparte.
 
 **`fric` (inercia compartida)**: `"fric": N` (0..=1024) aplica
 al proyectil el **mismo rozamiento por tick que a un cuerpo**
@@ -1522,7 +1572,7 @@ que atacan parados.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v73)
+### Save MVS-R (v1–v74)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1533,7 +1583,7 @@ en las áreas guardadas, lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1); aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema; v71 (2026-12-29) = `engendra`/`sin_los` en el ataque guardado por torreta (aditivos; ausentes = no engendra / sin bypass de LOS; se rehidratan de la def al cargar sobre manifiesto) y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v72 (2026-12-30) = `concentrar_fuego` por entidad (aditivo; ausente = false); v73 (2026-12-30) = `rebotes_restantes` por proyectil en vuelo (aditivo; ausente = 0, sin rebotes). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema; v71 (2026-12-29) = `engendra`/`sin_los` en el ataque guardado por torreta (aditivos; ausentes = no engendra / sin bypass de LOS; se rehidratan de la def al cargar sobre manifiesto) y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v72 (2026-12-30) = `concentrar_fuego` por entidad (aditivo; ausente = false); v73 (2026-12-30) = `rebotes_restantes` por proyectil en vuelo (aditivo; ausente = 0, sin rebotes); v74 (2026-12-30) = `empuje_blanco` (impulso físico opt-in) en proyectiles en vuelo, ataques y áreas guardadas, y en plantillas legacy de lectura (aditivo; ausente en v≤73 = 0, sin empuje). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1636,7 +1686,13 @@ en v≤71 = false, las torretas hermanas se reparten las presas).
 (aditivo; ausente en v≤72 = 0, sin rebotes; es el contador que consume
 el rebote en muro y que la granada temporizada agota antes de esperar el
 TTL).
-`cargar()` acepta 1–73 (con defaults; lo no declarado es inmortal/
-radio 409/no anclado/sin camino/`colision: todo`); cualquier otra
-versión es error duro — nada migra en silencio.
+**v74** (2026-12-30): `empuje_blanco` en proyectiles en vuelo
+(`ProyectilGuardado.empuje_blanco`), en el ataque guardado por torreta
+(`AtaqueDef.empuje_blanco` y `ImpactoArea.empuje_blanco`) y en
+plantillas legacy de lectura (aditivo; ausente en v≤73 = 0, sin
+empuje). Al cargar sobre un manifiesto, el ataque y su área se
+rehidratan de la def fresca.
+`cargar()` acepta 1–74 (con defaults; lo no declarado es inmortal/
+radio 409/no anclado/sin camino/`colision: todo`/sin empuje); cualquier
+otra versión es error duro — nada migra en silencio.
 

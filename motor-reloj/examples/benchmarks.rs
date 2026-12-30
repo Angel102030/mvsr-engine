@@ -138,6 +138,7 @@ fn ataque_proyectil(id: &str, plantilla: &str, alcance: i32, cadencia: u32) -> A
         cuesta_item_cantidad: 0,
         engendra: None,
         sin_los: false,
+        empuje_blanco: 0,
     }
 }
 
@@ -164,6 +165,7 @@ fn ataque_instantaneo(id: &str, alcance: i32, cadencia: u32) -> AtaqueDef {
         cuesta_item_cantidad: 0,
         engendra: None,
         sin_los: false,
+        empuje_blanco: 0,
     }
 }
 
@@ -206,6 +208,7 @@ fn area_de_onda(radio: i32, danio: i32, efectos: Vec<EfectoDef>) -> ImpactoArea 
         politica_blanco: None,
         efectos,
         bloquea: false,
+        empuje_blanco: 0,
     }
 }
 
@@ -247,6 +250,7 @@ fn proyectil(
         al_impactar: None,
         efectos,
         rebotes: 0,
+        empuje_blanco: 0,
     }
 }
 
