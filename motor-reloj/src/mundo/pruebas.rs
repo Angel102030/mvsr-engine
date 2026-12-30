@@ -761,6 +761,7 @@ fn el_area_dana_las_celdas_del_radio_y_salta_las_sin_var() {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -2194,6 +2195,7 @@ fn dana_algo_cuenta_efectos_del_area() {
             efectos: vec![efecto],
             bloquea: false,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         }),
         centro: Some(CentroArea::Objetivo),
         carga: None,
@@ -2292,7 +2294,10 @@ fn el_auto_de_carga_usa_la_carga_y_la_consume() {
         .expect("el tirador vive")
         .torretas[0];
     assert_eq!(torreta.carga, 0, "el auto consume la carga");
-    assert_eq!(torreta.cooldown, 1, "la cadencia queda cobrada");
+    assert_eq!(
+        torreta.cooldown, 0,
+        "con cadencia 1 el arma queda lista para el tick siguiente"
+    );
 }
 
 
@@ -2464,6 +2469,7 @@ fn el_area_aplica_el_efecto_a_sus_victimas() {
         bloquea: false,
         politica_blanco: None,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     };
     mundo.aplicar_area(
         Pos::centro_celda(0, 0),
@@ -2730,14 +2736,14 @@ fn el_manual_cobra_cadencia_y_deriva_la_plantilla_de_la_torreta() {
         mundo.proyectiles[0].def_id, "bala",
         "la plantilla se deriva del ataque de la torreta"
     );
-    // Cadencia manual: con cadencia 3, los pasos siguientes no sale
-    // nada hasta que el cooldown llega a 0 (al quinto paso).
-    for _ in 0..3 {
+    // Cadencia manual: con cadencia 3, el siguiente disparo cae al
+    // tercer tick (cooldown 2 tras el cobro, decrece 1 por tick).
+    for _ in 0..2 {
         mundo.paso(&[orden("bala")]);
     }
     assert_eq!(mundo.proyectiles.len(), 1, "en cooldown no sale nada");
     mundo.paso(&[orden("bala")]);
-    assert_eq!(mundo.proyectiles.len(), 2, "libre el cooldown, vuelve a salir");
+    assert_eq!(mundo.proyectiles.len(), 2, "cumplida la cadencia, vuelve a salir");
 }
 
 #[test]
@@ -4310,6 +4316,7 @@ fn el_area_al_expirar_respeta_el_canal_de_la_plantilla() {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -9652,7 +9659,7 @@ fn levitanque_movil_dispara_a_la_misma_cadencia_que_quieto() {
             hp_prev = hp;
         }
     }
-    // Quieto dispara cada 31 ticks (cadencia 30 + cobro). Al moverse a
+    // Quieto dispara cada 30 ticks (cadencia exacta). Al moverse a
     // ~5 celdas del blanco la cadencia debe ser la misma: el arco de
     // ±22.5° y el cañón de 755 no pueden bloquear el tiro por el
     // desfase de un tick entre casco/boca.
@@ -15016,6 +15023,7 @@ fn el_area_instantanea_en_el_objetivo_dana_alrededor() {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             },
             CentroArea::Objetivo,
         )),
@@ -15093,6 +15101,7 @@ fn el_area_en_el_cuerpo_excluye_al_dueno_y_su_bando() {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             },
             CentroArea::Cuerpo,
         )),
@@ -15192,6 +15201,7 @@ fn area_al_expirar_dana_solo_a_los_cuerpos_del_radio() {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -15282,6 +15292,7 @@ fn el_tiro_a_punto_revienta_en_el_blanco_cercano_y_no_a_vel_por_ttl() {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         }),
         al_impactar: None,
         punto_llegada: true,
@@ -15427,6 +15438,7 @@ fn la_dispersion_es_determinista_por_semilla_y_no_consume_azar_en_cero() {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
             al_impactar: None,
             punto_llegada: true,
@@ -16017,6 +16029,7 @@ fn area_al_expirar_no_dana_al_dueno_ni_a_su_bando() {
             bloquea: false,
             politica_blanco: None,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         }),
         al_impactar: None,
         punto_llegada: false,
@@ -16106,6 +16119,7 @@ fn portador_ninguna_con_area_cruza_el_muro_y_revienta() {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
             al_impactar: None,
             punto_llegada: false,
@@ -16746,6 +16760,7 @@ fn area_al_expirar_respeta_politica_de_bando_y_override() {
                 efectos: vec![],
                 bloquea: false,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
             al_impactar: None,
             punto_llegada: false,
@@ -17241,6 +17256,7 @@ fn designacion_multi_torreta_y_punto_llegada_al_blanco() {
         bloquea: false,
         politica_blanco: None,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     };
     let mut bomba = proyectil_bando("bomba", 40, 0, Some(area));
     bomba.vel = 2048;
@@ -17857,6 +17873,7 @@ fn previsualizacion_mecha_fija_coincide_con_el_vuelo() {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
         );
         bomba.vel = 1536;
@@ -17980,6 +17997,7 @@ fn previsualizacion_no_aplica_a_punto_llegada_guiado_o_acel() {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
         );
         bomba.punto_llegada = punto_llegada;
@@ -18466,6 +18484,7 @@ fn traspasable_no_empuja_y_colision_proyectiles_decide_el_impacto() {
             destino: None,
                     rebotes_restantes: 0,
             empuje_blanco: 0,
+            detona_al_impactar: false,
         });
         mundo.paso(&[]);
         let hp = mundo
@@ -19700,6 +19719,7 @@ fn proyectil_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         destino: None,
             rebotes_restantes: 0,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     });
     for _ in 0..4 {
         mundo.paso(&[]);
@@ -19728,6 +19748,7 @@ fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         bloquea: false,
         politica_blanco: None,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     };
     let mut mundo = Mundo::nuevo(1)
         .con_proyectiles(vec![proyectil_bando("bala_bando", 1, 0, Some(area))])
@@ -19764,6 +19785,7 @@ fn area_al_expirar_conserva_su_equipo_si_el_tirador_ya_no_esta() {
         destino: None,
             rebotes_restantes: 0,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     });
     for _ in 0..3 {
         mundo.paso(&[]);
@@ -21338,6 +21360,7 @@ fn proyectil_de_apoyo_a_hp_lleno_emite_cura_cero() {
         destino: None,
             rebotes_restantes: 0,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     });
     // Un paso con latido de efectos vacío: el impacto y la cura se
     // resuelven en el mismo paso; el hecho vive en `mundo.hechos` hasta
@@ -22399,6 +22422,7 @@ fn granada_temporizada_atraviesa_cuerpos_rebota_y_detona_al_ttl() {
         efectos: vec![],
         bloquea: false,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     };
     let mut granada = proyectil_bando("granada", 80, 0, Some(area));
     granada.vel = 1024;
@@ -22652,6 +22676,7 @@ fn empuje_blanco_de_area_empuja_y_el_atractor_no_rebasa() {
         bloquea: false,
         politica_blanco: Some(PoliticaBlanco::Todos),
         empuje_blanco: 1024,
+        detona_al_impactar: false,
     };
     mundo.golpe_instantaneo_con_area(
         centro,
@@ -22876,6 +22901,7 @@ fn orden_despawn_retira_sin_muerte_ni_drops_y_limpia_referencias() {
         destino: None,
         rebotes_restantes: 0,
         empuje_blanco: 0,
+        detona_al_impactar: false,
     });
     mundo.paso(&[Orden::Despawn { id: victima }]);
     assert!(!mundo.entidades().iter().any(|e| e.id == victima));
@@ -23091,4 +23117,470 @@ fn despawn_y_curar_son_deterministas_entre_mundo_iguales() {
     assert_eq!(crate::agencia::digest(&a), crate::agencia::digest(&b));
     assert_eq!(a.entidades().len(), 1);
     assert_eq!(a.entidades()[0].hp, Some(7));
+}
+
+
+#[test]
+fn detona_al_impactar_contra_cuerpo_en_el_punto_y_control_fuera() {
+    let correr = |flag: bool| -> (Option<i32>, Option<i32>, bool) {
+        let area = ImpactoArea {
+            radio: 1024,
+            danio: 10,
+            celdas: None,
+            falloff: None,
+            dominios_ataque: None,
+            politica_blanco: None,
+            efectos: vec![],
+            bloquea: false,
+            empuje_blanco: 0,
+            detona_al_impactar: flag,
+        };
+        let def = proyectil_bando("cohete", 100, 0, Some(area));
+        let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![def]);
+        let punto = Pos::centro_celda(2, 2);
+        let objetivo = mundo.engendrar_def(
+            punto,
+            (0, 0),
+            "objetivo",
+            Cuerpo {
+                hp: Some(50),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let control = mundo.engendrar_def(
+            Pos::new(punto.x + 1536, punto.y),
+            (0, 0),
+            "control",
+            Cuerpo {
+                hp: Some(50),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.proyectiles.push(Proyectil {
+            def_id: "cohete".into(),
+            pos: punto,
+            origen: Some(punto),
+            vel: (0, 0),
+            danio: 0,
+            canal: None,
+            ttl: 100,
+            radio: 128,
+            dueño: None,
+            bando_dueño: None,
+            target: None,
+            dominios_ataque: None,
+            politica_blanco: PoliticaBlanco::Hostiles,
+            efectos: Vec::new(),
+            destino: None,
+            rebotes_restantes: 0,
+            empuje_blanco: 0,
+            detona_al_impactar: flag,
+        });
+        mundo.paso(&[]);
+        let hp = |id| {
+            mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == id)
+                .and_then(|e| e.hp)
+        };
+        (hp(objetivo), hp(control), mundo.proyectiles().is_empty())
+    };
+    assert_eq!(
+        correr(true),
+        (Some(40), Some(50), true),
+        "con flag: el área revienta en el punto exacto, daña al cuerpo y no al control a 1.5 celdas"
+    );
+    assert_eq!(
+        correr(false),
+        (Some(50), Some(50), true),
+        "sin flag: impacto directo de daño 0, sin detonación de área"
+    );
+}
+
+#[test]
+fn detona_al_impactar_contra_muro_revienta_y_respeta_el_nacimiento() {
+    let area = ImpactoArea {
+        radio: 2048,
+        danio: 7,
+        celdas: None,
+        falloff: None,
+        dominios_ataque: None,
+        politica_blanco: None,
+        efectos: vec![],
+        bloquea: false,
+        empuje_blanco: 0,
+        detona_al_impactar: true,
+    };
+    let mut def = proyectil_bando("mortero", 40, 0, Some(area));
+    def.vel = 1024;
+    let mut mundo = Mundo::nuevo(1)
+        .con_mapa(mapa_con_muro_en(6))
+        .con_proyectiles(vec![def]);
+    let tirador = mundo.engendrar_def(
+        Pos::new(512, 1536),
+        (0, 0),
+        "canon",
+        Cuerpo {
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let blanco = mundo.engendrar_def(
+        Pos::new(7 * 1024 + 512, 1536),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(50),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "mortero".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(mundo.proyectiles().len(), 1);
+    assert!(
+        mundo.proyectiles()[0].detona_al_impactar,
+        "el flag de al_expirar se copia al proyectil al nacer"
+    );
+    for _ in 0..20 {
+        if mundo.proyectiles().is_empty() {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    assert!(mundo.proyectiles().is_empty(), "el muro consume el proyectil");
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == blanco)
+        .and_then(|e| e.hp);
+    assert_eq!(hp, Some(43), "la detonación en el muro alcanza al blanco del radio");
+    let explosiones = mundo
+        .drenar_efectos()
+        .into_iter()
+        .filter(|efecto| matches!(efecto, crate::efectos::Effect::Explosion { .. }))
+        .count();
+    assert_eq!(explosiones, 1, "un solo estallido en el impacto contra muro");
+}
+
+#[test]
+fn detona_al_impactar_no_duplica_detonacion_por_ttl_ni_por_punto() {
+    for (ttl, con_destino) in [(1u32, false), (50u32, true)] {
+        let area = ImpactoArea {
+            radio: 1024,
+            danio: 10,
+            celdas: None,
+            falloff: None,
+            dominios_ataque: None,
+            politica_blanco: None,
+            efectos: vec![],
+            bloquea: false,
+            empuje_blanco: 0,
+            detona_al_impactar: true,
+        };
+        let mut mundo = Mundo::nuevo(1)
+            .con_proyectiles(vec![proyectil_bando("bomba", ttl, 0, Some(area))]);
+        let punto = Pos::centro_celda(2, 2);
+        let objetivo = mundo.engendrar_def(
+            punto,
+            (0, 0),
+            "objetivo",
+            Cuerpo {
+                hp: Some(50),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.proyectiles.push(Proyectil {
+            def_id: "bomba".into(),
+            pos: punto,
+            origen: Some(punto),
+            vel: (0, 0),
+            danio: 0,
+            canal: None,
+            ttl,
+            radio: 128,
+            dueño: None,
+            bando_dueño: None,
+            target: None,
+            dominios_ataque: None,
+            politica_blanco: PoliticaBlanco::Hostiles,
+            efectos: Vec::new(),
+            destino: con_destino.then_some(punto),
+            rebotes_restantes: 0,
+            empuje_blanco: 0,
+            detona_al_impactar: true,
+        });
+        mundo.paso(&[]);
+        let hp = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == objetivo)
+            .and_then(|e| e.hp);
+        assert_eq!(
+            hp,
+            Some(40),
+            "ttl={ttl} destino={con_destino}: un solo golpe de área"
+        );
+        assert!(mundo.proyectiles().is_empty());
+        let explosiones = mundo
+            .drenar_efectos()
+            .into_iter()
+            .filter(|efecto| matches!(efecto, crate::efectos::Effect::Explosion { .. }))
+            .count();
+        assert_eq!(
+            explosiones, 1,
+            "ttl={ttl} destino={con_destino}: impacto y fuse son excluyentes"
+        );
+    }
+}
+
+#[test]
+fn ataque_manual_repetido_cada_tick_dispara_a_la_cadencia_declarada() {
+    let cadencia = 3u32;
+    let ataque = |tipo: TipoAtaque, proyectil: Option<&str>| AtaqueDef {
+        id: "manual".into(),
+        tipo,
+        alcance: 8192,
+        cadencia,
+        danio: 1,
+        canal: None,
+        colision: Colision::SoloObjetivo,
+        proyectil: proyectil.map(str::to_string),
+        area: None,
+        centro: None,
+        carga: None,
+        dominios_ataque: None,
+        empuje_tirador: 0,
+        empuje_blanco: 0,
+        cuesta_var: None,
+        cuesta_cantidad: 0,
+        cuesta_item: None,
+        cuesta_item_cantidad: 0,
+        politica_blanco: Default::default(),
+        efectos: Vec::new(),
+        engendra: None,
+        sin_los: false,
+    };
+    let torreta_manual = |ataque: AtaqueDef| Torreta {
+        ataque: Some(ataque),
+        auto: false,
+        objetivo: None,
+        ..torreta_de_prueba()
+    };
+
+    // Instantáneo manual: el daño marca cada disparo real.
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(4, 2),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 2),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            torretas: vec![torreta_manual(ataque(TipoAtaque::Instantaneo, None))],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut disparos_instantaneo = Vec::new();
+    let mut hp_prev = 100;
+    for tick in 0..=9usize {
+        mundo.paso(&[Orden::DisparoDirigido {
+            id: tirador,
+            def: "manual".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let hp = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == blanco)
+            .and_then(|e| e.hp)
+            .unwrap();
+        if hp < hp_prev {
+            disparos_instantaneo.push(tick);
+            hp_prev = hp;
+        }
+    }
+    assert_eq!(
+        disparos_instantaneo,
+        vec![0, 3, 6, 9],
+        "instantáneo manual: un disparo cada {cadencia} ticks"
+    );
+
+    // Proyectil manual: cada orden válida nace una bala en el tick exacto.
+    let mut bala = proyectil_bando("bala", 1000, 0, None);
+    bala.vel = 0;
+    let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![bala]);
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            torretas: vec![torreta_manual(ataque(
+                TipoAtaque::Proyectil,
+                Some("bala"),
+            ))],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut disparos_proyectil = Vec::new();
+    let mut antes = 0;
+    for tick in 0..=9usize {
+        mundo.paso(&[Orden::DisparoDirigido {
+            id: tirador,
+            def: "bala".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let ahora = mundo.proyectiles().len();
+        if ahora > antes {
+            disparos_proyectil.push(tick);
+            antes = ahora;
+        }
+    }
+    assert_eq!(
+        disparos_proyectil,
+        vec![0, 3, 6, 9],
+        "proyectil manual: un disparo cada {cadencia} ticks"
+    );
+}
+
+#[test]
+fn torreta_automatica_dispara_a_la_cadencia_declarada() {
+    let cadencia = 3u32;
+    let mut torreta = torreta_de_prueba();
+    let mut ataque = torreta.ataque.take().expect("ataque de prueba");
+    ataque.cadencia = cadencia;
+    ataque.danio = 1;
+    torreta.ataque = Some(ataque);
+
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(4, 2),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.engendrar_def(
+        Pos::centro_celda(0, 2),
+        (0, 0),
+        "torreta",
+        Cuerpo {
+            torretas: vec![torreta],
+            ..Cuerpo::nuevo()
+        },
+    );
+    let mut disparos = Vec::new();
+    let mut hp_prev = 100;
+    for tick in 0..=9usize {
+        mundo.paso(&[]);
+        let hp = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == blanco)
+            .and_then(|e| e.hp)
+            .unwrap();
+        if hp < hp_prev {
+            disparos.push(tick);
+            hp_prev = hp;
+        }
+    }
+    assert_eq!(
+        disparos,
+        vec![0, 3, 6, 9],
+        "torreta automática: un disparo cada {cadencia} ticks"
+    );
+}
+
+#[test]
+fn detona_al_impactar_en_muro_respeta_bloqueo_con_radio_cero() {
+    let area = ImpactoArea {
+        radio: 2048,
+        danio: 5,
+        celdas: None,
+        falloff: None,
+        dominios_ataque: None,
+        politica_blanco: None,
+        efectos: vec![],
+        bloquea: true,
+        empuje_blanco: 0,
+        detona_al_impactar: true,
+    };
+    let mut def = proyectil_bando("mortero", 40, 0, Some(area));
+    def.radio = 0;
+    def.vel = 1024;
+    let mut mundo = Mundo::nuevo(1)
+        .con_mapa(mapa_con_muro_en(6))
+        .con_proyectiles(vec![def]);
+    let tirador = mundo.engendrar_def(
+        Pos::new(512, 1536),
+        (0, 0),
+        "canon",
+        Cuerpo {
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let blanco = mundo.engendrar_def(
+        Pos::new(7 * 1024 + 512, 1536),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Disparo {
+        id: tirador,
+        def: "mortero".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(mundo.proyectiles().len(), 1);
+    assert_eq!(mundo.proyectiles()[0].radio, 0);
+    for _ in 0..12 {
+        if mundo.proyectiles().is_empty() {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    assert!(mundo.proyectiles().is_empty(), "el muro consume el proyectil");
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == blanco)
+        .and_then(|e| e.hp);
+    assert_eq!(hp, Some(100), "el muro bloquea el daño de área al blanco");
+    let explosiones: Vec<_> = mundo
+        .drenar_efectos()
+        .into_iter()
+        .filter_map(|efecto| match efecto {
+            crate::efectos::Effect::Explosion { centro, .. } => Some(centro),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(explosiones.len(), 1, "un solo estallido en el muro");
+    let (cx, cy) = explosiones[0].celda();
+    assert!(
+        !mundo.mapa().expect("mapa").es_solida(cx, cy),
+        "el centro de detonación queda en la última celda libre antes del muro: {:?}",
+        explosiones[0]
+    );
 }

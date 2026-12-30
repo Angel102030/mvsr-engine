@@ -113,6 +113,43 @@ fn velocidad_rebotada(vel: (i32, i32), prev: Pos, celda: (i32, i32)) -> (i32, i3
     (sat_i32(vx * 3 / 4), sat_i32(vy * 3 / 4))
 }
 
+/// Punto de la trayectoria `prev -> fin` en la fracción `t` (0..=1024),
+/// donde `t` es la entrada del choque calculada sobre el segmento.
+fn punto_en_trayecto(prev: (i32, i32), fin: Pos, t: i64) -> Pos {
+    let t = t.clamp(0, 1024);
+    Pos::new(
+        sat_i32(prev.0 as i64 + (fin.x as i64 - prev.0 as i64) * t / 1024),
+        sat_i32(prev.1 as i64 + (fin.y as i64 - prev.1 as i64) * t / 1024),
+    )
+}
+
+/// Centro de detonación de un choque contra muro: el último punto libre
+/// antes de la celda sólida, retrocediendo desde la fracción de choque
+/// `t` hacia la posición previa si hace falta (con radio 0 la muestra
+/// puede caer ya dentro de la celda sólida).
+fn centro_impacto_muro(mapa: &Mapa, prev: (i32, i32), fin: Pos, t: i64) -> Pos {
+    let t = t.clamp(0, 1024);
+    for paso in (0..=t).rev() {
+        let punto = punto_en_trayecto(prev, fin, paso);
+        let (cx, cy) = punto.celda();
+        if !mapa.es_solida(cx, cy) {
+            return punto;
+        }
+    }
+    Pos::new(prev.0, prev.1)
+}
+
+/// Explosión de área pendiente del tick: centro, dueño, bando del
+/// dueño, área, canal de daño y política de blanco ya resueltos.
+type ExplosionPendiente = (
+    Pos,
+    Option<Id>,
+    Option<String>,
+    ImpactoArea,
+    Option<String>,
+    PoliticaBlanco,
+);
+
 impl Mundo {
     /// Un tick: órdenes, steering por def, rozamiento, integración,
     /// colisión por eje contra el mapa, proyectiles y sus colisiones.
@@ -120,6 +157,36 @@ impl Mundo {
     /// mundo solo se consume donde el contenido lo pide.
     pub fn paso(&mut self, ordenes: &[Orden]) {
         let _ = self.paso_interno(ordenes);
+    }
+
+    /// Arma la explosión de área de un proyectil con el bando/política
+    /// capturados al nacer o resueltos por el dueño vivo (mismo contrato
+    /// para TTL, `punto_llegada` y `detona_al_impactar`).
+    fn explosion_de_proyectil(
+        &self,
+        proyectil: &Proyectil,
+        plantilla: &ProyectilDef,
+        area: ImpactoArea,
+        centro: Pos,
+    ) -> ExplosionPendiente {
+        let politica_blanco = area
+            .politica_blanco
+            .unwrap_or(proyectil.politica_blanco);
+        let bando_dueño = proyectil.bando_dueño.clone().or_else(|| {
+            proyectil.dueño.and_then(|id| {
+                self.indice_por_id(id)
+                    .and_then(|idx| self.entidades.get(idx))
+                    .and_then(|e| e.bando.clone())
+            })
+        });
+        (
+            centro,
+            proyectil.dueño,
+            bando_dueño,
+            area,
+            plantilla.canal.clone(),
+            politica_blanco,
+        )
     }
 
     /// Avanza un tick con `SetTile` y devuelve el resultado real de la
@@ -964,6 +1031,10 @@ impl Mundo {
                                 destino,
                                 rebotes_restantes: plantilla.rebotes,
                                 empuje_blanco: plantilla.empuje_blanco,
+                                detona_al_impactar: plantilla
+                                    .al_expirar
+                                    .as_ref()
+                                    .is_some_and(|area| area.detona_al_impactar),
                             });
                             self.emitir_hecho(Hecho::Disparo { tirador: *id });
                         }
@@ -2798,7 +2869,8 @@ impl Mundo {
                                 {
                                     cobrar_ataque(&mut self.entidades[i], &ataque_auto);
                                 }
-                                self.entidades[i].torretas[idx].cooldown = recarga;
+                                self.entidades[i].torretas[idx].cooldown =
+                                    recarga.saturating_sub(1);
                                 // Solo el arma con `danio_max` consume
                                 // su carga al disparar; sin el, la carga
                                 // manual se retiene tras el disparo.
@@ -3424,6 +3496,10 @@ impl Mundo {
                 destino: destino_punto,
                 rebotes_restantes: plantilla.rebotes,
                 empuje_blanco: plantilla.empuje_blanco,
+                detona_al_impactar: plantilla
+                    .al_expirar
+                    .as_ref()
+                    .is_some_and(|area| area.detona_al_impactar),
             });
             aplicar_empuje(self, dueño, dir, empuje);
             if tiene_ataque
@@ -3444,7 +3520,7 @@ impl Mundo {
             if let Some(idx) = self.indice_por_id(id)
                 && let Some(punto) = self.entidades[idx].torretas.get_mut(torreta)
             {
-                punto.cooldown = cadencia;
+                punto.cooldown = cadencia.saturating_sub(1);
             }
         }
         for (id, torreta) in cargas_disparadas {
@@ -3742,8 +3818,10 @@ impl Mundo {
                 }
                 let (px, py) = poses_previas[i];
                 let desde = Pos::new(px, py);
+                // Radio 0 actúa como punto: el muestreo de muro usa una
+                // extensión mínima de 1 para no atravesar sólidos.
                 if let Some((celda, t)) =
-                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio)
+                    celda_solida_en_trayecto_t_en(mapa, &desde, &p.pos, p.radio.max(1))
                 {
                     choques.push((i, celda, t));
                 }
@@ -3812,7 +3890,39 @@ impl Mundo {
         let mut impactos_efectos: Vec<(Id, Vec<EfectoDef>, Option<Id>)> = Vec::new();
         let mut impactos_empuje: Vec<(Id, Pos, i32)> = Vec::new();
         let mut proyectiles_destruidos: HashSet<usize> = HashSet::new();
-        for (p_idx, e_idx, _) in impactos {
+        let mut indices_explosion: Vec<usize> = Vec::new();
+        let mut explosiones: Vec<ExplosionPendiente> = Vec::new();
+
+        // `detona_al_impactar`: un choque contra muro detona el área en
+        // el punto de impacto y consume la bala (sin `al_impactar` ni
+        // fuse posterior). Los rebotes lo excluyen en el faro; se
+        // revalida aquí para saves manipulados.
+        for (i, _, t) in &choques {
+            let proyecto = &self.proyectiles[*i];
+            let Some(&plantilla_idx) = plantillas_idx.get(proyecto.def_id.as_str()) else {
+                continue;
+            };
+            let plantilla = &self.plantillas_proy[plantilla_idx];
+            if plantilla.rebotes != 0 {
+                continue;
+            }
+            let Some(area) = plantilla.al_expirar.clone() else {
+                continue;
+            };
+            if !(proyecto.detona_al_impactar || area.detona_al_impactar) {
+                continue;
+            }
+            if !proyectiles_destruidos.insert(*i) {
+                continue;
+            }
+            let Some(mapa) = self.mapa.as_ref() else {
+                continue;
+            };
+            let centro = centro_impacto_muro(mapa, poses_previas[*i], proyecto.pos, *t);
+            explosiones.push(self.explosion_de_proyectil(proyecto, plantilla, area, centro));
+        }
+
+        for (p_idx, e_idx, entrada) in impactos {
             // El hecho se emite una vez por impacto; el agresor del
             // desenlace (si muere) es el primero del tick, no el último
             // azaroso de un mapa.
@@ -3850,6 +3960,30 @@ impl Mundo {
                     canal: tipo,
                 });
             }
+            // Impacto contra cuerpo con `detona_al_impactar`: el área
+            // revienta en la posición del proyectil al colisionar y
+            // sustituye al fuse de TTL/punto de este tick (sin doble
+            // detonación).
+            if let Some(&plantilla_idx) =
+                plantillas_idx.get(self.proyectiles[p_idx].def_id.as_str())
+            {
+                let plantilla = &self.plantillas_proy[plantilla_idx];
+                if plantilla.rebotes == 0
+                    && let Some(area) = plantilla.al_expirar.clone()
+                    && (self.proyectiles[p_idx].detona_al_impactar
+                        || area.detona_al_impactar)
+                {
+                    let centro =
+                        punto_en_trayecto(poses_previas[p_idx], self.proyectiles[p_idx].pos, entrada);
+                    let explosion = self.explosion_de_proyectil(
+                        &self.proyectiles[p_idx],
+                        plantilla,
+                        area,
+                        centro,
+                    );
+                    explosiones.push(explosion);
+                }
+            }
         }
 
         // Fuse (+ +): con `punto_llegada`, el área revienta
@@ -3859,18 +3993,9 @@ impl Mundo {
         // sí mismo y su bando queda fuera (mismo filtro que la
         // agencia). El centro del cuerpo decide si está en el área;
         // el radio de colisión del proyectil no tiene nada que ver.
-        // El impacto directo de cuerpo (arriba) conserva prioridad:
-        // una def con daño de contacto y área no duplica desenlace si
-        // el cuerpo lo detiene en el mismo tick que cruza el punto.
-        let mut indices_explosion: Vec<usize> = Vec::new();
-        let mut explosiones: Vec<(
-            Pos,
-            Option<Id>,
-            Option<String>,
-            ImpactoArea,
-            Option<String>,
-            PoliticaBlanco,
-        )> = Vec::new();
+        // El impacto directo de cuerpo o muro con `detona_al_impactar`
+        // (arriba) conserva prioridad: si el proyectil ya detonó este
+        // tick, no se vuelve a disparar el fuse por TTL ni por punto.
         for (idx, proyectil) in self.proyectiles.iter().enumerate() {
             if proyectiles_destruidos.contains(&idx) {
                 continue;
@@ -3904,24 +4029,9 @@ impl Mundo {
                     proyectil.pos
                 };
                 indices_explosion.push(idx);
-                let politica_blanco = area
-                    .politica_blanco
-                    .unwrap_or(proyectil.politica_blanco);
-                let bando_dueño = proyectil.bando_dueño.clone().or_else(|| {
-                    proyectil.dueño.and_then(|id| {
-                        self.indice_por_id(id)
-                            .and_then(|idx| self.entidades.get(idx))
-                            .and_then(|e| e.bando.clone())
-                    })
-                });
-                explosiones.push((
-                    centro,
-                    proyectil.dueño,
-                    bando_dueño,
-                    area,
-                    plantilla.canal.clone(),
-                    politica_blanco,
-                ));
+                let explosion =
+                    self.explosion_de_proyectil(proyectil, plantilla, area, centro);
+                explosiones.push(explosion);
             }
         }
 

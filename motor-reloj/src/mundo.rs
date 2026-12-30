@@ -2311,6 +2311,12 @@ pub struct ImpactoArea {
     /// sin rebasarlo. Default 0 = digest intacto; el faro lo acota a ±8192.
     #[serde(default, skip_serializing_if = "es_cero")]
     pub empuje_blanco: i32,
+    /// Detona el área al impactar el proyectil contra un cuerpo o muro
+    /// (`al_expirar` del proyectil; `colision: todo`, sin `rebotes`).
+    /// Ausente/false = comportamiento histórico (solo revienta al TTL o
+    /// al `punto_llegada`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detona_al_impactar: bool,
 }
 
 /// Proyectil en vuelo: cuerpo de punto con vel
@@ -2366,6 +2372,10 @@ pub struct Proyectil {
     /// impacto directo lo aplica con el helper físico entero. Viaja
     /// en el save para sobrevivir sin la plantilla.
     pub empuje_blanco: i32,
+    /// Copia de `al_expirar.detona_al_impactar` al nacer (v75+): si es
+    /// true, el impacto contra cuerpo o muro detona el área en el punto
+    /// de impacto y destruye el proyectil en vez de esperar TTL/punto.
+    pub detona_al_impactar: bool,
 }
 
 /// Vista de un punto de disparo para los bordes (6c-2): el nacimiento

@@ -3598,7 +3598,7 @@ mod tests {
             (mundo, jugador)
         };
 
-        let (mundo, jugador) = con_area(Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 }));
+        let (mundo, jugador) = con_area(Some(crate::mundo::ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0, detona_al_impactar: false }));
         let ofertas = catalogo_de_actor(&mundo, jugador);
         assert!(
             ofertas.iter().any(|oferta| oferta.verbo == "atacar"),
@@ -3891,6 +3891,7 @@ mod tests {
                 bloquea: false,
                 politica_blanco: None,
                 empuje_blanco: 0,
+                detona_al_impactar: false,
             }),
             centro: Some(CentroArea::Objetivo),
 
@@ -4019,7 +4020,7 @@ mod tests {
                         canal: None,
                         colision: Colision::Todo,
                         proyectil: None,
-                        area: Some(ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 }),
+                        area: Some(ImpactoArea { radio: 1024, danio: 2, celdas: None, falloff: None, dominios_ataque: None , efectos: vec![] , bloquea: false, politica_blanco: None, empuje_blanco: 0 , detona_al_impactar: false, }),
                         centro: Some(CentroArea::Objetivo),
 
                         carga: None,
