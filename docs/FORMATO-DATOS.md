@@ -1297,12 +1297,16 @@ oferta la reemplaza. `Torreta.lock` sigue siendo el blanco runtime
 (designado o auto) y viaja en save v58 junto con `designacion`; el
 escritor v58 ya no emite `lock_origen`, que solo se lee de v57 para
 migrar el primer lock manual a `designacion`. Con designación activa el
-gatillo sigue siendo `Disparo`/`DisparoDirigido`: ambos apuntan al
-blanco designado (el rumbo libre se ignora) y se ignoran si la torreta
-seleccionada no lo tiene válido; para `punto_llegada` el destino es la
-posición del blanco al disparar (con `dispersion`), y el misil hereda
-`target`. Sin designación, `DisparoDirigido` conserva el tiro libre por
-vector/distancia. El bloque `propio` publica `designacion: {objetivo,
+`Disparo` histórico apunta al blanco designado (el rumbo libre se ignora)
+y se ignora si la torreta seleccionada no lo tiene válido; en cambio
+`DisparoDirigido` sale **siempre** por el rumbo de la orden (el cañón y
+la designación persistente no pisan la dirección de nacimiento, y una
+designación inválida para esa torreta tampoco bloquea la orden): la
+designación alimenta el `target` del guiado en vuelo (el misil sale por
+el heading y luego curva) y, para `punto_llegada`, el destino es la
+posición del blanco al disparar (con `dispersion`). Sin designación,
+`DisparoDirigido` conserva el tiro libre por vector/distancia. El bloque
+`propio` publica `designacion: {objetivo,
 valido, razon?, torretas_validas}` (motivos en orden de precedencia:
 `sin_armas`, `sin_objetivo`, `fuera_de_alcance`, `fuera_de_arco`,
 `sin_vision`, `mismo_bando`, `fuera_de_dominio`; gana el primero que

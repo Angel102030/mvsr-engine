@@ -16901,12 +16901,12 @@ fn designacion_multi_torreta_y_punto_llegada_al_blanco() {
     let des = propio.designacion.expect("designación");
     assert!(des.valido);
     assert_eq!(des.torretas_validas, vec![0, 1]);
-    // `DisparoDirigido` con designación ignora el rumbo libre y cae en
-    // la posición del blanco designado, no en el retículo lejano.
+    // `DisparoDirigido` sale por el rumbo de la orden; con designación
+    // el punto fijo de llegada sigue siendo la posición del blanco.
     mundo.paso(&[Orden::DisparoDirigido {
         id: tirador,
         def: "bomba".into(),
-        rumbo: (4096, 0),
+        rumbo: (0, 4096),
         torreta: 1,
     }]);
     assert_eq!(mundo.proyectiles().len(), 1);
@@ -21808,4 +21808,85 @@ fn el_ast_ignora_el_coste_del_tile_filtrado_para_otro_dominio() {
         propio.len() > 1,
         "la ruta con filtro rodea el lodo en vez de usar la recta: {propio:?}"
     );
+}
+
+#[test]
+fn disparo_dirigido_con_designacion_detras_sale_por_el_heading() {
+    for guiado in [None, Some(128)] {
+        let mut def = proyectil_bando("bala_desig", 40, 1, None);
+        def.vel = 1024;
+        def.guiado = guiado;
+        let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
+        torreta.arco = Some((0, 128));
+        {
+            let ataque = torreta.ataque.as_mut().expect("ataque");
+            ataque.id = "bala_desig".into();
+            ataque.proyectil = Some("bala_desig".into());
+        }
+        let mut mundo = Mundo::nuevo(1).con_proyectiles(vec![def]);
+        let tirador = mundo.engendrar_def(
+            Pos::new(4096, 4096),
+            (0, 0),
+            "tirador",
+            Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(10),
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let objetivo = mundo.engendrar_def(
+            Pos::new(1024, 4096),
+            (0, 0),
+            "enemigo",
+            Cuerpo {
+                bando: Some("rojo".into()),
+                hp: Some(10),
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.paso(&[Orden::FijarBlanco {
+            id: tirador,
+            objetivo: Some(objetivo),
+        }]);
+        mundo.paso(&[Orden::DisparoDirigido {
+            id: tirador,
+            def: "bala_desig".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let p = mundo.proyectiles().first().expect("nace el proyectil");
+        assert!(
+            p.vel.0 > 0,
+            "guiado={guiado:?}: sale hacia +x por el heading suministrado, no hacia el blanco detrás (vel {:?})",
+            p.vel
+        );
+        if guiado.is_none() {
+            assert_eq!(p.vel, (1024, 0), "sin guiado la velocidad es la del heading");
+            assert_eq!(p.target, Some(objetivo), "la designación alimenta el target");
+            for _ in 0..4 {
+                mundo.paso(&[]);
+            }
+            let hp = mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == objetivo)
+                .and_then(|e| e.hp);
+            assert_eq!(hp, Some(10), "el tiro normal sigue adelante y no gira al blanco detrás");
+        } else {
+            assert_eq!(p.target, Some(objetivo), "la designación alimenta el guiado en vuelo");
+            let mut giro = false;
+            for _ in 0..12 {
+                if mundo.proyectiles().is_empty() {
+                    break;
+                }
+                if mundo.proyectiles()[0].vel.0 < 0 {
+                    giro = true;
+                    break;
+                }
+                mundo.paso(&[]);
+            }
+            assert!(giro, "con guiado sale adelante y luego curva hacia el blanco designado");
+        }
+    }
 }

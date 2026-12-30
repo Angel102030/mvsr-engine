@@ -602,16 +602,21 @@ impl Mundo {
                             // (el cañón apunta donde apunta este tick) y
                             // antes de mover proyectiles (la bala vuela
                             // este mismo tick). Con designación del actor
-                            // disparar es al blanco designado y
-                            // la orden se ignora si esta torreta no lo
-                            // puede usar; sin designación, la orden
-                            // manual hereda la presa vigente del punto
-                            // (el mismo contrato que la IA).
+                            // el `Disparo` histórico apunta al blanco
+                            // designado y se ignora si esta torreta no lo
+                            // puede usar; `DisparoDirigido` siempre sale
+                            // por su rumbo (la designación solo alimenta
+                            // el guiado). Sin designación, la orden
+                            // manual hereda la presa vigente del punto.
                             let designacion = origen.designacion;
                             let desig_angulo = designacion.and_then(|desig| {
                                 self.elegibilidad_designada(*id, *torreta, desig).ok()
                             });
-                            if designacion.is_some() && desig_angulo.is_none() {
+                            // `DisparoDirigido` sale SIEMPRE por su rumbo:
+                            // la designación persistente no bloquea ni pisa
+                            // el nacimiento (solo alimenta el guiado). El
+                            // `Disparo` histórico conserva el gate.
+                            if !dirigido && designacion.is_some() && desig_angulo.is_none() {
                                 continue;
                             }
                             let target = designacion.or(origen.torretas[*torreta].lock);
@@ -630,9 +635,13 @@ impl Mundo {
                             if let Some(ataque) = origen.torretas[*torreta].ataque_efectivo()
                                 && ataque.tipo == TipoAtaque::Instantaneo
                             {
-                                let dir = desig_angulo.unwrap_or_else(|| {
+                                let dir = if dirigido {
                                     rumbo::angulo(rumbo.0 as i64, rumbo.1 as i64)
-                                });
+                                } else {
+                                    desig_angulo.unwrap_or_else(|| {
+                                        rumbo::angulo(rumbo.0 as i64, rumbo.1 as i64)
+                                    })
+                                };
                                 let punto = &origen.torretas[*torreta];
                                 let nac = nacimiento_punto(
                                     origen.pos.x as i64,
@@ -797,11 +806,7 @@ impl Mundo {
                                 .iter()
                                 .find(|p| &p.id == &def_efectiva)
                                 .and_then(|p| p.canal.clone());
-                            let rumbo_pend = if designacion.is_some() {
-                                None
-                            } else {
-                                dirigido.then_some(*rumbo)
-                            };
+                            let rumbo_pend = dirigido.then_some(*rumbo);
                             let blanco_pend = designacion.and_then(|desig| {
                                 self.entidades
                                     .iter()
@@ -3225,8 +3230,15 @@ impl Mundo {
             // Con designación activa el tiro va al blanco
             // designado: exige que la torreta lo tenga validado este tick
             // y toma la posición del blanco al disparar.
+            // Con designación activa el `Disparo` histórico exige que la
+            // torreta tenga validado al designado este tick. El
+            // `DisparoDirigido` (rumbo_orden Some) no pasa por ese gate:
+            // su dirección de nacimiento es el rumbo de la orden y la
+            // designación solo alimenta target/guía.
+            let dirigido = rumbo_orden.is_some();
             let designacion = origen.designacion;
-            if let Some(desig) = designacion
+            if !dirigido
+                && let Some(desig) = designacion
                 && origen.torretas[idx].lock != Some(desig)
             {
                 continue;
@@ -3240,18 +3252,14 @@ impl Mundo {
             } else {
                 blanco
             };
-            // El disparo manual manda su rumbo aunque la IA de la torreta
-            // haya re-apuntado este tick (el disparo libre a celda
-            // no se desvía a un blanco automático). La IA empuja `None`
-            // y conserva el rumbo del cañón; la orden trae el vector.
-            // Con designación manda el cañón ya apuntado al blanco.
-            let dir = if designacion.is_some() {
-                punto.rumbo
-            } else {
-                match rumbo_orden {
-                    Some((dx, dy)) => rumbo::angulo(dx as i64, dy as i64),
-                    None => punto.rumbo,
-                }
+            // `DisparoDirigido` manda su rumbo aunque la IA de la torreta
+            // haya re-apuntado este tick: ni el cañón ni una designación
+            // persistente pisan la dirección de nacimiento. La IA empuja
+            // `None` y conserva el rumbo del cañón (la designación solo
+            // alimenta el `target` del guiado en vuelo).
+            let dir = match rumbo_orden {
+                Some((dx, dy)) => rumbo::angulo(dx as i64, dy as i64),
+                None => punto.rumbo,
             };
             let pos = nacimiento_punto(
                 origen.pos.x as i64,
@@ -3276,23 +3284,19 @@ impl Mundo {
                         // es la distancia al punto buscado (tope: el
                         // alcance de la torreta); la IA sin rumbo usa el
                         // alcance completo como hasta ahora.
-                        let alcance = if designacion.is_some() {
-                            alcance_torreta
-                        } else {
-                            match rumbo_orden {
-                                Some((dx, dy)) => {
-                                    let mag = isqrt(
-                                        (dx as i64) * (dx as i64)
-                                            + (dy as i64) * (dy as i64),
-                                    );
-                                    if mag > 0 {
-                                        mag.min(alcance_torreta)
-                                    } else {
-                                        alcance_torreta
-                                    }
+                        let alcance = match rumbo_orden {
+                            Some((dx, dy)) => {
+                                let mag = isqrt(
+                                    (dx as i64) * (dx as i64)
+                                        + (dy as i64) * (dy as i64),
+                                );
+                                if mag > 0 {
+                                    mag.min(alcance_torreta)
+                                } else {
+                                    alcance_torreta
                                 }
-                                None => alcance_torreta,
                             }
+                            None => alcance_torreta,
                         };
                         punto_a_rumbo(pos, dir, alcance)
                     }

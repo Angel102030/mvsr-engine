@@ -1510,10 +1510,12 @@ pub enum Orden {
         rumbo: (i32, i32),
         torreta: usize,
     },
-    /// Disparo con dirección explícita: igual que `Disparo`, pero
-    /// el `rumbo` de la orden manda sobre el cañón aunque la IA de la
-    /// torreta lo haya re-apuntado este tick. Lo usa el disparo libre a
-    /// celda; el `Disparo` histórico conserva la regla del cañón.
+    /// Disparo con dirección explícita: sale SIEMPRE por el `rumbo`
+    /// de la orden aunque el cañón o la IA lo hayan re-apuntado este
+    /// tick. Una `designacion` persistente no pisa la dirección de
+    /// nacimiento; solo puede alimentar el `guiado` en vuelo. Lo usa
+    /// el disparo libre a celda; el `Disparo` histórico conserva la
+    /// regla del cañón.
     DisparoDirigido {
         id: Id,
         def: String,
