@@ -57,7 +57,7 @@ type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 type FastSet<T> = HashSet<T, BuildHasherDefault<FastHasher>>;
 
 use crate::item::{EfectoUso, ItemDef, Modificador, Op, Stat, UsoDef};
-use comun::Rng;
+use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
 use crate::vocabulario::events::{Condition, Evento};
 

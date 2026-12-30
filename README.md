@@ -32,10 +32,9 @@ you can't afford to migrate.
 
 | crate | role |
 |---|---|
-| `motor-reloj` | the engine: world, tick step, content loader (`faro`), offers (`agencia`), save, replay, maps, tiles, declarative vocabulary |
+| `motor-reloj` | the engine: world, tick step, content loader (`faro`), offers (`agencia`), save, replay, maps, tiles, declarative vocabulary, deterministic RNG (`rng`) |
 | `mapa-mvsr` | compiler from ASCII `.map` sources to the binary map artifact |
 | `formato-mapa` | neutral binary map format (header, chunks, RLE) |
-| `comun` | deterministic xorshift64* RNG shared by the engine |
 
 ## Requirements and build
 
