@@ -882,6 +882,7 @@ impl SaveMvsr {
                         casa: memoria.casa.map(|[x, y]| Pos::new(x, y)),
                         intencion: memoria.intencion,
                         ticks_sin_ver: 0,
+                        atasco: crate::mundo::Atasco::default(),
                     },
                     None => crate::mundo::Memoria {
                         objetivo: entidad.perseguir_lock.map(Id),
@@ -889,6 +890,7 @@ impl SaveMvsr {
                         casa: Some(Pos::new(entidad.x, entidad.y)),
                         intencion: crate::mundo::Intencion::Quieto,
                         ticks_sin_ver: 0,
+                        atasco: crate::mundo::Atasco::default(),
                     },
                 },
                 percepcion: None,
@@ -3910,5 +3912,4 @@ mod pruebas {
         );
     }
 
-}
 }

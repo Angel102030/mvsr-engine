@@ -21468,3 +21468,96 @@ fn anti_atasco_se_reinicia_al_cambiar_destino_lejano() {
         "un destino nuevo no inicia un intento de desvío por sí solo"
     );
 }
+
+#[test]
+fn anti_atasco_no_se_cancela_con_blanco_movil_lento() {
+    let mut mundo = Mundo::nuevo(7);
+    let cazador = mundo.engendrar_def(
+        Pos::centro_celda(1, 1),
+        (0, 0),
+        "cazador",
+        Cuerpo {
+            vel_max: 205,
+            agilidad: 1024,
+            radio: 220,
+            perseguir: Some(Objetivo::Fijo("presa".into())),
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "bloqueo",
+        Cuerpo {
+            anclado: true,
+            radio: 300,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let presa = mundo.engendrar_def(
+        Pos::centro_celda(20, 1),
+        (0, 0),
+        "presa",
+        Cuerpo {
+            anclado: true,
+            radio: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let idx_presa = mundo
+        .entidades()
+        .iter()
+        .position(|entidad| entidad.id == presa)
+        .expect("presa viva");
+    let mut intentos = 0;
+    let mut desvio_perpendicular = false;
+    let mut salio_de_fila = false;
+    // Blanco móvil que avanza 1 subunidad por tick: el destino exacto
+    // cambia cada tick, pero sigue siendo el mismo blanco.
+    for _ in 0..150 {
+        mundo.entidades[idx_presa].pos.x += 1;
+        mundo.paso(&[]);
+        let e = mundo
+            .entidades()
+            .iter()
+            .find(|entidad| entidad.id == cazador)
+            .expect("cazador vivo");
+        intentos = intentos.max(e.memoria.atasco.intentos);
+        if e.memoria.atasco.desvio_ticks > 0 && e.vel.1.abs() >= 50 {
+            desvio_perpendicular = true;
+        }
+        if (e.pos.celda().1 - 1).abs() >= 2 {
+            salio_de_fila = true;
+        }
+    }
+    let caz = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == cazador)
+        .expect("cazador vivo");
+    let presa_pos = mundo
+        .entidades()
+        .iter()
+        .find(|entidad| entidad.id == presa)
+        .expect("presa viva")
+        .pos;
+    assert!(
+        intentos >= 1,
+        "el anti-atasco se activa aunque el blanco se mueva 1 subunidad por tick"
+    );
+    assert!(
+        desvio_perpendicular,
+        "el desvío perpendicular continúa con el blanco móvil: {:?}",
+        caz.vel
+    );
+    assert!(
+        salio_de_fila,
+        "el desvío saca al cazador de la fila del bloqueo: {:?}",
+        caz.pos
+    );
+    assert_eq!(
+        caz.memoria.atasco.destino,
+        Some((presa_pos.x, presa_pos.y)),
+        "el seguimiento del destino acompaña al blanco móvil"
+    );
+}

@@ -1482,9 +1482,11 @@ de IA lejano (`> 1536` unidades 1024) de un cuerpo sin `avanza` que pasa
 un desvío perpendicular de `25` ticks que conserva un tercio de avance
 hacia el destino y alterna el lado por intento (determinista con el id
 del cuerpo). El estado explícito `Atasco` vive en la memoria runtime de
-la entidad, no se serializa, se reinicia al cambiar de destino y al
-cargar. Un destino cercano no recibe el desvío para no interferir con
-cuerpos que atacan parados.
+la entidad, no se serializa, se reinicia al cambiar de destino (un
+salto mayor que 128 unidades) y al cargar; un blanco móvil que avanza
+poco entre ticks solo actualiza el seguimiento y no corta el desvío.
+Un destino cercano no recibe el desvío para no interferir con cuerpos
+que atacan parados.
 - **Carga y raíz de contenido.** El faro lee `labs/<id>/manifest.json`
   bajo la raíz de contenido que recibe (`faro::cargar(raiz, id)`); el
   contenido del repo vive en `contenido/labs/`.

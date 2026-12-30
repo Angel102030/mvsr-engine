@@ -1927,12 +1927,21 @@ impl Mundo {
                     if anti_atasco_aplica && dist > ATASCO_DISTANCIA_MINIMA {
                         // Un destino distinto (aunque esté a distancia
                         // parecida) reinicia el progreso y cualquier
-                        // desvío heredado del destino anterior.
+                        // desvío heredado del destino anterior. Un
+                        // blanco móvil que avanza poco entre ticks no
+                        // cuenta como cambio: solo actualiza el
+                        // seguimiento y no corta el desvío en curso.
                         let destino_actual = (tx, ty);
-                        if atasco_nuevo.destino != Some(destino_actual) {
-                            atasco_nuevo.limpiar();
-                            atasco_nuevo.destino = Some(destino_actual);
+                        if let Some((ox, oy)) = atasco_nuevo.destino {
+                            let ddx = tx as i64 - ox as i64;
+                            let ddy = ty as i64 - oy as i64;
+                            if isqrt(ddx * ddx + ddy * ddy)
+                                > ATASCO_UMBRAL_PROGRESO
+                            {
+                                atasco_nuevo.limpiar();
+                            }
                         }
+                        atasco_nuevo.destino = Some(destino_actual);
                         // Durante un desvío no se acumula progreso:
                         // al expirar quedan 0 ticks y el siguiente
                         // desvío exige otros `ATASCO_TICKS_SIN_PROGRESO`.

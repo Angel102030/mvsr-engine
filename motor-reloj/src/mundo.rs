@@ -631,8 +631,10 @@ const ATASCO_DIVISOR_AVANCE: i64 = 3;
 /// en el save: al cargar arranca en [`Atasco::default`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Atasco {
-    /// Coordenadas del destino seguido; si cambia, [`Atasco::limpiar`]
-    /// reinicia el progreso y el desvío en curso.
+    /// Últimas coordenadas seguidas del destino; un salto mayor que
+    /// `ATASCO_UMBRAL_PROGRESO` reinicia el progreso y el desvío en
+    /// curso, mientras que un blanco móvil que se desplaza poco solo
+    /// actualiza el seguimiento.
     pub destino: Option<(i32, i32)>,
     /// Distancia al destino (unidades 1024) en el último progreso
     /// observado; `None` = sin ancla todavía.
