@@ -6996,7 +6996,7 @@ fn linea_vista_costo_presupuesto_y_coincidencia_con_percepcion() {
         LineaVista {
             visible: true,
             costo: 9,
-            atenuacion: Some(0),
+            restante: Some(0),
         }
     );
     assert_eq!(
@@ -7006,15 +7006,15 @@ fn linea_vista_costo_presupuesto_y_coincidencia_con_percepcion() {
     let corto = mundo.linea_vista(0, (0, 0), (6, 0), Some(8));
     assert!(!corto.visible);
     assert_eq!(corto.costo, 9);
-    assert_eq!(corto.atenuacion, Some(0));
+    assert_eq!(corto.restante, Some(0));
     assert_eq!(
         corto.visible,
         mundo.linea_visible_presupuesto(0, Some(8), (0, 0), (6, 0))
     );
     let sin = mundo.linea_vista(0, (0, 0), (6, 0), None);
-    assert_eq!(sin.visible, true);
+    assert!(sin.visible);
     assert_eq!(sin.costo, 9);
-    assert_eq!(sin.atenuacion, None);
+    assert_eq!(sin.restante, None);
 
     // El muro en x=5 bloquea; el coste se queda en los tres bosques ya vistos.
     let mut mapa_muro = mapa_abierto();
@@ -7023,7 +7023,7 @@ fn linea_vista_costo_presupuesto_y_coincidencia_con_percepcion() {
     let muro = con_muro.linea_vista(0, (0, 0), (6, 0), Some(99));
     assert!(!muro.visible);
     assert_eq!(muro.costo, 9);
-    assert_eq!(muro.atenuacion, Some(90));
+    assert_eq!(muro.restante, Some(90));
     assert_eq!(
         muro.visible,
         con_muro.linea_visible_presupuesto(0, Some(99), (0, 0), (6, 0))
@@ -7160,6 +7160,21 @@ fn buscar_nacimiento_cuerpo_grande_borde_y_none_acotado() {
     );
     assert_eq!(acotado.buscar_nacimiento("desconocida", centro, 4), None);
     assert_eq!(acotado.buscar_nacimiento("hijo", centro, -1), None);
+    // Un radio absurdo se acota al mapa: no recorre anillos fuera de él.
+    assert_eq!(
+        acotado.buscar_nacimiento("hijo", centro, i32::MAX),
+        Some(Pos::centro_celda(4, 4))
+    );
+    let mut sin_mapa = Mundo::nuevo(7);
+    sin_mapa.registrar_spawn_def("hijo".into(), Cuerpo::nuevo());
+    sin_mapa.engendrar(centro, (0, 0));
+    let acotado_sin_mapa = sin_mapa.buscar_nacimiento("hijo", centro, 1);
+    assert_eq!(acotado_sin_mapa, Some(Pos::centro_celda(-1, -1)));
+    assert_eq!(
+        sin_mapa.buscar_nacimiento("hijo", centro, i32::MAX),
+        acotado_sin_mapa,
+        "sin mapa el radio efectivo se acota a 256 y halla el mismo hueco"
+    );
 }
 
 // ---- spawn por cron + engendrado ----

@@ -3229,12 +3229,14 @@ pub struct LineaVista {
     /// presupuesto, el coste acumulado no lo supera.
     pub visible: bool,
     /// Suma de `costo_vista` de las celdas visibles recorridas: excluye
-    /// el origen, incluye el destino o la última celda visible antes de
-    /// un bloqueo o de agotar el presupuesto. Satura a `i32`.
+    /// el origen e incluye el destino (o la última celda visible antes de
+    /// un bloqueo). La celda que bloquea por `!ve` **no** se cobra; la
+    /// celda que agota o supera el presupuesto **sí** queda incluida en
+    /// `costo`. Satura a `i32`.
     pub costo: i32,
     /// Presupuesto restante tras descontar `costo`, acotado a `>= 0`
     /// (`None` si la consulta no declaró presupuesto).
-    pub atenuacion: Option<i32>,
+    pub restante: Option<i32>,
 }
 
 /// Noticia del mundo: un evento que el mundo

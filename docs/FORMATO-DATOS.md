@@ -127,14 +127,15 @@ MVS-R.
   binario actual bit a bit; el FOV del driver y la línea de tiro
   usan el mismo predicado. `Mundo::linea_vista(vista, desde, hasta,
   presupuesto)` es la consulta pública de solo lectura que devuelve
-  `LineaVista { visible, costo, atenuacion }`: recorre exactamente el
+  `LineaVista { visible, costo, restante }`: recorre exactamente el
   mismo Bresenham y la misma puerta `ve` que `linea_visible_presupuesto`;
   `costo` suma los `costo_vista` de las celdas visibles muestreadas
   (excluye el origen, incluye el destino o la última celda visible antes
-  de un bloqueo; la celda que bloquea no se cobra y el total satura a
-  `i32`), y `atenuacion` es el presupuesto restante acotado a `>= 0`
-  (`None` si no se pasó presupuesto; puede ser `0` cuando el coste agota
-  o supera el saldo). El muestreo entero es el de siempre: `err = |dx| -
+  de un bloqueo; la celda que bloquea por `!ve` **no** se cobra, mientras
+  que la celda que agota o supera el presupuesto **sí** queda incluida en
+  `costo`; el total satura a `i32`), y `restante` es el presupuesto
+  restante acotado a `>= 0` (`None` si no se pasó presupuesto; queda en
+  `0` cuando el coste agota o supera el saldo). El muestreo entero es el de siempre: `err = |dx| -
   |dy|`; cada paso avanza x si `2*err > -|dy|` y después y si `2*err <
   |dx|` (ambas condiciones pueden darse: paso diagonal). Los empates
   exactos usan comparaciones estrictas: `(0,0) -> (2,1)` muestrea
@@ -824,8 +825,11 @@ La pizarra de vars se extiende con esqueleto de spawn dinámico:
   dentro de cada anillo: `dy` ascendente y luego `dx` ascendente (fila
   superior de izquierda a derecha, laterales y fila inferior). Devuelve
   el primer candidato válido; `radio_max` negativo o una def desconocida
-  devuelven `None`. No muta el mundo, no usa RNG y su coste está acotado
-  por `radio_max`.
+  devuelven `None`. El radio efectivo se acota para evitar bucles
+  arbitrariamente caros: con mapa y centro dentro, al radio de Chebyshev
+  que cubre todo el mapa desde la celda del centro; con mapa y centro
+  fuera, a `max(ancho, alto)`; sin mapa, a 256 celdas. No muta el mundo,
+  no usa RNG y su coste está acotado por ese radio efectivo.
 - **`engendrables`** — la lista de obras del cuerpo. En el TD,
   el jugador declara `[{ "def": "torre", "var": "creditos", "costo":
   30 }, { "def": "tanque", "var": "creditos", "costo": 65 }]`; el panel

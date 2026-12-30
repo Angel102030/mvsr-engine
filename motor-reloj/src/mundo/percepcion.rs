@@ -281,7 +281,7 @@ impl Mundo {
         let resultado = |visible: bool, costo: i64, restante: Option<i64>| LineaVista {
             visible,
             costo: sat_i32(costo),
-            atenuacion: restante.map(|r| sat_i32(r.max(0))),
+            restante: restante.map(|r| sat_i32(r.max(0))),
         };
         // Una tabla densa por máscara de vista evita resolver
         // tile/sólido en cada celda de cada LOS (la mayoría de los ticks).
