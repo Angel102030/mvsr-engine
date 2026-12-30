@@ -6951,6 +6951,217 @@ fn puede_engendrar_usa_la_mascara_del_cuerpo() {
     assert!(!mundo.puede_engendrar("tierra", Pos::centro_celda(0, 0)));
 }
 
+#[test]
+fn linea_vista_costo_presupuesto_y_coincidencia_con_percepcion() {
+    use crate::mapa::Mapa;
+    let tiles = TileCatalog::from([
+        (
+            1,
+            crate::TileDef {
+                id: "suelo".into(),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            2,
+            crate::TileDef {
+                id: "bosque".into(),
+                costo_vista: Some(3),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            3,
+            crate::TileDef {
+                id: "muro".into(),
+                blocks: true,
+                ..crate::TileDef::default()
+            },
+        ),
+    ]);
+    let mapa_abierto = || {
+        let mut mapa = Mapa::desde_texto(".......\n.......\n.......\n", "#").unwrap();
+        for x in 2..=4 {
+            assert!(mapa.reemplazar_tile_en(x, 0, 0, 2, false));
+        }
+        mapa
+    };
+    let mundo = Mundo::nuevo(7)
+        .con_mapa(mapa_abierto())
+        .con_tiles(tiles.clone());
+
+    let justo = mundo.linea_vista(0, (0, 0), (6, 0), Some(9));
+    assert_eq!(
+        justo,
+        LineaVista {
+            visible: true,
+            costo: 9,
+            atenuacion: Some(0),
+        }
+    );
+    assert_eq!(
+        justo.visible,
+        mundo.linea_visible_presupuesto(0, Some(9), (0, 0), (6, 0))
+    );
+    let corto = mundo.linea_vista(0, (0, 0), (6, 0), Some(8));
+    assert!(!corto.visible);
+    assert_eq!(corto.costo, 9);
+    assert_eq!(corto.atenuacion, Some(0));
+    assert_eq!(
+        corto.visible,
+        mundo.linea_visible_presupuesto(0, Some(8), (0, 0), (6, 0))
+    );
+    let sin = mundo.linea_vista(0, (0, 0), (6, 0), None);
+    assert_eq!(sin.visible, true);
+    assert_eq!(sin.costo, 9);
+    assert_eq!(sin.atenuacion, None);
+
+    // El muro en x=5 bloquea; el coste se queda en los tres bosques ya vistos.
+    let mut mapa_muro = mapa_abierto();
+    assert!(mapa_muro.reemplazar_tile_en(5, 0, 0, 3, true));
+    let con_muro = Mundo::nuevo(7).con_mapa(mapa_muro).con_tiles(tiles);
+    let muro = con_muro.linea_vista(0, (0, 0), (6, 0), Some(99));
+    assert!(!muro.visible);
+    assert_eq!(muro.costo, 9);
+    assert_eq!(muro.atenuacion, Some(90));
+    assert_eq!(
+        muro.visible,
+        con_muro.linea_visible_presupuesto(0, Some(99), (0, 0), (6, 0))
+    );
+    assert_eq!(muro, con_muro.linea_vista(0, (0, 0), (6, 0), Some(99)));
+}
+
+#[test]
+fn linea_vista_diagonal_no_sella_esquinas_y_respeta_mascara() {
+    use crate::mapa::Mapa;
+    let tiles = TileCatalog::from([(
+        2,
+        crate::TileDef {
+            id: "muro".into(),
+            blocks: true,
+            ..crate::TileDef::default()
+        },
+    )]);
+    let mundo_con_muros = |muros: &[(i32, i32)]| {
+        let mut mapa = Mapa::desde_texto("....\n....\n....\n....\n", "#").unwrap();
+        for &(x, y) in muros {
+            assert!(mapa.reemplazar_tile_en(x, y, 0, 2, true));
+        }
+        Mundo::nuevo(7)
+            .con_mapa(mapa)
+            .con_tiles(tiles.clone())
+    };
+    // Dos sólidos flanqueando la diagonal no sellan la esquina: (1,1) libre.
+    let flancos = mundo_con_muros(&[(1, 0), (0, 1)]);
+    let libre = flancos.linea_vista(0, (0, 0), (2, 2), None);
+    assert!(libre.visible);
+    assert_eq!(libre.costo, 0);
+    assert_eq!(
+        libre.visible,
+        flancos.linea_visible_presupuesto(0, None, (0, 0), (2, 2))
+    );
+    // Si el centro muestreado de la diagonal es sólido, bloquea.
+    let centro = mundo_con_muros(&[(1, 1)]);
+    assert!(!centro.linea_vista(0, (0, 0), (2, 2), None).visible);
+    assert!(!centro.linea_visible_presupuesto(0, None, (0, 0), (2, 2)));
+    // Empate exacto 2:1: (0,0)->(2,1) muestrea (1,0), no (1,1).
+    let diagonal_tie = mundo_con_muros(&[(1, 1)]);
+    assert!(diagonal_tie.linea_vista(0, (0, 0), (2, 1), None).visible);
+    let bloqueado_tie = mundo_con_muros(&[(1, 0)]);
+    assert!(!bloqueado_tie.linea_vista(0, (0, 0), (2, 1), None).visible);
+    assert!(!bloqueado_tie.linea_visible_presupuesto(0, None, (0, 0), (2, 1)));
+
+    // Máscara de vista: el cristal solo deja pasar a quien comparte dominio.
+    let tiles_vista = TileCatalog::from([
+        (
+            1,
+            crate::TileDef {
+                id: "suelo".into(),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            2,
+            crate::TileDef {
+                id: "cristal".into(),
+                ve: Some(0b01),
+                ..crate::TileDef::default()
+            },
+        ),
+    ]);
+    let mut mapa = Mapa::desde_texto("...\n", "#").unwrap();
+    assert!(mapa.reemplazar_tile_en(1, 0, 0, 2, false));
+    let mascara = Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles_vista);
+    assert!(mascara.linea_vista(0b01, (0, 0), (2, 0), None).visible);
+    assert!(!mascara.linea_vista(0b10, (0, 0), (2, 0), None).visible);
+    assert!(!mascara.linea_visible(0b10, (0, 0), (2, 0)));
+}
+
+#[test]
+fn buscar_nacimiento_centro_valido_solido_y_ocupado() {
+    use crate::mapa::Mapa;
+    let mut mundo = Mundo::nuevo(7);
+    mundo.registrar_spawn_def("hijo".into(), Cuerpo::nuevo());
+    let centro = Pos::centro_celda(2, 2);
+    assert_eq!(
+        mundo.buscar_nacimiento("hijo", centro, 2),
+        Some(centro),
+        "centro válido devuelve el centro exacto"
+    );
+
+    let mapa = Mapa::desde_texto(".....\n.....\n..#..\n.....\n.....", "#").unwrap();
+    let mut solido = Mundo::nuevo(7).con_mapa(mapa);
+    solido.registrar_spawn_def("hijo".into(), Cuerpo::nuevo());
+    assert_eq!(
+        solido.buscar_nacimiento("hijo", centro, 2),
+        Some(Pos::centro_celda(1, 1)),
+        "centro sólido: primer anillo en orden fijo (dy, dx)"
+    );
+
+    let mut ocupado = Mundo::nuevo(7);
+    ocupado.registrar_spawn_def("hijo".into(), Cuerpo::nuevo());
+    ocupado.engendrar(centro, (0, 0));
+    assert_eq!(
+        ocupado.buscar_nacimiento("hijo", centro, 1),
+        Some(Pos::centro_celda(1, 1)),
+        "el mismo predicado de ocupación que puede_engendrar"
+    );
+}
+
+#[test]
+fn buscar_nacimiento_cuerpo_grande_borde_y_none_acotado() {
+    use crate::mapa::Mapa;
+    let mapa = Mapa::desde_texto("#..\n...\n...\n", "#").unwrap();
+    let mut borde = Mundo::nuevo(7).con_mapa(mapa);
+    borde.registrar_spawn_def(
+        "grande".into(),
+        Cuerpo {
+            radio: 2048,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let centro = Pos::centro_celda(0, 0);
+    let pos = borde
+        .buscar_nacimiento("grande", centro, 2)
+        .expect("hay nacimiento junto al borde");
+    assert!(borde.puede_engendrar("grande", pos));
+    assert_eq!(pos.celda(), (1, 0));
+    assert_eq!(borde.buscar_nacimiento("grande", pos, 0), Some(pos));
+
+    let mapa_cerrado = Mapa::desde_texto("#####\n#####\n#####\n#####\n####.", "#").unwrap();
+    let mut acotado = Mundo::nuevo(7).con_mapa(mapa_cerrado);
+    acotado.registrar_spawn_def("hijo".into(), Cuerpo::nuevo());
+    assert_eq!(acotado.buscar_nacimiento("hijo", centro, 3), None);
+    assert_eq!(acotado.buscar_nacimiento("hijo", centro, 0), None);
+    assert_eq!(
+        acotado.buscar_nacimiento("hijo", centro, 4),
+        Some(Pos::centro_celda(4, 4)),
+        "solo la celda abierta a distancia 4 es válida"
+    );
+    assert_eq!(acotado.buscar_nacimiento("desconocida", centro, 4), None);
+    assert_eq!(acotado.buscar_nacimiento("hijo", centro, -1), None);
+}
+
 // ---- spawn por cron + engendrado ----
 
 #[test]

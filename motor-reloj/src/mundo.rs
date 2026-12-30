@@ -3220,6 +3220,23 @@ pub(crate) enum Hecho {
 
 
 
+/// Resultado de `Mundo::linea_vista`: consulta pública de línea de
+/// visión con coste de atenuación. Solo lectura y determinista en
+/// enteros; no altera el mundo ni viaja en el save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineaVista {
+    /// `true` si todas las celdas muestreadas pasan `ve` y, si se dio
+    /// presupuesto, el coste acumulado no lo supera.
+    pub visible: bool,
+    /// Suma de `costo_vista` de las celdas visibles recorridas: excluye
+    /// el origen, incluye el destino o la última celda visible antes de
+    /// un bloqueo o de agotar el presupuesto. Satura a `i32`.
+    pub costo: i32,
+    /// Presupuesto restante tras descontar `costo`, acotado a `>= 0`
+    /// (`None` si la consulta no declaró presupuesto).
+    pub atenuacion: Option<i32>,
+}
+
 /// Noticia del mundo: un evento que el mundo
 /// encoló — muerte de un cuerpo, aparición por cron/construcción o
 /// fin de ruta. El anillo vive en el mundo (tope 64) y viaja en el

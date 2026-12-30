@@ -250,6 +250,22 @@ impl Mundo {
         presupuesto: Option<i32>,
         fisico: bool,
     ) -> bool {
+        self.linea_detallada(vista, desde, hasta, presupuesto, fisico, false)
+            .visible
+    }
+
+    /// Recorrido interno de Bresenham con coste y presupuesto. Conserva
+    /// exactamente el orden de muestreo y las puertas de `linea`; solo
+    /// agrega el resultado detallado de solo lectura.
+    fn linea_detallada(
+        &self,
+        vista: u64,
+        desde: (i32, i32),
+        hasta: (i32, i32),
+        presupuesto: Option<i32>,
+        fisico: bool,
+        detallar_costo: bool,
+    ) -> LineaVista {
         let terreno = Terreno {
             mapa: self.mapa.as_ref(),
             casillas: &self.casillas,
@@ -257,10 +273,16 @@ impl Mundo {
             tile_vista: &self.tile_vista,
             pasa_densa: None,
         };
-        let dx_abs = (hasta.0 - desde.0).abs();
-        let dy_abs = (hasta.1 - desde.1).abs();
+        let dx_abs = (hasta.0 as i64 - desde.0 as i64).abs();
+        let dy_abs = (hasta.1 as i64 - desde.1 as i64).abs();
         let total = dx_abs.max(dy_abs);
+        let mut costo: i64 = 0;
         let mut restante: Option<i64> = presupuesto.map(|p| p as i64);
+        let resultado = |visible: bool, costo: i64, restante: Option<i64>| LineaVista {
+            visible,
+            costo: sat_i32(costo),
+            atenuacion: restante.map(|r| sat_i32(r.max(0))),
+        };
         // Una tabla densa por máscara de vista evita resolver
         // tile/sólido en cada celda de cada LOS (la mayoría de los ticks).
         let vista_guard = if self.mapa.is_some() {
@@ -283,26 +305,29 @@ impl Mundo {
             .unwrap_or((0, 0, 0));
         if total == 0 {
             if !terreno.ve(vista, desde.0, desde.1) {
-                return false;
+                return resultado(false, costo, restante);
             }
-            if let Some(r) = restante.as_mut() {
-                let costo = self
+            if detallar_costo || restante.is_some() {
+                let coste = self
                     .tile_actual(desde.0, desde.1)
                     .and_then(|id| self.tile_def(id))
                     .and_then(|def| def.costo_vista)
                     .unwrap_or(0) as i64;
-                *r -= costo;
-                if *r < 0 {
-                    return false;
+                costo = costo.saturating_add(coste);
+                if let Some(r) = restante.as_mut() {
+                    *r -= coste;
+                    if *r < 0 {
+                        return resultado(false, costo, restante);
+                    }
                 }
             }
             if fisico
                 && let Some(mapa) = self.mapa.as_ref()
                 && mapa.es_solida(desde.0, desde.1)
             {
-                return false;
+                return resultado(false, costo, restante);
             }
-            return true;
+            return resultado(true, costo, restante);
         }
         let sx = if desde.0 < hasta.0 { 1 } else { -1 };
         let sy = if desde.1 < hasta.1 { 1 } else { -1 };
@@ -330,17 +355,20 @@ impl Mundo {
                 terreno.ve(vista, x, y)
             };
             if !visible {
-                return false;
+                return resultado(false, costo, restante);
             }
-            if let Some(r) = restante.as_mut() {
-                let costo = self
+            if detallar_costo || restante.is_some() {
+                let coste = self
                     .tile_actual(x, y)
                     .and_then(|id| self.tile_def(id))
                     .and_then(|def| def.costo_vista)
                     .unwrap_or(0) as i64;
-                *r -= costo;
-                if *r < 0 {
-                    return false;
+                costo = costo.saturating_add(coste);
+                if let Some(r) = restante.as_mut() {
+                    *r -= coste;
+                    if *r < 0 {
+                        return resultado(false, costo, restante);
+                    }
                 }
             }
             if vista_densa.is_none()
@@ -348,10 +376,33 @@ impl Mundo {
                 && let Some(mapa) = self.mapa.as_ref()
                 && mapa.es_solida(x, y)
             {
-                return false;
+                return resultado(false, costo, restante);
             }
         }
-        true
+        resultado(true, costo, restante)
+    }
+
+    /// Consulta pública de línea de visión con coste: idéntico
+    /// recorrido y puerta `ve` que `linea_visible_presupuesto`, pero
+    /// devuelve el coste acumulado y el presupuesto restante.
+    ///
+    /// Semántica de muestreo (Bresenham entero): `err = |dx| - |dy|`;
+    /// en cada paso se avanza x si `2*err > -|dy|` y luego y si
+    /// `2*err < |dx|` (ambas condiciones pueden cumplirse: paso
+    /// diagonal). En empates exactos mandan las comparaciones estrictas:
+    /// por ejemplo `(0,0) -> (2,1)` muestrea `(1,0)`, no `(1,1)`, y una
+    /// diagonal perfecta muestrea la celda diagonal. No sella esquinas:
+    /// dos sólidos que flanquean una diagonal no bloquean si la celda
+    /// diagonal muestreada pasa `ve`. El origen no se muestrea (salvo
+    /// `desde == hasta`, donde cuenta como destino); el destino sí.
+    pub fn linea_vista(
+        &self,
+        vista: u64,
+        desde: (i32, i32),
+        hasta: (i32, i32),
+        presupuesto: Option<i32>,
+    ) -> LineaVista {
+        self.linea_detallada(vista, desde, hasta, presupuesto, false, true)
     }
 
     /// ¿La celda `hasta` es visible desde `desde` con esta máscara? El

@@ -125,7 +125,22 @@ MVS-R.
   presupuesto y ninguna celda bloquea por `ve`. Sin
   `vista_presupuesto` el comportamiento es el
   binario actual bit a bit; el FOV del driver y la línea de tiro
-  usan el mismo predicado.
+  usan el mismo predicado. `Mundo::linea_vista(vista, desde, hasta,
+  presupuesto)` es la consulta pública de solo lectura que devuelve
+  `LineaVista { visible, costo, atenuacion }`: recorre exactamente el
+  mismo Bresenham y la misma puerta `ve` que `linea_visible_presupuesto`;
+  `costo` suma los `costo_vista` de las celdas visibles muestreadas
+  (excluye el origen, incluye el destino o la última celda visible antes
+  de un bloqueo; la celda que bloquea no se cobra y el total satura a
+  `i32`), y `atenuacion` es el presupuesto restante acotado a `>= 0`
+  (`None` si no se pasó presupuesto; puede ser `0` cuando el coste agota
+  o supera el saldo). El muestreo entero es el de siempre: `err = |dx| -
+  |dy|`; cada paso avanza x si `2*err > -|dy|` y después y si `2*err <
+  |dx|` (ambas condiciones pueden darse: paso diagonal). Los empates
+  exactos usan comparaciones estrictas: `(0,0) -> (2,1)` muestrea
+  `(1,0)`, no `(1,1)`, y una diagonal perfecta muestrea la celda
+  diagonal. No sella esquinas: dos sólidos que flanquean una diagonal no
+  bloquean si la celda diagonal muestreada pasa `ve`.
 
   **Casilla con estado.** Un tile puede declarar
   `casilla: { vars: {<var>: {init, min?, max?}}, al_cero?: {var, tile, drops?} }`.
@@ -800,6 +815,17 @@ La pizarra de vars se extiende con esqueleto de spawn dinámico:
   `nombres`; el steering por nombre no corre sobre él, pero su `def`
   viaja — `Objetivo::Cercano` ahora elige **por def-type** (la
   whitelist `en` nombra defs, no entidades). Save sigue en v8.
+- **Búsqueda de nacimiento**: `Mundo::buscar_nacimiento(def, centro,
+  radio_max) -> Option<Pos>` es una consulta pública de solo lectura que
+  usa exactamente `puede_engendrar` (def conocida, límites del mapa,
+  dominios/máscara y ocupación). Prueba primero el `centro` exacto; si no
+  sirve recorre anillos de Chebyshev `d = 0..=radio_max` (en celdas) de
+  centros de celda alrededor de `centro.celda()`, con desempate fijo
+  dentro de cada anillo: `dy` ascendente y luego `dx` ascendente (fila
+  superior de izquierda a derecha, laterales y fila inferior). Devuelve
+  el primer candidato válido; `radio_max` negativo o una def desconocida
+  devuelven `None`. No muta el mundo, no usa RNG y su coste está acotado
+  por `radio_max`.
 - **`engendrables`** — la lista de obras del cuerpo. En el TD,
   el jugador declara `[{ "def": "torre", "var": "creditos", "costo":
   30 }, { "def": "tanque", "var": "creditos", "costo": 65 }]`; el panel
