@@ -1395,8 +1395,10 @@ copia al proyectil en vuelo al nacer y viaja en el save v75
 (`ProyectilGuardado.detona_al_impactar`); en plantillas legacy de
 lectura vive dentro de `al_expirar`. Ausente/false conserva el
 comportamiento y el digest históricos. La previsualización de mecha fija
-(`propio.previsualizacion`) usa ese mismo punto de choque cuando el
-proyectil tiene `colision: "todo"` y `detona_al_impactar: true`; con
+(`propio.previsualizacion`) usa ese mismo punto de choque contra muros y
+cuerpos **visibles** cuando el proyectil tiene `colision: "todo"` y
+`detona_al_impactar: true`; un cuerpo oculto tras niebla/velo no recorta
+la mira, aunque el proyectil real sí pueda interceptarlo en vuelo. Con
 `false` conserva el punto final por tiempo.
 
 **`efectos` (carga de efecto en impacto/área)**: `EfectoDef` es

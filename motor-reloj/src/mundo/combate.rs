@@ -1800,8 +1800,9 @@ pub(super) fn rumbo_hacia_blanco(
 /// balístico puro (`guiado`/`acel` lo desvían o aceleran y la proyección
 /// no los replica). Si además `colision: todo` y
 /// `al_expirar.detona_al_impactar: true`, corta en el primer choque
-/// contra muro o cuerpo con el mismo punto de detonación que `paso`;
-/// los cuerpos fuera de la vista del actor no recortan la mira.
+/// contra muro o cuerpo visible con el mismo punto de detonación que
+/// `paso`; un cuerpo oculto tras niebla/velo no recorta la mira, aunque
+/// el proyectil real sí pueda interceptarlo en vuelo.
 impl Mundo {
     pub(crate) fn previsualizar_mecha_fija(
         &self,
