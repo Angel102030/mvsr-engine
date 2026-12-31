@@ -851,7 +851,7 @@
                 "minimum": 0,
                 "maximum": 100,
                 "default": 0,
-                "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes de las resistencias/capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
+                "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes del blindaje direccional, resistencias y capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
               },
               "blindaje_direccional": {
                 "type": "object",
@@ -1513,7 +1513,7 @@
             "minimum": 0,
             "maximum": 100,
             "default": 0,
-            "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes de las resistencias/capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
+            "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes del blindaje direccional, resistencias y capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
           },
           "blindaje_direccional": {
             "type": "object",

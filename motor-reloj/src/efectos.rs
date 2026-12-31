@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use crate::vocabulario::events::{Condition, Scope};
 
 use crate::faro::FinJuego;
+use crate::mundo::{CaraImpacto, Id};
 use crate::pos::Pos;
 use crate::Mundo;
 
@@ -55,6 +56,16 @@ pub struct FinEstado {
 pub enum Effect {
     /// El contenido declaró un fin y su condición se cumplió.
     Fin(FinEstado),
+    /// Daño efectivo a un cuerpo (mismo contenido que el hecho interno
+    /// `Hecho::Dano`): proyección pública mínima para que un driver
+    /// reaccione a la cara golpeada y al daño recibido.
+    Dano {
+        victima: Id,
+        agresor: Option<Id>,
+        cantidad: i32,
+        canal: Option<String>,
+        cara: Option<CaraImpacto>,
+    },
     /// Un ataque instantáneo pegó. Los drivers pintan el rayo.
     Impacto { desde: Pos, hasta: Pos, radio: i32 },
     /// Un proyectil con área agotó su TTL: el driver pinta el

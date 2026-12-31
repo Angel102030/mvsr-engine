@@ -26360,3 +26360,70 @@ fn transformar_en_sitio_copia_blindaje_direccional() {
         "el segundo morph actualiza el blindaje a frente 200"
     );
 }
+
+#[test]
+fn blindaje_direccional_bordes_de_angulo_a_sesenta_grados() {
+    use crate::rumbo;
+    let blindaje = BlindajeDireccional {
+        frente: 100,
+        costado: 50,
+        espalda: 200,
+    };
+    let mut mundo = Mundo::nuevo(7);
+    let objetivo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "objetivo_bordes_angulo",
+        Cuerpo {
+            giro: Some(1024),
+            hp: Some(10000),
+            hp_max: Some(10000),
+            blindaje_direccional: blindaje,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let centro = mundo.entidades[0].pos;
+    let casos = [
+        (170, CaraImpacto::Frente, 100),
+        (171, CaraImpacto::Costado, 50),
+        (853, CaraImpacto::Costado, 50),
+        (854, CaraImpacto::Frente, 100),
+        (341, CaraImpacto::Costado, 50),
+        (342, CaraImpacto::Espalda, 200),
+        (682, CaraImpacto::Espalda, 200),
+        (683, CaraImpacto::Costado, 50),
+    ];
+    let mut hp_restante = 10000;
+    for (i, (angulo, cara_esperada, dano_esperado)) in casos.into_iter().enumerate() {
+        let (dx, dy) = rumbo::vector(angulo);
+        let pos = Pos::new(
+            centro.x + dx * 2,
+            centro.y + dy * 2,
+        );
+        let atacante = mundo.engendrar_def(
+            pos,
+            (0, 0),
+            &format!("atacante_borde_{i}"),
+            Cuerpo::nuevo(),
+        );
+        mundo.golpe_instantaneo_con_area(atacante, objetivo, 100, None, None, &[], 0);
+        hp_restante -= dano_esperado;
+        assert_eq!(
+            hp_de_entidad_exposicion(&mundo, objetivo),
+            Some(hp_restante),
+            "ángulo {angulo}: debe golpear {cara_esperada:?} con {dano_esperado}%"
+        );
+        let hechos = std::mem::take(&mut mundo.hechos);
+        assert!(hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad,
+                cara,
+                ..
+            } if *victima == objetivo
+                && *cantidad == dano_esperado
+                && *cara == Some(cara_esperada)
+        )));
+    }
+}

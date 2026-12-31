@@ -5508,6 +5508,26 @@ mod pruebas {
                 .is_some_and(|d| !d.is_empty()),
             "el schema describe blindaje_direccional"
         );
+        // Carga real de una plantilla con blindaje direccional.
+        std::fs::write(
+            casa.join("manifest.json"),
+            r#"{"id":"x","engine":"mvsr","version":"0","name":"x","description":"x","spawn":{"entities":[{"id":"x","pos":[0,0]}]},"plantillas":[{"id":"plantilla_blindada","pos":[0,0],"giro":64,"blindaje_direccional":{"frente":60,"costado":110,"espalda":300}}]}"#,
+        )
+        .unwrap();
+        let con_plantilla = cargar(&ruta, "x").expect("plantilla con blindaje carga");
+        assert_eq!(
+            con_plantilla
+                .mundo
+                .spawn_defs()
+                .get("plantilla_blindada")
+                .expect("plantilla registrada como def")
+                .blindaje_direccional,
+            crate::mundo::BlindajeDireccional {
+                frente: 60,
+                costado: 110,
+                espalda: 300,
+            }
+        );
         let en_plantillas = &schema["properties"]["plantillas"]["items"]["properties"]
             ["blindaje_direccional"];
         assert_eq!(

@@ -5058,8 +5058,19 @@ impl Mundo {
         for hecho in hechos {
             match hecho {
                 Hecho::Dano {
-                    victima, agresor, ..
+                    victima,
+                    agresor,
+                    cantidad,
+                    canal,
+                    cara,
                 } => {
+                    self.efectos.push(crate::efectos::Effect::Dano {
+                        victima,
+                        agresor,
+                        cantidad,
+                        canal,
+                        cara,
+                    });
                     if let Some(entidad) = self.entidad_mut(victima)
                         && agresor.is_some()
                     {
