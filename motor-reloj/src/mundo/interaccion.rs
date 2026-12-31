@@ -429,6 +429,12 @@ impl Mundo {
         &self.vars
     }
 
+    /// Definiciones declaradas de las vars globales (`init`/`min`/`max`).
+    /// Lectura pura: no muta el mundo ni crea estado.
+    pub fn vars_globales_def(&self) -> &HashMap<String, VarDef> {
+        &self.vars_globales_def
+    }
+
     /// Stocks de todos los bandos.
     pub fn stocks(&self) -> HashMap<String, HashMap<String, i64>> {
         self.stocks.clone()
@@ -875,6 +881,94 @@ impl Mundo {
         true
     }
 
+    /// Da una cantidad de un ítem válido a una bolsa nombrada. Atómica:
+    /// valida el ítem y que quepa entero con las mismas reglas que
+    /// `transferir_item`; si no, no muta nada.
+    pub(crate) fn dar_item(
+        &mut self,
+        id: Id,
+        contenedor: &str,
+        item: &str,
+        cantidad: u32,
+    ) -> bool {
+        if cantidad == 0
+            || item.is_empty()
+            || !self.items.contains_key(item)
+            || self
+                .puede_recibir(id, contenedor, item, cantidad)
+                .is_err()
+        {
+            return false;
+        }
+        let Some(entidad) = self.entidades.iter_mut().find(|e| e.id == id) else {
+            return false;
+        };
+        let previo = entidad
+            .contenedores
+            .get(contenedor)
+            .and_then(|bolsa| bolsa.get(item))
+            .copied()
+            .unwrap_or(0);
+        let Some(actual) = previo.checked_add(cantidad) else {
+            return false;
+        };
+        entidad
+            .contenedores
+            .entry(contenedor.to_string())
+            .or_default()
+            .insert(item.to_string(), actual);
+        self.reconciliar_torretas(id);
+        true
+    }
+
+    /// Retira una cantidad de un ítem de una bolsa nombrada. Atómica:
+    /// si falta cantidad no retira nada; si la bolsa queda vacía, se
+    /// elimina en vez de dejar un contenedor vacío.
+    pub(crate) fn quitar_item(
+        &mut self,
+        id: Id,
+        contenedor: &str,
+        item: &str,
+        cantidad: u32,
+    ) -> bool {
+        if cantidad == 0 {
+            return false;
+        }
+        let Some(idx) = self.entidades.iter().position(|e| e.id == id) else {
+            return false;
+        };
+        let disponible = self.entidades[idx]
+            .contenedores
+            .get(contenedor)
+            .and_then(|bolsa| bolsa.get(item))
+            .copied()
+            .unwrap_or(0);
+        if disponible < cantidad {
+            return false;
+        }
+        {
+            let bolsa = self.entidades[idx]
+                .contenedores
+                .get_mut(contenedor)
+                .expect("bolsa comprobada");
+            let resto = disponible - cantidad;
+            if resto == 0 {
+                bolsa.remove(item);
+            } else {
+                bolsa.insert(item.to_string(), resto);
+            }
+        }
+        if self.entidades[idx]
+            .contenedores
+            .get(contenedor)
+            .is_some_and(HashMap::is_empty)
+        {
+            self.entidades[idx].contenedores.remove(contenedor);
+        }
+        self.reconciliar_torretas(id);
+        true
+    }
+
     /// Valida un uso dirigido a celda sin mutar: ítem en bolsa,
     /// rango, mapa, todos los efectos y coste completo. Un fallo no
     /// consume nada.
@@ -1311,9 +1405,10 @@ impl Mundo {
             return true;
         };
         // La transición usa la misma validación que `set_tile_en`: en la
-        // cima un cuerpo ocupante o la ruta la posponen; en una capa
-        // inferior solo manda el mapa. La var queda en cero; un nuevo
-        // set/add que la vuelva a dejar en cero reintenta.
+        // cima un destino bloqueante/dominios con cuerpo ocupante o que
+        // bloquea la ruta la posponen; en una capa inferior solo manda
+        // el mapa. La var queda en cero; un nuevo set/add que la vuelva
+        // a dejar en cero reintenta.
         if self.validar_set_tile_en(x, y, entrada, id_destino).is_err() {
             return true;
         }
@@ -1363,10 +1458,11 @@ impl Mundo {
         self.validar_set_tile_en(x, y, entrada, id)
     }
 
-    /// Valida una sustitución en una entrada concreta. La
-    /// ocupación y la ruta solo protegen la cima: son la cima que se
-    /// pisa; una entrada inferior no cambia la física. Los drops del
-    /// mapa no ocupan.
+    /// Valida una sustitución en una entrada concreta. La ocupación
+    /// solo bloquea si el tile nuevo es bloqueante o declara dominios
+    /// de paso; la ruta solo protege la cima: son la cima que se pisa y
+    /// una entrada inferior no cambia la física. Los drops del mapa no
+    /// ocupan.
     pub fn validar_set_tile_en(
         &self,
         x: i32,
@@ -1385,9 +1481,13 @@ impl Mundo {
             .tile_def(id)
             .ok_or("tile no declarado en el catálogo")?;
         if entrada as usize == mapa.estratos() - 1 {
-            if self.entidades.iter().any(|entidad| {
-                entidad.pos.x.div_euclid(1024) == x && entidad.pos.y.div_euclid(1024) == y
-            }) {
+            let bloquea_o_domina = tile.blocks || tile.dominios.is_some() || tile.pasa.is_some();
+            if bloquea_o_domina
+                && self.entidades.iter().any(|entidad| {
+                    entidad.pos.x.div_euclid(1024) == x
+                        && entidad.pos.y.div_euclid(1024) == y
+                })
+            {
                 return Err("la celda está ocupada");
             }
             if tile.blocks && pos_toca_ruta(&self.ruta, Pos::centro_celda(x, y), 0) {
@@ -1492,7 +1592,8 @@ impl Mundo {
     }
 
     /// Registro sparse observable, ya ordenado por celda y entrada.
-    pub(crate) fn casillas(&self) -> impl Iterator<Item = ((i32, i32, u16), &CasillaRuntime)> {
+    /// Lectura pura: no muta el mundo ni crea estado.
+    pub fn casillas(&self) -> impl Iterator<Item = ((i32, i32, u16), &CasillaRuntime)> {
         self.casillas
             .iter()
             .map(|(coord, casilla)| (*coord, casilla))
@@ -1660,6 +1761,17 @@ impl Mundo {
             .or_default();
         let actual = bolsa.get(item).copied().unwrap_or(0);
         bolsa.insert(item.to_string(), actual.saturating_add(stack.count));
+        true
+    }
+
+    /// Suelta una cantidad de un ítem válido en los drops de una celda.
+    /// Simétrica de `tomar_drop`: el mismo ítem se fusiona en un stack;
+    /// ítem inválido o cantidad 0 = no-op.
+    pub(crate) fn soltar_drop(&mut self, x: i32, y: i32, item: &str, cantidad: u32) -> bool {
+        if cantidad == 0 || item.is_empty() || !self.items.contains_key(item) {
+            return false;
+        }
+        agregar_stack(&mut self.drops, x, y, item, cantidad);
         true
     }
 

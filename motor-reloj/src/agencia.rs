@@ -260,6 +260,21 @@ pub(crate) fn foto(mundo: &Mundo) -> Foto {
             h.i64(*valor);
         }
     }
+    // Drops del suelo: observables para que soltar/tomar mueva la
+    // revisión; un mundo sin drops conserva el digest histórico.
+    let mut drops = mundo.drops().peekable();
+    if drops.peek().is_some() {
+        h.u8(2);
+        for ((x, y), pila) in drops {
+            h.i32(x);
+            h.i32(y);
+            h.u64(pila.len() as u64);
+            for stack in pila {
+                h.bytes(stack.item.as_bytes());
+                h.u32(stack.count);
+            }
+        }
+    }
     Foto {
         digest: Some([h.a, h.b]),
     }

@@ -149,17 +149,21 @@ MVS-R.
   su `init` y no ocupa registro; la primera escritura crea una ficha
   sparse. Cuando la var indicada llega a cero, el tile superior cambia a
   `al_cero.tile`, se recalcula `SOLIDO` y se suelta `drops` una sola vez.
-  La transición usa la validación de `set_tile`: si un cuerpo ocupa la
-  celda (los drops del mapa no cuentan) o el destino bloquea
-  la ruta, no hay swap ni drops; la var queda en 0 y el estado pendiente
-  viaja en el save v32 (el campo nació en v28). No se reintenta solo al desocupar ni al cargar:
+  La transición usa la validación de `set_tile`: si el destino bloquea o
+  declara dominios de paso y un cuerpo ocupa la celda (los drops del
+  mapa no cuentan), o si el destino bloquea la ruta, no hay swap ni
+  drops; la var queda en 0 y el estado pendiente viaja en el save v32
+  (el campo nació en v28). Un destino no bloqueante sí cae bajo una
+  entidad. No se reintenta solo al desocupar ni al cargar:
   un nuevo `set`/`add` que vuelva a dejar la var en cero lo intenta.
   El cambio no reescribe el `.map.bin`: viaja en `save.casillas` (v28; el sobre es v32)
   como `{x, y, entrada?, tile?, vars}`; `entrada` es el índice de estrato
   de la pila y su ausencia significa la cima. La acción general `SetTile {x,y,tile}`
   sustituye también la cima, recalcula `SOLIDO` y reinicia las vars del
-  tile destino; rechaza celda fuera de mapa, tile desconocido, ocupación
-  y bloquear la ruta. La orden `set_tile <x> <y> <tile-id> [entrada]`
+  tile destino; rechaza celda fuera de mapa, tile desconocido, bloquear
+  la ruta y la ocupación solo si el tile nuevo es bloqueante o declara
+  dominios de paso (un tile no bloqueante puede caer bajo una entidad).
+  La orden `set_tile <x> <y> <tile-id> [entrada]`
   es su atajo de driver. `entrada` elige la entrada de la pila
   (índice de estrato; ausente = cima); en una entrada inferior no toca
   `SOLIDO` ni espera a que se desocupe la celda, porque no es la cima
@@ -177,8 +181,9 @@ MVS-R.
   concreta de la pila; ausente = cima, y una entrada fuera de la pila es error
   duro de carga.
   El barrido recorre solo las casillas tocadas, en orden de coordenada,
-  y salta celdas con cuerpos; los drops del mapa no cuentan
-  como cuerpo. El rebrote se compone con ese barrido: no hay campo
+  y salta celdas con cuerpos cuando el tile destino bloquea o declara
+  dominios de paso; los drops del mapa no cuentan como cuerpo. El
+  rebrote se compone con ese barrido: no hay campo
   `rebrote`. Las coords deben caer dentro del mapa, la var debe estar
   declarada por alguna casilla y ambos tiles deben existir; el faro lo
   exige al cargar. El cron aplica estas acciones en orden de
@@ -1190,8 +1195,19 @@ en `pantalla::ambiente`):
   mapa (espejo del feed de ELB), con lo nuevo primero. Mismo
   parse estricto que `ambiente`; sin bloque, defaults.
 
-### Órdenes de curación y retirada
+### Órdenes de ítems, curación/daño y retirada
 
+- **`Orden::DarItem { id, contenedor, item, cantidad }`** da una
+  cantidad de un ítem válido a una bolsa nombrada. Es todo-o-nada: usa
+  las mismas reglas de capacidad, `acepta` y `max` que `TransferirItem`;
+  ítem inválido, cantidad 0 o que no cabe entero = no-op sin mutar.
+- **`Orden::QuitarItem { id, contenedor, item, cantidad }`** retira una
+  cantidad de un ítem de una bolsa nombrada. Es todo-o-nada en ese
+  contenedor: si falta cantidad no retira nada; si la bolsa queda vacía
+  se elimina y nunca se crean contenedores vacíos.
+- **`Orden::SoltarDrop { x, y, item, cantidad }`** es la simétrica de
+  `TomarDrop`: suelta un ítem válido en el mapa de drops de la celda y
+  fusiona el stack homónimo; ítem inválido o cantidad 0 = no-op.
 - **`Orden::Curar { id, cantidad }`** cura HP de una entidad viva con
   tope en su `hp_max` efectivo (equipo, efectos y modificadores de
   celda incluidos); solo toca HP (no escudos ni capas de vars). No-op
@@ -1201,6 +1217,13 @@ en `pantalla::ambiente`):
   tope). Es la vía replay-safe del cron `heal` y de los drivers, en
   lugar de mutar el mundo fuera de orden. `cantidad` debe ser positiva
   en el contenido.
+- **`Orden::Danar { id, cantidad }`** es la simétrica de `Curar`: daña
+  HP de una entidad viva pasando por resistencias y capas ordenadas;
+  `cantidad <= 0` = no-op. Es la **única** puerta que atraviesa la
+  suspensión (`DentroDe`) mediante una bandera interna explícita; el
+  combate, el cron `Dano` (aunque no tenga agresor) y `Mundo::daniar`
+  directo no atraviesan la suspensión. Publica los hechos de daño y
+  muerte por el pipeline normal.
 - **`Orden::Despawn { id }`** retira una entidad sin muerte ni drops:
   no emite `Hecho::Muerte` y no llama a `soltar_drops`. No-op si el id
   no existe o ya fue retirado. Limpia de forma determinista y en orden
@@ -1211,6 +1234,13 @@ en `pantalla::ambiente`):
   pasajeros de un vehículo retirado siguen la política
   `transporte_al_morir` (eyectar/matar). El save no viaja órdenes: la
   retirada es determinista y replay-safe como cualquier otra orden.
+
+- **Lecturas públicas puras.** `Mundo::casillas()` expone el registro
+  sparse de celdas tocadas, ordenado por celda y entrada;
+  `Mundo::vars_globales_def()` expone las definiciones
+  (`init`/`min`/`max`) de las vars globales. Ninguna muta el mundo ni
+  crea estado. Las órdenes nuevas no se persisten: el save y los
+  schemas de manifiesto/save no cambian.
 
 ### Proyectiles
 
