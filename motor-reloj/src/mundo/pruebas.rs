@@ -25322,3 +25322,151 @@ fn exposicion_pasajeros_muerte_conjunta_en_proyectil_no_rompe_indices() {
         "solo queda el atacante"
     );
 }
+
+#[test]
+fn transformar_en_sitio_copia_exposicion_pasajeros() {
+    let mut mundo = Mundo::nuevo(7);
+    let atacante = mundo.engendrar_def(
+        Pos::centro_celda(0, 10),
+        (0, 0),
+        "atacante_morph_exposicion",
+        Cuerpo::nuevo(),
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::centro_celda(11, 10),
+        (0, 0),
+        "pasajero_morph_exposicion",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "vehiculo_morph_exposicion",
+        Cuerpo {
+            hp: Some(1000),
+            hp_max: Some(1000),
+            capacidad_volumen: 4,
+            exposicion_pasajeros: 0,
+            ..Cuerpo::nuevo()
+        },
+    );
+    for (def, exposicion) in [
+        ("vehiculo_morph_exposicion_100", 100u8),
+        ("vehiculo_morph_exposicion_0", 0u8),
+    ] {
+        mundo.spawn_defs.insert(
+            def.into(),
+            Cuerpo {
+                hp: Some(1000),
+                hp_max: Some(1000),
+                capacidad_volumen: 4,
+                exposicion_pasajeros: exposicion,
+                ..Cuerpo::nuevo()
+            },
+        );
+    }
+    mundo.paso(&[Orden::Embarcar {
+        id: pasajero,
+        vehiculo,
+        vigencia: 0,
+    }]);
+    assert!(matches!(
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == pasajero)
+            .map(|e| e.ubicacion),
+        Some(Ubicacion::DentroDe(v)) if v == vehiculo
+    ));
+    let hp_pasajero = |m: &Mundo| hp_de_entidad_exposicion(m, pasajero).expect("pasajero vivo");
+    let exp_vehiculo = |m: &Mundo| {
+        m.entidades()
+            .iter()
+            .find(|e| e.id == vehiculo)
+            .expect("vehiculo vivo")
+            .exposicion_pasajeros
+    };
+
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 10, None, None, &[], 0);
+    assert_eq!(hp_pasajero(&mundo), 100, "con exposición 0 no replica");
+
+    assert!(mundo.transformar_en_sitio(vehiculo, "vehiculo_morph_exposicion_100"));
+    assert_eq!(exp_vehiculo(&mundo), 100, "el morph 0 -> 100 copia la exposición");
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 10, None, None, &[], 0);
+    assert_eq!(
+        hp_pasajero(&mundo),
+        90,
+        "tras el morph a 100 el golpe replica al pasajero"
+    );
+
+    assert!(mundo.transformar_en_sitio(vehiculo, "vehiculo_morph_exposicion_0"));
+    assert_eq!(exp_vehiculo(&mundo), 0, "el morph 100 -> 0 copia la exposición");
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 10, None, None, &[], 0);
+    assert_eq!(
+        hp_pasajero(&mundo),
+        90,
+        "tras el morph a 0 el golpe deja de replicar"
+    );
+}
+
+#[test]
+fn exposicion_pasajeros_vehiculo_inmortal_si_replica() {
+    let mut mundo = Mundo::nuevo(7);
+    let _atacante = mundo.engendrar_def(
+        Pos::centro_celda(0, 10),
+        (0, 0),
+        "atacante_inmortal_exposicion",
+        Cuerpo::nuevo(),
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::centro_celda(11, 10),
+        (0, 0),
+        "pasajero_inmortal_exposicion",
+        Cuerpo {
+            hp: Some(20),
+            hp_max: Some(20),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "vehiculo_inmortal_exposicion",
+        Cuerpo {
+            hp: None,
+            hp_max: None,
+            capacidad_volumen: 4,
+            exposicion_pasajeros: 100,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: pasajero,
+        vehiculo,
+        vigencia: 0,
+    }]);
+    assert!(matches!(
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == pasajero)
+            .map(|e| e.ubicacion),
+        Some(Ubicacion::DentroDe(v)) if v == vehiculo
+    ));
+    assert_eq!(hp_de_entidad_exposicion(&mundo, vehiculo), None);
+    mundo.daniar(vehiculo, 10);
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, vehiculo),
+        None,
+        "un vehículo con hp: None conserva su hp inmortal"
+    );
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, pasajero),
+        Some(10),
+        "un vehículo con hp: None sí replica exposición a sus pasajeros"
+    );
+}

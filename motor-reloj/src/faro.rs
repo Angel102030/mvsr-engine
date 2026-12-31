@@ -5392,6 +5392,12 @@ mod pruebas {
                 .is_some_and(|d| !d.is_empty()),
             "el schema describe exposicion_pasajeros"
         );
+        let en_plantillas = &schema["properties"]["plantillas"]["items"]["properties"]
+            ["exposicion_pasajeros"];
+        assert_eq!(
+            en_plantillas, exposicion,
+            "plantillas declara la misma propiedad de exposicion_pasajeros"
+        );
         let _ = std::fs::remove_dir_all(&ruta);
     }
 

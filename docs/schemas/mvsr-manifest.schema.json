@@ -851,7 +851,7 @@
                 "minimum": 0,
                 "maximum": 100,
                 "default": 0,
-                "description": "Fracción entera (0..=100) del daño entrante del vehículo que se replica a sus pasajeros antes de las resistencias/capas del vehículo; 0 = pasajeros protegidos ante combate."
+                "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes de las resistencias/capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
               },
               "seguir_ruta": {
                 "type": "boolean",
@@ -1497,6 +1497,13 @@
           "produce": { "type": "array", "description": "Recetas de producción." },
           "radio": { "type": "integer", "minimum": 0 },
           "masa": { "type": "integer", "minimum": 1, "default": 1, "description": "Masa para el reparto del empuje por solape (default 1; el faro rechaza <= 0)." },
+          "exposicion_pasajeros": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0,
+            "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes de las resistencias/capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
+          },
           "traspasable": { "type": "boolean", "default": false, "description": "Cuerpo traspasable: los demás cuerpos lo atraviesan (física cuerpo-cuerpo)." },
           "colision_proyectiles": { "type": "boolean", "default": true, "description": "Los proyectiles chocan con el cuerpo; false = lo atraviesan." },
           "sin_blanco": { "type": "boolean", "default": false, "description": "No es elegible como blanco de búsquedas, ofertas, objetivo fijo, persecución ni designación." },

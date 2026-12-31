@@ -125,6 +125,12 @@ impl Mundo {
             e.vista = cuerpo.vista;
             e.vista_presupuesto = cuerpo.vista_presupuesto;
             e.resistencias = cuerpo.resistencias;
+            // Contenido por def del transporte: el morph adopta la
+            // exposición de pasajeros sin tocar el resto del estado de
+            // transporte preexistente.
+            e.exposicion_pasajeros = cuerpo
+                .exposicion_pasajeros
+                .min(crate::mundo::EXPOSICION_PASAJEROS_MAX);
             // Torretas de la def destino con el estado por índice
             // conservado (matriz): rumbo, cooldown, carga y lock
             // del punto viejo viajan al punto nuevo en la misma

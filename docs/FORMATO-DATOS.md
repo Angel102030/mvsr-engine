@@ -431,14 +431,18 @@ y solo los saves v≤23 lo migran al cargar:
   a todos en espiral determinista junto al casco, sin importar la
   velocidad. Al morir el vehículo manda `transporte_al_morir`; sin
   sitio de desembarque, el pasajero muere. Anidado prohibido en v1.
-  Con `exposicion_pasajeros: N` (0..=100, default 0), cada golpe de
-  combate al vehículo (proyectil, instantáneo o área) replica a cada
-  pasajero `floor(daño_entrante * N / 100)` usando el daño entrante
-  antes de las resistencias/capas del vehículo; cada pasajero aplica
-  después sus propias resistencias/capas con el mismo agresor y canal.
-  `0` conserva la protección total de hoy; `Orden::Danar` y el cron
-  directo sobre el pasajero no usan esta vía. Es contenido por def: no
-  viaja en el save y se rehidrata al cargar sobre manifiesto.
+  Con `exposicion_pasajeros: N` (0..=100, default 0), **todo daño
+  entrante al vehículo** —proyectil, instantáneo, área, efectos/DoT,
+  cron `Dano` y `Mundo::daniar`— replica a cada pasajero
+  `floor(daño_entrante * N / 100)` usando el daño entrante antes de las
+  resistencias/capas del vehículo; cada pasajero aplica después sus
+  propias resistencias/capas con el mismo agresor y canal. La única
+  excepción es `Orden::Danar`, que no replica exposición; el cron
+  directo sobre el pasajero tampoco usa esta vía. Un vehículo con
+  `hp: None` (inmortal) no pierde HP pero **sí** replica exposición a
+  sus pasajeros. `0` conserva la protección total de hoy. Es contenido
+  por def: no viaja en el save, el morph en sitio la adopta de la def
+  destino y se rehidrata al cargar sobre manifiesto.
 - La oferta se llama `atacar:<ataque>:<torreta>:cuerpo:<id>` y lleva el
   ataque; el driver clic/F la ejecuta, no inventa un `Disparo`. El
   `Atacar` manual fija el `lock` de la presa y comparte el `cooldown`.
@@ -1647,7 +1651,7 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 | `campo` | object | — | campo de efecto móvil `{radio, cada_ticks, efectos}`; aplica a cuerpos sin `sin_efectos` dentro del radio |
 | `hp_al_transformar` | `conservar` \| `lleno` | `conservar` | HP que toma el cuerpo al transformarse en el sitio a esta def: `conservar` clampa el HP actual al nuevo tope; `lleno` restaura el 100 % del `hp_max` destino. Ausente = conservar; sin `hp` (inmortal) sigue inmortal |
 | `transporte_al_morir` | `eyectar` \| `matar` | `eyectar` | suerte de los pasajeros al morir el vehículo: salen vivos junto al casco o mueren adentro |
-| `exposicion_pasajeros` | int 0..=100 | 0 | fracción entera del daño entrante de combate (proyectil/instantáneo/área, antes de resistencias/capas del vehículo) que se replica a cada pasajero con sus propias resistencias/capas y el mismo canal; 0 = protegidos; el faro rechaza `> 100` |
+| `exposicion_pasajeros` | int 0..=100 | 0 | fracción entera del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron `Dano` y `Mundo::daniar`, antes de resistencias/capas del vehículo; **excepto** `Orden::Danar`) que se replica a cada pasajero con sus propias resistencias/capas y el mismo canal; un vehículo con `hp: None` sí replica; 0 = protegidos; el faro rechaza `> 100` |
 | `fric` | int 0..1024 | 0 | fricción por tick, fracción 1024 |
 | `perseguir` | string o `objetivo` | — | objetivo del steering (ver sección abajo); Fijo por nombre de spawn o dinámico por whitelist |
 | `enfocar` | object | — | modo de puntería: `{ "vel_max": 0..1024 }`, multiplicador en 1/1024 mientras el cliente mantiene `Enfocar`; 1024 = neutro (rechazo) y exige `vel_max` base > 0 |
