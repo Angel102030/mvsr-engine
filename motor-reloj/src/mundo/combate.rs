@@ -125,6 +125,12 @@ impl Mundo {
             e.vista = cuerpo.vista;
             e.vista_presupuesto = cuerpo.vista_presupuesto;
             e.resistencias = cuerpo.resistencias;
+            // Contenido por def del transporte: el morph adopta la
+            // exposición de pasajeros sin tocar el resto del estado de
+            // transporte preexistente.
+            e.exposicion_pasajeros = cuerpo
+                .exposicion_pasajeros
+                .min(crate::mundo::EXPOSICION_PASAJEROS_MAX);
             // Torretas de la def destino con el estado por índice
             // conservado (matriz): rumbo, cooldown, carga y lock
             // del punto viejo viajan al punto nuevo en la misma
@@ -1277,6 +1283,55 @@ impl Mundo {
         restante
     }
 
+    /// Replica a los pasajeros de `vehiculo` la fracción entera
+    /// `exposicion_pasajeros` del daño entrante (antes de las
+    /// resistencias/capas del vehículo). Cada pasajero que siga
+    /// `DentroDe(vehiculo)` recibe el mismo agresor y canal por
+    /// `daniar_con_absorcion(..., true)`, con sus propias resistencias
+    /// y capas. Se recorre la lista en orden de abordaje y se revalida
+    /// cada id porque un pasajero puede morir y reindexar el mundo.
+    pub(super) fn replicar_exposicion_pasajeros(
+        &mut self,
+        vehiculo: Id,
+        cantidad_entrante: i32,
+        agresor: Option<Id>,
+        tipo: Option<&str>,
+    ) {
+        if cantidad_entrante <= 0 {
+            return;
+        }
+        let Some(idx) = self.indice_por_id(vehiculo) else {
+            return;
+        };
+        let exposicion = self.entidades[idx]
+            .exposicion_pasajeros
+            .min(crate::mundo::EXPOSICION_PASAJEROS_MAX) as i64;
+        if exposicion == 0 {
+            return;
+        }
+        let pasajeros = self.entidades[idx].pasajeros.clone();
+        if pasajeros.is_empty() {
+            return;
+        }
+        let replica = (cantidad_entrante as i64 * exposicion / 100) as i32;
+        if replica <= 0 {
+            return;
+        }
+        let tipo_propio = tipo.map(|t| t.to_string());
+        for pid in pasajeros {
+            let sigue_dentro = self.indice_por_id(pid).is_some_and(|pidx| {
+                matches!(
+                    self.entidades[pidx].ubicacion,
+                    Ubicacion::DentroDe(v) if v == vehiculo
+                )
+            });
+            if !sigue_dentro {
+                continue;
+            }
+            self.daniar_con_absorcion(pid, replica, agresor, tipo_propio.as_deref(), true);
+        }
+    }
+
     fn daniar_con_absorcion(
         &mut self,
         id: Id,
@@ -1288,10 +1343,18 @@ impl Mundo {
         let Some(idx) = self.indice_por_id(id) else {
             return;
         };
+        let cantidad_entrante = cantidad;
         let cantidad = self.resolver_golpe(idx, cantidad, tipo, atraviesa_suspension);
+        if !atraviesa_suspension {
+            self.replicar_exposicion_pasajeros(id, cantidad_entrante, agresor, tipo);
+        }
         if cantidad <= 0 {
             return;
         }
+        // La réplica pudo matar pasajeros y reindexar `entidades`.
+        let Some(idx) = self.indice_por_id(id) else {
+            return;
+        };
         let Some(hp) = self.entidades[idx].hp else {
             return;
         };

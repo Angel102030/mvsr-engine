@@ -956,6 +956,7 @@ impl SaveMvsr {
                 capacidad_volumen: 0,
                 radio_embarque: 2048,
                 transporte_al_morir: crate::mundo::TransporteAlMorir::Eyectar,
+                exposicion_pasajeros: 0,
                 embarcando: entidad.embarcando.map(crate::mundo::Id),
                 embarque_limite: entidad.embarque_limite,
                 embarque_ultima_dist2: i64::MAX,
@@ -1217,6 +1218,9 @@ impl SaveMvsr {
             entidad.radio_embarque = cuerpo.radio_embarque.max(0);
             entidad.masa = cuerpo.masa.max(1);
             entidad.transporte_al_morir = cuerpo.transporte_al_morir;
+            entidad.exposicion_pasajeros = cuerpo
+                .exposicion_pasajeros
+                .min(crate::mundo::EXPOSICION_PASAJEROS_MAX);
             entidad.traspasable = cuerpo.traspasable;
             entidad.colision_proyectiles = cuerpo.colision_proyectiles;
             entidad.sin_blanco = cuerpo.sin_blanco;
@@ -2348,6 +2352,7 @@ mod pruebas {
                 giro_por_velocidad: vec![(0, 1024), (512, 512)],
                 desviacion_max: 200,
                 masa: 50,
+                exposicion_pasajeros: 75,
                 ..crate::Cuerpo::nuevo()
             },
         );
@@ -2358,6 +2363,7 @@ mod pruebas {
         assert_eq!(e.giro_por_velocidad, vec![(0, 1024), (512, 512)]);
         assert_eq!(e.desviacion_max, 200);
         assert_eq!(e.masa, 50);
+        assert_eq!(e.exposicion_pasajeros, 75);
     }
 
     #[test]

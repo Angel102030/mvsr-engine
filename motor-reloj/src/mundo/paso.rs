@@ -3942,6 +3942,7 @@ impl Mundo {
 
         let mut danio: HashMap<usize, i32> = HashMap::new();
         let mut agresor: HashMap<usize, Option<Id>> = HashMap::new();
+        let mut replicas_exposicion: Vec<(Id, i32, Option<Id>, Option<String>)> = Vec::new();
         let mut impactos_efectos: Vec<(Id, Vec<EfectoDef>, Option<Id>)> = Vec::new();
         let mut impactos_empuje: Vec<(Id, Pos, i32)> = Vec::new();
         let mut proyectiles_destruidos: HashSet<usize> = HashSet::new();
@@ -4000,6 +4001,16 @@ impl Mundo {
             }
             if empuje_blanco != 0 {
                 impactos_empuje.push((victima, origen_impacto, empuje_blanco));
+            }
+            // La exposición usa el daño entrante crudo, antes de las
+            // resistencias/capas del vehículo; se difiere a después de
+            // acumular el daño para no invalidar los índices de `danio`.
+            let cantidad_entrante = cantidad;
+            if cantidad_entrante > 0
+                && self.entidades[e_idx].exposicion_pasajeros > 0
+                && !self.entidades[e_idx].pasajeros.is_empty()
+            {
+                replicas_exposicion.push((victima, cantidad_entrante, agresor_id, tipo.clone()));
             }
             // Misma puerta que instantáneo/área/cron: resistencias y
             // capas ordenadas se resuelven por impacto antes de acumular.
@@ -4094,7 +4105,7 @@ impl Mundo {
         // recorre por índice de entidad, no por el hash.
         let mut victimas: Vec<usize> = danio.keys().copied().collect();
         victimas.sort_unstable();
-        let mut entidades_destruidas: Vec<usize> = Vec::new();
+        let mut entidades_destruidas: Vec<(usize, Id)> = Vec::new();
         let mut botines: Vec<(Pos, Vec<Drop>)> = Vec::new();
         // Explosiones al morir del barrido (mismo primitivo que
         // `daniar_por`): se capturan aquí y aplican tras remover.
@@ -4112,11 +4123,23 @@ impl Mundo {
                         self.pos_drops_al_morir(e_idx),
                         self.entidades[e_idx].drops.clone(),
                     ));
-                    entidades_destruidas.push(e_idx);
+                    entidades_destruidas.push((e_idx, victima));
                 } else if let Some(entidad) = self.entidades.get_mut(e_idx) {
                     entidad.hp = Some(hp - d);
                 }
             }
+        }
+        // La réplica de exposición puede matar pasajeros y reindexar
+        // `entidades`; se aplica antes de retirar los vehículos muertos
+        // (aún presentes y con sus pasajeros dentro) y las bajas se
+        // retiran luego por id, nunca por el índice original.
+        for (vehiculo, cantidad_entrante, agresor_replica, tipo_replica) in replicas_exposicion {
+            self.replicar_exposicion_pasajeros(
+                vehiculo,
+                cantidad_entrante,
+                agresor_replica,
+                tipo_replica.as_deref(),
+            );
         }
 
         proyectiles_destruidos.extend(
@@ -4144,8 +4167,11 @@ impl Mundo {
         }
         proyectiles_destruidos.extend(choques.into_iter().map(|(i, _, _)| i));
 
-        entidades_destruidas.sort_unstable_by(|a, b| b.cmp(a));
-        for idx in entidades_destruidas {
+        entidades_destruidas.sort_unstable_by_key(|(idx, _)| std::cmp::Reverse(*idx));
+        for (_, id) in entidades_destruidas {
+            let Some(idx) = self.indice_por_id(id) else {
+                continue;
+            };
             if self.entidades[idx].anclado {
                 self.campos_epoch = self.campos_epoch.wrapping_add(1);
             }
