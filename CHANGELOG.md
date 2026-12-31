@@ -4,6 +4,54 @@ Engine release notes. Full format, field, and compatibility details live in
 [`docs/FORMATO-DATOS.md`](docs/FORMATO-DATOS.md) and
 [`docs/schemas/`](docs/schemas/).
 
+## [0.3.0] - 2026-12-31
+
+### Save
+
+- **Save bump to v76**: adds `predecir` on stored turrets (additive; absent
+  = `false`, preserving historical linear prediction). The reader remains
+  backward-compatible with **v1–v76**; missing fields in old saves use their
+  defaults.
+- No save change for the new orders or public readings: orders are not
+  persisted and `utilidad` is content rehydrated from manifests.
+
+### New APIs
+
+- **`predecir_impacto` and turret `predecir` (B1)**: pure deterministic
+  integer quadratic intercept helper with checked arithmetic and no
+  floating point; opt-in `predecir: true` on projectile turrets (default
+  `false`) accounts for cannon offset and sets predictive `punto_llegada`
+  destinations.
+- **Normalized utility traits (C1 #1/#2)**: `agencia::mejor_oferta` scores
+  traits on a fixed integer scale `0..=1024` (`1024 = 1.0`): `cercania =
+  1 - distancia / alcance`, `dano` relative to target `hp_max`, and `vida`
+  relative to recipient `hp_max`. New `Pesos.urgencia` exposes the actor's
+  missing-HP fraction on healing `Usar` offers.
+- **Atomic item and damage orders**: `Orden::DarItem`, `Orden::QuitarItem`,
+  `Orden::SoltarDrop`, and `Orden::Danar`; `Danar` runs through resistances
+  and ordered layers and is the only path that bypasses `DentroDe`
+  suspension.
+- **Public pure readings**: `Mundo::casillas()` and
+  `Mundo::vars_globales_def()`.
+
+### Breaking / compatibility changes
+
+- **Utility weight scale changed** from raw trait units to the normalized
+  `0..=1024` fixed scale (`1024 = 1.0`); existing manifests with `utilidad`
+  must recalibrate `utilidad.pesos`.
+- **`SetTile` now allows non-blocking tiles under entities** (including
+  `al_cero` transitions), which may change old replays.
+- **`Orden` adds four variants** (`DarItem`, `QuitarItem`, `SoltarDrop`,
+  `Danar`), breaking exhaustive external `match` expressions.
+- Passenger death drops now fall at the vehicle's current position;
+  `SoltarDrop` rejects coordinates outside map bounds.
+
+### Other
+
+- Drop state participates in the agency revision photo.
+- Manifest/save schemas and `docs/FORMATO-DATOS.md` updated for the new
+  contracts.
+
 ## [0.2.0] - 2026-12-30
 
 ### Save
