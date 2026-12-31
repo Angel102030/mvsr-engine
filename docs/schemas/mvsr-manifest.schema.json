@@ -2498,6 +2498,11 @@
           "default": true,
           "description": "Fuego automático encendido; apagado deja el `Atacar` manual disponible."
         },
+        "predecir": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in de apuntado predictivo exacto para ataques de proyectil: true usa el intercepto cuadrático entero (`predecir_impacto`) y cae a la posición actual del blanco si no hay solución; false conserva la predicción lineal histórica. Solo válido con `ataque.tipo: \"proyectil\"`; ausente = false."
+        },
         "retorno": {
           "type": "object",
           "additionalProperties": false,
@@ -2522,7 +2527,24 @@
           "$ref": "#/$defs/objetivo",
           "description": "Selector de objetivo del punto. Ausente = el punto no apunta por sí solo."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "predecir": { "const": true } },
+            "required": ["predecir"]
+          },
+          "then": {
+            "required": ["ataque"],
+            "properties": {
+              "ataque": {
+                "required": ["tipo"],
+                "properties": { "tipo": { "const": "proyectil" } }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

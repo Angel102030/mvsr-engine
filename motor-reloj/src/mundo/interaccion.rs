@@ -678,6 +678,7 @@ impl Mundo {
             descanso: emisor.descanso,
             descanso_dir: 0,
             descanso_pausa: 0,
+            predecir: false,
         })
     }
 

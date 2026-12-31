@@ -34,6 +34,7 @@ pub use mundo::{
     Intencion, Memoria,
     Mundo, Noticia, Objetivo, Orden, Percepcion, Pesos, PoliticaBlanco, Proyectil,
     ProyectilDef, Ranura, Reaccion, RecetaEstacion, TipoAtaque, Torreta, TransporteAlMorir,
+    predecir_impacto,
     Ubicacion, Utilidad, VarDestino,
     VarOp, VarDef,
 };

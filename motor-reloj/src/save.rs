@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 75; // v75 (2026-12-30): `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 76; // v76 (2026-12-30): `predecir` (booleano opt-in de apuntado de intercepto cuadrático) por torreta guardada (aditivo; ausente en v≤75 = false, conserva la predicción lineal histórica); v75 (2026-12-30): `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -359,6 +359,9 @@ pub struct TorretaGuardada {
     /// Fuego automático encendido (v27+); default true.
     #[serde(default = "verdadero")]
     pub auto: bool,
+    /// Apuntado predictivo opt-in (v76+); ausente en v≤75 = false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub predecir: bool,
     /// Slot/ítem que materializó la torreta (v30+); ausente =
     /// torreta base del cuerpo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -698,6 +701,7 @@ impl SaveMvsr {
                             lock_origen_legado: None,
                             cuando: punto.cuando.clone(),
                             auto: punto.auto,
+                            predecir: punto.predecir,
                             origen: punto.origen.clone(),
                             retorno: punto.retorno,
                             manual_rumbo: punto.manual_rumbo,
@@ -1040,6 +1044,7 @@ impl SaveMvsr {
                         lock: punto.lock.map(Id),
                         cuando: punto.cuando.clone(),
                         auto: punto.auto,
+                        predecir: punto.predecir,
                     })
                     .collect(),
                 }
@@ -1236,6 +1241,7 @@ impl SaveMvsr {
                 // El retorno es def del contenido: manda el manifiesto.
                 torreta.retorno = def_torreta.retorno;
                 torreta.descanso = def_torreta.descanso;
+                torreta.predecir = def_torreta.predecir;
                 let migrado_muerto = torreta.ataque.as_ref().is_some_and(|ataque| {
                     ataque.tipo == crate::mundo::TipoAtaque::Proyectil
                         && ataque
@@ -1658,6 +1664,7 @@ mod pruebas {
                     descanso: None,
                     descanso_dir: 0,
                     descanso_pausa: 0,
+                    predecir: false,
                 }],
                 ..Cuerpo::nuevo()
             },
@@ -2188,6 +2195,7 @@ mod pruebas {
                     descanso: None,
                     descanso_dir: 0,
                     descanso_pausa: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -2292,6 +2300,7 @@ mod pruebas {
                 descanso: None,
                 descanso_dir: 0,
                 descanso_pausa: 0,
+                predecir: false,
             }],
             ..crate::Cuerpo::nuevo()
         };
@@ -2448,6 +2457,10 @@ mod pruebas {
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["auto"].is_object(),
             "el schema declara el auto de torreta (v27)"
+        );
+        assert!(
+            schema["$defs"]["torretaGuardada"]["properties"]["predecir"].is_object(),
+            "el schema declara el apuntado predictivo opt-in de torreta (v76)"
         );
         assert!(
             schema["$defs"]["torretaGuardada"]["properties"]["origen"].is_object(),
@@ -2836,6 +2849,7 @@ mod pruebas {
     descanso: None,
     descanso_dir: 0,
     descanso_pausa: 0,
+                    predecir: false,
 }],
                 ..Cuerpo::nuevo()
             },
@@ -3185,6 +3199,7 @@ mod pruebas {
             descanso: None,
             descanso_dir: 0,
             descanso_pausa: 0,
+            predecir: false,
         };
         let cuerpo = Cuerpo {
             hp: Some(10),
@@ -3910,6 +3925,7 @@ mod pruebas {
                     descanso: None,
                     descanso_dir: 0,
                     descanso_pausa: 0,
+                    predecir: false,
                 }],
                 ..crate::Cuerpo::nuevo()
             },
@@ -3976,6 +3992,7 @@ mod pruebas {
             descanso: None,
             descanso_dir: 0,
             descanso_pausa: 0,
+            predecir: false,
         };
         cuerpo.torretas.push(torreta);
         fresco.spawn_defs.insert("canon".into(), cuerpo);
@@ -4365,6 +4382,54 @@ mod pruebas {
                 .as_ref()
                 .expect("al_expirar")
                 .detona_al_impactar
+        );
+    }
+
+    #[test]
+    fn save_v76_conserva_predecir_y_default_false() {
+        let mut mundo = mundo_de_prueba();
+        mundo.entidades[1].torretas[0].predecir = true;
+        let save = SaveMvsr::guardar(&mundo);
+        assert_eq!(save.version, VERSION);
+        let texto = save.to_string().unwrap();
+        assert!(texto.contains("\"predecir\":true"), "{texto}");
+        let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+        assert!(cargado.entidades()[1].torretas[0].predecir);
+
+        let mut valor: serde_json::Value = serde_json::from_str(&texto).unwrap();
+        valor["version"] = serde_json::json!(75);
+        valor["entidades"][1]["torretas"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("predecir");
+        let v75 = SaveMvsr::from_str(&valor.to_string())
+            .unwrap()
+            .cargar()
+            .unwrap();
+        assert!(
+            !v75.entidades()[1].torretas[0].predecir,
+            "un save v≤75 sin el campo carga con default false"
+        );
+
+        // Al cargar sobre manifiesto, la def fresca rehidrata el flag.
+        let mut manifiesto = Mundo::nuevo(7);
+        let mut def_torreta = mundo.entidades()[1].torretas[0].clone();
+        def_torreta.predecir = true;
+        manifiesto.spawn_defs.insert(
+            "monturo".into(),
+            Cuerpo {
+                torretas: vec![def_torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let mut guardado = mundo_de_prueba();
+        guardado.entidades[1].torretas[0].predecir = false;
+        let sobre = SaveMvsr::guardar(&guardado)
+            .cargar_sobre(manifiesto)
+            .unwrap();
+        assert!(
+            sobre.entidades()[1].torretas[0].predecir,
+            "el manifiesto rehidrata `predecir` desde su def"
         );
     }
 

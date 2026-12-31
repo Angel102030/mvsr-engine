@@ -530,6 +530,14 @@ pub struct Torreta {
     /// Fuego automático encendido; default true (compat). El
     /// manual sigue disponible con el auto apagado.
     pub auto: bool,
+    /// Apuntado predictivo opt-in: con `true` en un ataque de proyectil
+    /// usa la cuadrática entera de intercepto descontando `canon` del
+    /// recorrido de vuelo y cae a la posición actual del blanco si no
+    /// hay solución; `false` conserva la predicción lineal histórica.
+    /// Asume velocidad constante (sin `acel`, `fric` ni
+    /// `hereda_velocidad`); las torretas emitidas desde ítems equipados
+    /// usan `false` por ahora. Default `false`.
+    pub predecir: bool,
     /// `None` = torreta base del cuerpo; `Some` = la materializó un
     /// ítem equipado y muere con él.
     pub origen: Option<OrigenTorreta>,
@@ -3747,6 +3755,165 @@ pub(crate) fn isqrt(n: i64) -> i64 {
         }
         x = y;
     }
+}
+
+/// Raíz cuadrada entera (piso exacto) de un `u128`, por Newton entero.
+fn isqrt_u128(n: u128) -> u128 {
+    if n == 0 {
+        return 0;
+    }
+    let bits = 128 - n.leading_zeros();
+    let mut x = 1u128 << bits.div_ceil(2);
+    loop {
+        let y = (x + n / x) / 2;
+        if y >= x {
+            return x;
+        }
+        x = y;
+    }
+}
+
+const ESCALA_PREDICCION: i128 = 1 << 16;
+
+fn punto_predicho(blanco: Pos, vx: i128, vy: i128, t_escalado: i128) -> Pos {
+    let x = blanco.x as i128 + vx * t_escalado / ESCALA_PREDICCION;
+    let y = blanco.y as i128 + vy * t_escalado / ESCALA_PREDICCION;
+    Pos::new(
+        x.clamp(i32::MIN as i128, i32::MAX as i128) as i32,
+        y.clamp(i32::MIN as i128, i32::MAX as i128) as i32,
+    )
+}
+
+/// Punto de intercepto de un proyectil balístico contra un blanco que
+/// se mueve a velocidad constante. Todo entero (i64/i128), determinista
+/// y sin flotantes: resuelve `|(B - O) + V * t|^2 = (v * t)^2` con
+/// `t > 0` y devuelve la posición del blanco en el menor instante de
+/// impacto; `None` si no hay intercepción (velocidad de proyectil no
+/// positiva, discriminante negativo o raíces no positivas). Blanco
+/// inmóvil devuelve su posición actual. El caso lineal degenerado
+/// (`|V| == v`) se resuelve sin dividir por cero. Asume velocidad
+/// constante del blanco y del proyectil: no modela `acel`, `fric` ni
+/// `hereda_velocidad`. Las torretas materializadas por ítems equipados
+/// usan `predecir: false` por ahora.
+pub fn predecir_impacto(
+    origen: Pos,
+    vel_proyectil: i32,
+    blanco_pos: Pos,
+    blanco_vel: (i32, i32),
+) -> Option<Pos> {
+    if vel_proyectil <= 0 {
+        return None;
+    }
+    if blanco_vel == (0, 0) {
+        return Some(blanco_pos);
+    }
+    let dx = blanco_pos.x as i128 - origen.x as i128;
+    let dy = blanco_pos.y as i128 - origen.y as i128;
+    let vx = blanco_vel.0 as i128;
+    let vy = blanco_vel.1 as i128;
+    let s = vel_proyectil as i128;
+    let c = dx * dx + dy * dy;
+    let vv = vx * vx + vy * vy;
+    let ss = s * s;
+    let p = dx * vx + dy * vy;
+    let a = vv - ss;
+    if a == 0 {
+        // |V| == v: la cuadrática degenera en 2*p*t + c = 0.
+        if p >= 0 {
+            return None;
+        }
+        let t_escalado = c * ESCALA_PREDICCION / (-2 * p);
+        return Some(punto_predicho(blanco_pos, vx, vy, t_escalado));
+    }
+    // Discriminante/4 = v^2 * |D|^2 - (D x V)^2 >= 0.
+    let ss_c = (ss as u128).checked_mul(c as u128)?;
+    let cruz = dx * vy - dy * vx;
+    let cruz_abs = cruz.unsigned_abs();
+    let cruz2 = cruz_abs.checked_mul(cruz_abs)?;
+    let disc4 = ss_c.checked_sub(cruz2)?;
+    let raiz = isqrt_u128(disc4);
+    let resto = disc4 - raiz * raiz;
+    let denom_raiz = raiz * 2 + 1;
+    let frac = (resto << 16) / denom_raiz;
+    let raiz_escalada = ((raiz << 16) + frac) as i128;
+    let neg_p = -p * ESCALA_PREDICCION;
+    let den = if a < 0 { -a } else { a };
+    let mut numerador: Option<i128> = None;
+    for n in [neg_p - raiz_escalada, neg_p + raiz_escalada] {
+        let num = if a < 0 { -n } else { n };
+        if num > 0 && numerador.is_none_or(|m| num < m) {
+            numerador = Some(num);
+        }
+    }
+    let num = numerador?;
+    let t_escalado = num / den;
+    Some(punto_predicho(blanco_pos, vx, vy, t_escalado))
+}
+
+/// Variante interna de `predecir_impacto` para apuntado con cañón
+/// adelantado: resuelve `|D + V t| = canon + v t`, asumiendo que el
+/// proyectil nace `canon` unidades delante del pivote sobre su propio
+/// rumbo de salida. Mismo contrato entero y determinista; `canon <= 0`
+/// equivale a `predecir_impacto`.
+pub(crate) fn predecir_impacto_con_canon(
+    origen: Pos,
+    canon: i32,
+    vel_proyectil: i32,
+    blanco_pos: Pos,
+    blanco_vel: (i32, i32),
+) -> Option<Pos> {
+    if canon <= 0 {
+        return predecir_impacto(origen, vel_proyectil, blanco_pos, blanco_vel);
+    }
+    if vel_proyectil <= 0 {
+        return None;
+    }
+    if blanco_vel == (0, 0) {
+        return Some(blanco_pos);
+    }
+    let dx = blanco_pos.x as i128 - origen.x as i128;
+    let dy = blanco_pos.y as i128 - origen.y as i128;
+    let vx = blanco_vel.0 as i128;
+    let vy = blanco_vel.1 as i128;
+    let s = vel_proyectil as i128;
+    let c = canon as i128;
+    let a = vx * vx + vy * vy - s * s;
+    let p = dx * vx + dy * vy - c * s;
+    let d = dx * dx + dy * dy - c * c;
+    if a == 0 {
+        if p == 0 {
+            return None;
+        }
+        let num = -d;
+        let den = 2 * p;
+        if num == 0 || (num > 0) != (den > 0) {
+            return None;
+        }
+        let t_escalado = num.abs().checked_mul(ESCALA_PREDICCION)? / den.abs();
+        return Some(punto_predicho(blanco_pos, vx, vy, t_escalado));
+    }
+    let disc4 = p.checked_mul(p)?.checked_sub(a.checked_mul(d)?)?;
+    if disc4 < 0 {
+        return None;
+    }
+    let disc4 = disc4 as u128;
+    let raiz = isqrt_u128(disc4);
+    let resto = disc4 - raiz * raiz;
+    let denom_raiz = raiz * 2 + 1;
+    let frac = (resto << 16) / denom_raiz;
+    let raiz_escalada = ((raiz << 16) + frac) as i128;
+    let neg_p = -p * ESCALA_PREDICCION;
+    let den = a.abs();
+    let mut numerador: Option<i128> = None;
+    for n in [neg_p - raiz_escalada, neg_p + raiz_escalada] {
+        let num = if a < 0 { -n } else { n };
+        if num > 0 && numerador.is_none_or(|m| num < m) {
+            numerador = Some(num);
+        }
+    }
+    let num = numerador?;
+    let t_escalado = num / den;
+    Some(punto_predicho(blanco_pos, vx, vy, t_escalado))
 }
 
 /// Entrada del segmento al círculo, como fracción fija [0, 1024].
