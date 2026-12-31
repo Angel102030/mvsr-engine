@@ -2792,6 +2792,9 @@ impl Mundo {
                                     && lock_final_valido
                                     && deseo_dentro
                                     && cooldown_tiro == 0
+                                    && !pendientes
+                                        .iter()
+                                        .any(|(d, _, i, ..)| *d == cuerpo_id && *i == idx)
                                     && guarda_ok
                                     && carga_tiro >= ataque.carga_minima()
                                     && puede_pagar_ataque(&self.entidades[i], ataque)

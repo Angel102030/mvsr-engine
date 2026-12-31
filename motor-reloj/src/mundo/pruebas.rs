@@ -24729,3 +24729,173 @@ fn previsualizacion_mecha_fija_detona_considera_muro_y_cuerpo() {
         );
     }
 }
+
+#[test]
+fn orden_manual_de_proyectil_y_torreta_automatica_en_el_mismo_tick_disparan_una_vez() {
+    let mut mundo =
+        Mundo::nuevo(7).con_proyectiles(vec![proyectil_bando("bala_bando", 30, 1, None)]);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(6, 2),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let torreta = torreta_bando(
+        PoliticaBlanco::Hostiles,
+        Some(Objetivo::Cercano {
+            cercano: true,
+            en: vec!["blanco".into()],
+            radio: Some(8192),
+            memoria: None,
+            radio_sin_los: Vec::new(),
+        }),
+    );
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 2),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            torretas: vec![torreta],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::DisparoDirigido {
+        id: tirador,
+        def: "bala_bando".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    assert_eq!(
+        mundo.proyectiles().len(),
+        1,
+        "manual + automática en el mismo tick solo disparan un proyectil"
+    );
+    let entidad = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == tirador)
+        .expect("tirador");
+    assert_eq!(
+        entidad.torretas[0].cooldown, 4,
+        "la cadencia 5 se cobra una sola vez y queda en 4"
+    );
+    assert_eq!(
+        entidad.torretas[0].lock,
+        Some(blanco),
+        "la torreta automática tenía blanco válido y la guarda fue la que frenó el disparo"
+    );
+}
+
+#[test]
+fn previsualizacion_mecha_fija_ignora_blanco_oculto_tras_velo() {
+    use crate::mapa::Mapa;
+    let construir = |vista: u64| -> (Mundo, Id) {
+        let mut mapa = Mapa::desde_texto(".......\n.......\n.......\n", "#").unwrap();
+        assert!(mapa.reemplazar_tile_en(3, 1, 0, 2, false));
+        let mut tiles = crate::TileCatalog::new();
+        tiles.insert(
+            1,
+            crate::TileDef {
+                id: "piso".into(),
+                ..Default::default()
+            },
+        );
+        let mut velo = crate::TileDef {
+            id: "velo".into(),
+            ..Default::default()
+        };
+        velo.ve = Some(0b10);
+        velo.pasa = Some(0b11);
+        tiles.insert(2, velo);
+        let mut bomba = proyectil_bando(
+            "mortero",
+            5,
+            0,
+            Some(ImpactoArea {
+                radio: 1024,
+                danio: 1,
+                celdas: None,
+                falloff: None,
+                dominios_ataque: None,
+                politica_blanco: None,
+                efectos: vec![],
+                bloquea: false,
+                empuje_blanco: 0,
+                detona_al_impactar: true,
+            }),
+        );
+        bomba.vel = 1024;
+        bomba.fric = 0;
+        bomba.hereda_velocidad = 0;
+        bomba.colision = Colision::Todo;
+        let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
+        torreta.rumbo = 0;
+        torreta.auto = false;
+        {
+            let ataque = torreta.ataque.as_mut().expect("ataque");
+            ataque.id = "mortero".into();
+            ataque.proyectil = Some("mortero".into());
+            ataque.alcance = 32768;
+        }
+        let mut mundo = Mundo::nuevo(1)
+            .con_mapa(mapa)
+            .con_tiles(tiles)
+            .con_proyectiles(vec![bomba]);
+        let tirador = mundo.engendrar_def(
+            Pos::centro_celda(1, 1),
+            (0, 0),
+            "canon",
+            Cuerpo {
+                vista,
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo.engendrar_def(
+            Pos::centro_celda(5, 1),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                hp: Some(100),
+                hp_max: Some(100),
+                ..Cuerpo::nuevo()
+            },
+        );
+        (mundo, tirador)
+    };
+    let preview = |mundo: &Mundo, tirador: Id| -> (i32, i32) {
+        let ent = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == tirador)
+            .expect("tirador");
+        let plantilla = mundo
+            .plantillas_proy()
+            .iter()
+            .find(|p| p.id == "mortero")
+            .expect("plantilla");
+        mundo
+            .previsualizar_mecha_fija(ent, 0, plantilla, 0)
+            .expect("mecha fija con área")
+    };
+    let tiempo_final = (1536 + 5 * 1024, 1536);
+
+    let (visible, tirador_visible) = construir(0);
+    let prevista_visible = preview(&visible, tirador_visible);
+    assert!(
+        prevista_visible.0 < tiempo_final.0 && prevista_visible.1 == tiempo_final.1,
+        "con el blanco a la vista la mira se recorta en su cuerpo: {prevista_visible:?}"
+    );
+
+    let (oculto, tirador_oculto) = construir(0b01);
+    assert!(!oculto.linea_de_tiro_presupuesto(0b01, None, (1, 1), (5, 1)));
+    assert_eq!(
+        preview(&oculto, tirador_oculto),
+        tiempo_final,
+        "el blanco tras el velo no recorta la mira"
+    );
+}

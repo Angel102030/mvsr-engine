@@ -1800,7 +1800,8 @@ pub(super) fn rumbo_hacia_blanco(
 /// balístico puro (`guiado`/`acel` lo desvían o aceleran y la proyección
 /// no los replica). Si además `colision: todo` y
 /// `al_expirar.detona_al_impactar: true`, corta en el primer choque
-/// contra muro o cuerpo con el mismo punto de detonación que `paso`.
+/// contra muro o cuerpo con el mismo punto de detonación que `paso`;
+/// los cuerpos fuera de la vista del actor no recortan la mira.
 impl Mundo {
     pub(crate) fn previsualizar_mecha_fija(
         &self,
@@ -1823,6 +1824,9 @@ impl Mundo {
             .map(|ataque| ataque.politica_blanco)
             .unwrap_or_default();
         let dominios_ataque = ataque.as_ref().and_then(|ataque| ataque.dominios_ataque);
+        let sin_los = ataque
+            .as_ref()
+            .is_some_and(|ataque| ataque.sin_los_efectivo());
         let detona_al_impactar = plantilla.colision == Colision::Todo
             && plantilla.rebotes == 0
             && plantilla
@@ -1867,6 +1871,17 @@ impl Mundo {
                     entidad.bando.as_deref(),
                 ) || !admite_dominio_ataque(dominios_ataque, entidad.dominios)
                 {
+                    continue;
+                }
+                let visible = sin_los
+                    || (origen.vista == 0 && origen.vista_presupuesto.is_none())
+                    || self.linea_de_tiro_presupuesto(
+                        origen.vista,
+                        origen.vista_presupuesto,
+                        origen.pos.celda(),
+                        entidad.pos.celda(),
+                    );
+                if !visible {
                     continue;
                 }
                 let radio_total = radio_proyectil + self.radio_efectiva(entidad) as i64;
