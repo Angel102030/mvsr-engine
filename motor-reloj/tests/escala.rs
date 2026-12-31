@@ -13,7 +13,8 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use motor_reloj::{
-    AtaqueDef, Colision, Cuerpo, Mapa, Mundo, Objetivo, Pos, ProyectilDef, TipoAtaque, Torreta,
+    AtaqueDef, Colision, Cuerpo, Mapa, Mundo, Objetivo, Orden, Pos, ProyectilDef, TipoAtaque,
+    Torreta,
 };
 
 const LADO: i32 = 3000;
@@ -630,6 +631,54 @@ fn l5_destruccion() {
     let (media2, _, max2) = ventana_ms(&mut mundo, 60);
     println!(
         "L5 base={media0:.2}ms/tick construir_muro_800_celdas={ms_muro:.1}ms con_muro={media1:.2}ms(max {max1:.1}) con_brecha={media2:.2}ms(max {max2:.1})"
+    );
+}
+
+/// D1: ruptura de una celda con las cachés de navegación calientes en
+/// el lab de 1000×1000 con 1024 soldados activos. Mide el tick previo,
+/// el tick que ejecuta `SetTile` (rompe un muro) y el tick siguiente.
+/// En release:
+/// `cargo test --release -p motor-reloj --test escala d1_ruptura_celda_1000 -- --ignored --nocapture`
+#[test]
+#[ignore = "benchmark D1: ruptura de celda 1000x1000 en release"]
+fn d1_ruptura_celda_1000() {
+    let mut mundo = cargar_l1();
+    for _ in 0..60 {
+        mundo.paso(&[]);
+    }
+    let muro = mundo.tile_id("muro").expect("tile muro del lab");
+    let piso = mundo.tile_id("floor").expect("tile floor del lab");
+    let mut celda = None;
+    'buscar: for y in (200..800).step_by(8) {
+        for x in (200..800).step_by(8) {
+            if mundo.tile_actual(x, y) == Some(muro) {
+                celda = Some((x, y));
+                break 'buscar;
+            }
+        }
+    }
+    let (x, y) = celda.expect("hay una celda de muro en el lab");
+    let t = Instant::now();
+    mundo.paso(&[]);
+    let ms_antes = t.elapsed().as_secs_f64() * 1e3;
+    let t = Instant::now();
+    mundo.paso(&[Orden::SetTile {
+        x,
+        y,
+        tile: piso,
+        entrada: None,
+    }]);
+    let ms_ruptura = t.elapsed().as_secs_f64() * 1e3;
+    assert_eq!(
+        mundo.tile_actual(x, y),
+        Some(piso),
+        "el SetTile de la ruptura se aplicó"
+    );
+    let t = Instant::now();
+    mundo.paso(&[]);
+    let ms_siguiente = t.elapsed().as_secs_f64() * 1e3;
+    println!(
+        "D1 ruptura 1000x1000 celda=({x},{y}) antes={ms_antes:.2}ms ruptura={ms_ruptura:.2}ms siguiente={ms_siguiente:.2}ms"
     );
 }
 

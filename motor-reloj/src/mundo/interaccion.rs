@@ -265,7 +265,7 @@ impl Mundo {
             self.entidades.remove(idx);
         }
         if era_anclado {
-            self.campos_epoch = self.campos_epoch.wrapping_add(1);
+            self.invalidar_anclados();
         }
         self.nombres.retain(|_, v| *v != id);
         if self.asiento == Some(id) {
@@ -1434,9 +1434,9 @@ impl Mundo {
                 .expect("la casilla se creó antes de la transición");
             casilla.tile = Some(id_destino);
             casilla.vars.clear();
-            // El tile cambió por la transición: todos los derivados
-            // del terreno (incluidas tablas de bloques y bordes) fuera.
-            self.invalidar_campos();
+            // El tile cambió por la transición: los derivados del
+            // terreno se actualizan en la celda y sus bloques vecinos.
+            self.invalidar_celda(x, y);
             // La casilla declara drops con la gramática compartida
             // (DropSpec); el suelo suelta conteos concretos: un
             // rango se resuelve aquí con el dado del mundo.
@@ -1539,9 +1539,9 @@ impl Mundo {
                 vars: BTreeMap::new(),
             },
         );
-        // El terreno cambió: todos los derivados del mapa ya no valen
-        // (incluidas tablas de bloques y bordes conectados).
-        self.invalidar_campos();
+        // El terreno cambió: se actualizan solo la celda y los bloques
+        // dependientes; el resto de cachés se invalida de forma lazy.
+        self.invalidar_celda(x, y);
         Ok(())
     }
 
@@ -2135,7 +2135,7 @@ impl Mundo {
         if anclado_nuevo {
             // Un anclado nuevo queda dentro de los campos ya
             // construidos: la época los invalida.
-            self.campos_epoch = self.campos_epoch.wrapping_add(1);
+            self.invalidar_anclados();
         }
         if let (Some(d), Some(cuerpo_registro)) = (def_registro, cuerpo_registro) {
             self.spawn_defs.insert(d, cuerpo_registro);

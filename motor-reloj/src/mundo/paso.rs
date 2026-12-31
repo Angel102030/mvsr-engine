@@ -607,7 +607,7 @@ impl Mundo {
                         entidad.anclado
                     });
                     if era_anclado == Some(true) {
-                        self.campos_epoch = self.campos_epoch.wrapping_add(1);
+                        self.invalidar_anclados();
                     }
                 }
                 Orden::Transicion { id, a } => {
@@ -1535,7 +1535,7 @@ impl Mundo {
                 self.entidades[i].vel = (0, 0);
                 if !self.entidades[i].anclado {
                     self.entidades[i].anclado = true;
-                    self.campos_epoch = self.campos_epoch.wrapping_add(1);
+                    self.invalidar_anclados();
                 }
             }
             self.entidades[i].ruta_indice = indice as u32;
@@ -3057,6 +3057,7 @@ impl Mundo {
             // Una plataforma anclada se movió: los campos la daban
             // por terreno en su celda vieja.
             self.campos_epoch = self.campos_epoch.wrapping_add(1);
+            self.anclas_epoch = self.anclas_epoch.wrapping_add(1);
         }
 
                 // 5) Separación por solape (en MVS-R el
@@ -3344,7 +3345,7 @@ impl Mundo {
             // El clamp movió un anclado (p. ej. cambió su radio
             // efectivo): los campos lo daban por terreno en la
             // celda vieja.
-            self.campos_epoch = self.campos_epoch.wrapping_add(1);
+            self.invalidar_anclados();
         }
 
         for tirador in disparos_tick {
@@ -4147,7 +4148,7 @@ impl Mundo {
         entidades_destruidas.sort_unstable_by(|a, b| b.cmp(a));
         for idx in entidades_destruidas {
             if self.entidades[idx].anclado {
-                self.campos_epoch = self.campos_epoch.wrapping_add(1);
+                self.invalidar_anclados();
             }
             let idx = self.resolver_pasajeros_al_retirar(idx);
             self.entidades.remove(idx);
@@ -4359,7 +4360,7 @@ impl Mundo {
             // en toda muerte de anclado; si la entidad vuelve
             // (restaurada), no se tocó nada.
             if era_anclado {
-                self.campos_epoch = self.campos_epoch.wrapping_add(1);
+                self.invalidar_anclados();
             }
         } else {
             let mut restaurada = entidad;
