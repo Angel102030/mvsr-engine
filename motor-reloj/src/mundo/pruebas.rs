@@ -24899,3 +24899,426 @@ fn previsualizacion_mecha_fija_ignora_blanco_oculto_tras_velo() {
         "el blanco tras el velo no recorta la mira"
     );
 }
+
+fn mundo_con_exposicion(
+    exposicion: u8,
+    resistencias_vehiculo: HashMap<String, i32>,
+    cuerpo_pasajero: Cuerpo,
+) -> (Mundo, Id, Id, Id) {
+    let mut mundo = Mundo::nuevo(7);
+    let atacante = mundo.engendrar_def(
+        Pos::centro_celda(0, 10),
+        (0, 0),
+        "atacante_exposicion",
+        Cuerpo::nuevo(),
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::centro_celda(11, 10),
+        (0, 0),
+        "pasajero_exposicion",
+        cuerpo_pasajero,
+    );
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "vehiculo_exposicion",
+        Cuerpo {
+            vel_max: 1024,
+            hp: Some(100),
+            hp_max: Some(100),
+            capacidad_volumen: 4,
+            exposicion_pasajeros: exposicion,
+            resistencias: resistencias_vehiculo,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: pasajero,
+        vehiculo,
+        vigencia: 0,
+    }]);
+    assert!(
+        matches!(
+            mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == pasajero)
+                .map(|e| e.ubicacion),
+            Some(Ubicacion::DentroDe(v)) if v == vehiculo
+        ),
+        "el pasajero aborda antes del golpe"
+    );
+    (mundo, atacante, vehiculo, pasajero)
+}
+
+#[test]
+fn exposicion_pasajeros_cero_no_dana_pasajero() {
+    let cuerpo_pasajero = Cuerpo {
+        hp: Some(20),
+        hp_max: Some(20),
+        ..Cuerpo::nuevo()
+    };
+    let (mut mundo, atacante, vehiculo, pasajero) =
+        mundo_con_exposicion(0, HashMap::new(), cuerpo_pasajero);
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 10, Some("fuego"), None, &[], 0);
+    let entidad = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .expect("entidad viva")
+    };
+    assert_eq!(entidad(vehiculo).hp, Some(90), "el vehículo recibe el golpe");
+    assert_eq!(entidad(pasajero).hp, Some(20), "con exposición 0 el pasajero no se toca");
+}
+
+#[test]
+fn exposicion_pasajeros_cien_replica_dano_crudo_por_resistencias_y_capas() {
+    let var = VarDef {
+        init: 3,
+        min: Some(0),
+        max: Some(3),
+        cuenta_regresiva: false,
+        al_cero_entidad: None,
+    };
+    let cuerpo_pasajero = Cuerpo {
+        hp: Some(20),
+        hp_max: Some(20),
+        resistencias: HashMap::from([("fuego".to_string(), 50)]),
+        capas: vec![CapaDef {
+            var: "escudo".into(),
+            canales: HashMap::from([("fuego".to_string(), [100, 0])]),
+        }],
+        vars: HashMap::from([("escudo".to_string(), var)]),
+        ..Cuerpo::nuevo()
+    };
+    let (mut mundo, atacante, vehiculo, pasajero) = mundo_con_exposicion(
+        100,
+        HashMap::from([("fuego".to_string(), 200)]),
+        cuerpo_pasajero,
+    );
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 10, Some("fuego"), None, &[], 0);
+    let entidad = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .expect("entidad viva")
+    };
+    assert_eq!(
+        entidad(vehiculo).hp,
+        Some(80),
+        "el vehículo resiste al 200%: 10 × 200% = 20 de daño"
+    );
+    let p = entidad(pasajero);
+    assert_eq!(
+        p.hp,
+        Some(18),
+        "la réplica usa el daño entrante (10): 50% de resistencia = 5, la capa drena 3 y pasa 2"
+    );
+    assert_eq!(p.vars.get("escudo"), Some(&0), "la capa del pasajero se drena");
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert!(
+        hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad: 2,
+                canal: Some(canal),
+                ..
+            } if *victima == pasajero && canal == "fuego"
+        )),
+        "el hecho del pasajero conserva el canal: {hechos:?}"
+    );
+}
+
+fn hp_de_entidad_exposicion(mundo: &Mundo, id: Id) -> Option<i32> {
+    mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == id)
+        .and_then(|e| e.hp)
+}
+
+#[test]
+fn exposicion_pasajeros_cincuenta_trunca_y_cero_no_aplica() {
+    let cuerpo_pasajero = Cuerpo {
+        hp: Some(20),
+        hp_max: Some(20),
+        ..Cuerpo::nuevo()
+    };
+    let (mut mundo, _, vehiculo, pasajero) =
+        mundo_con_exposicion(50, HashMap::new(), cuerpo_pasajero);
+    let centro = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == vehiculo)
+        .expect("vehículo")
+        .pos;
+    mundo.aplicar_area(centro, 2048, 11, Some("fuego"), None, None, None, None, &[], false);
+    assert_eq!(hp_de_entidad_exposicion(&mundo, vehiculo), Some(89));
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, pasajero),
+        Some(15),
+        "50% de 11 = 5 entero"
+    );
+    mundo.aplicar_area(centro, 2048, 1, Some("fuego"), None, None, None, None, &[], false);
+    assert_eq!(hp_de_entidad_exposicion(&mundo, vehiculo), Some(88));
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, pasajero),
+        Some(15),
+        "réplica 0 (50% de 1 truncado) no daña"
+    );
+}
+
+#[test]
+fn exposicion_pasajeros_muerte_suelta_drops_en_el_vehiculo_actual() {
+    let cuerpo_pasajero = Cuerpo {
+        hp: Some(5),
+        hp_max: Some(5),
+        drops: vec![Drop {
+            item: "rama".into(),
+            chance: 100,
+            count: 1,
+        }],
+        ..Cuerpo::nuevo()
+    };
+    let (mut mundo, atacante, vehiculo, pasajero) =
+        mundo_con_exposicion(100, HashMap::new(), cuerpo_pasajero);
+    mundo.paso(&[Orden::Velocidad {
+        id: vehiculo,
+        vel: (512, 0),
+    }]);
+    let celda_vehiculo = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == vehiculo)
+        .expect("vehículo")
+        .pos
+        .celda();
+    let celda_pasajero = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == pasajero)
+        .expect("pasajero")
+        .pos
+        .celda();
+    assert_ne!(
+        celda_vehiculo, celda_pasajero,
+        "el snapshot del pasajero queda atrás del vehículo en movimiento"
+    );
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 10, Some("fuego"), None, &[], 0);
+    assert!(
+        !mundo.entidades().iter().any(|e| e.id == pasajero),
+        "el pasajero muere por exposición"
+    );
+    assert_eq!(
+        mundo.drops_en(celda_vehiculo.0, celda_vehiculo.1).len(),
+        1,
+        "el drop cae en la posición actual del vehículo"
+    );
+    assert!(
+        mundo.drops_en(celda_pasajero.0, celda_pasajero.1).is_empty(),
+        "no cae en la posición vieja del pasajero"
+    );
+}
+
+#[test]
+fn exposicion_pasajeros_proyectil_replica_en_el_mismo_tick() {
+    let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![ProyectilDef {
+        hereda_velocidad: 0,
+        id: "bala_exposicion".into(),
+        vel: 2048,
+        vel_inicial: None,
+        acel: 0,
+        ttl: 20,
+        danio: 10,
+        canal: Some("fuego".into()),
+        radio: 128,
+        guiado: None,
+        fric: 0,
+        colision: Colision::Todo,
+        al_expirar: None,
+        al_impactar: None,
+        punto_llegada: false,
+        dispersion: 0,
+        dispersion_vel: 0,
+        dispersion_angulo: 0,
+        dispersion_escala_var: None,
+        efectos: Vec::new(),
+        rebotes: 0,
+        empuje_blanco: 0,
+    }]);
+    let atacante = mundo.engendrar_def(
+        Pos::centro_celda(2, 10),
+        (0, 0),
+        "atacante_proyectil",
+        Cuerpo::nuevo(),
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::centro_celda(11, 10),
+        (0, 0),
+        "pasajero_proyectil",
+        Cuerpo {
+            hp: Some(20),
+            hp_max: Some(20),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "vehiculo_proyectil",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            capacidad_volumen: 4,
+            exposicion_pasajeros: 100,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: pasajero,
+        vehiculo,
+        vigencia: 0,
+    }]);
+    assert!(matches!(
+        mundo.entidades().iter().find(|e| e.id == pasajero).map(|e| e.ubicacion),
+        Some(Ubicacion::DentroDe(v)) if v == vehiculo
+    ));
+    mundo.paso(&[Orden::Disparo {
+        id: atacante,
+        def: "bala_exposicion".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    for _ in 0..10 {
+        if mundo.proyectiles().is_empty() {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    let entidad = |id: Id| {
+        mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == id)
+            .expect("entidad viva")
+    };
+    assert_eq!(entidad(vehiculo).hp, Some(90), "el proyectil daña al vehículo");
+    assert_eq!(
+        entidad(pasajero).hp,
+        Some(10),
+        "el proyectil también replica el 100% al pasajero"
+    );
+}
+
+#[test]
+fn exposicion_pasajeros_muerte_conjunta_en_proyectil_no_rompe_indices() {
+    let mut mundo = Mundo::nuevo(7).con_proyectiles(vec![ProyectilDef {
+        hereda_velocidad: 0,
+        id: "bala_letal".into(),
+        vel: 2048,
+        vel_inicial: None,
+        acel: 0,
+        ttl: 20,
+        danio: 10,
+        canal: None,
+        radio: 128,
+        guiado: None,
+        fric: 0,
+        colision: Colision::Todo,
+        al_expirar: None,
+        al_impactar: None,
+        punto_llegada: false,
+        dispersion: 0,
+        dispersion_vel: 0,
+        dispersion_angulo: 0,
+        dispersion_escala_var: None,
+        efectos: Vec::new(),
+        rebotes: 0,
+        empuje_blanco: 0,
+    }]);
+    let atacante = mundo.engendrar_def(
+        Pos::centro_celda(2, 10),
+        (0, 0),
+        "atacante_letal",
+        Cuerpo::nuevo(),
+    );
+    let pasajero_a = mundo.engendrar_def(
+        Pos::centro_celda(11, 10),
+        (0, 0),
+        "pasajero_a",
+        Cuerpo {
+            hp: Some(5),
+            hp_max: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let pasajero_b = mundo.engendrar_def(
+        Pos::centro_celda(12, 10),
+        (0, 0),
+        "pasajero_b",
+        Cuerpo {
+            hp: Some(5),
+            hp_max: Some(5),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "vehiculo_letal",
+        Cuerpo {
+            hp: Some(5),
+            hp_max: Some(5),
+            capacidad_volumen: 4,
+            exposicion_pasajeros: 100,
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[
+        Orden::Embarcar {
+            id: pasajero_a,
+            vehiculo,
+            vigencia: 0,
+        },
+        Orden::Embarcar {
+            id: pasajero_b,
+            vehiculo,
+            vigencia: 0,
+        },
+    ]);
+    for id in [pasajero_a, pasajero_b] {
+        assert!(
+            matches!(
+                mundo.entidades().iter().find(|e| e.id == id).map(|e| e.ubicacion),
+                Some(Ubicacion::DentroDe(v)) if v == vehiculo
+            ),
+            "el pasajero {id:?} aborda"
+        );
+    }
+    mundo.paso(&[Orden::Disparo {
+        id: atacante,
+        def: "bala_letal".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    for _ in 0..10 {
+        if mundo.proyectiles().is_empty() {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    for id in [vehiculo, pasajero_a, pasajero_b] {
+        assert!(
+            !mundo.entidades().iter().any(|e| e.id == id),
+            "el impacto letal retira vehículo y pasajeros sin romper índices ({id:?})"
+        );
+    }
+    assert_eq!(
+        mundo.entidades().iter().map(|e| e.id).collect::<Vec<_>>(),
+        vec![atacante],
+        "solo queda el atacante"
+    );
+}

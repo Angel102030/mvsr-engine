@@ -846,6 +846,13 @@
                 "default": "eyectar",
                 "description": "Política con los pasajeros al morir este vehículo: eyectarlos vivos junto al casco o matarlos adentro."
               },
+              "exposicion_pasajeros": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 0,
+                "description": "Fracción entera (0..=100) del daño entrante del vehículo que se replica a sus pasajeros antes de las resistencias/capas del vehículo; 0 = pasajeros protegidos ante combate."
+              },
               "seguir_ruta": {
                 "type": "boolean",
                 "default": false,

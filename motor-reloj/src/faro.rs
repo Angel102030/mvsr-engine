@@ -305,6 +305,10 @@ struct Entrada {
     /// `"eyectar"` (default) o `"matar"`.
     #[serde(default)]
     transporte_al_morir: Option<crate::mundo::TransporteAlMorir>,
+    /// Fracción entera 0..=100 del daño entrante del vehículo que se
+    /// replica a sus pasajeros; 0 = protegidos como antes.
+    #[serde(default)]
+    exposicion_pasajeros: u8,
     /// Camina el camino declarado en el manifiesto.
     #[serde(default)]
     seguir_ruta: bool,
@@ -1687,6 +1691,13 @@ fn armar_cuerpo(
             entrada.id
         );
     }
+    if entrada.exposicion_pasajeros > crate::mundo::EXPOSICION_PASAJEROS_MAX {
+        bail!(
+            "{id_juego}: el spawn '{}' declara `exposicion_pasajeros: {}` fuera de 0..=100",
+            entrada.id,
+            entrada.exposicion_pasajeros
+        );
+    }
     if entrada.masa <= 0 {
         bail!(
             "{id_juego}: el spawn '{}' declara `masa: {}`: debe ser >= 1",
@@ -2223,6 +2234,9 @@ fn armar_cuerpo(
         radio_embarque: entrada.radio_embarque,
         masa: entrada.masa.max(1),
         transporte_al_morir: entrada.transporte_al_morir.unwrap_or_default(),
+        exposicion_pasajeros: entrada
+            .exposicion_pasajeros
+            .min(crate::mundo::EXPOSICION_PASAJEROS_MAX),
         anclado: entrada.anclado,
         traspasable: entrada.traspasable,
         colision_proyectiles: entrada.colision_proyectiles,
@@ -5305,6 +5319,79 @@ mod pruebas {
         escribir(r#","masa":-3"#);
         let error = cargar(&ruta, "x").err().expect("masa negativa es error");
         assert!(error.to_string().contains("`masa: -3`"), "{error}");
+        let _ = std::fs::remove_dir_all(&ruta);
+    }
+
+    #[test]
+    fn exposicion_pasajeros_default_rango_y_paridad_schema() {
+        let ruta = std::env::temp_dir().join(format!(
+            "mvsr-exposicion-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        let escribir = |cuerpo: &str| {
+            std::fs::write(
+                casa.join("manifest.json"),
+                format!(
+                    r#"{{"id":"x","engine":"mvsr","version":"0","name":"x","description":"x","spawn":{{"entities":[{{"id":"x","pos":[0,0]{cuerpo}}}]}}}}"#
+                ),
+            )
+            .unwrap();
+        };
+        escribir("");
+        let por_defecto = cargar(&ruta, "x").expect("exposicion ausente carga");
+        assert_eq!(
+            por_defecto
+                .mundo
+                .spawn_defs()
+                .get("x")
+                .expect("def")
+                .exposicion_pasajeros,
+            0,
+            "exposicion_pasajeros ausente usa default 0"
+        );
+        escribir(r#","exposicion_pasajeros":100"#);
+        let al_maximo = cargar(&ruta, "x").expect("exposicion 100 carga");
+        assert_eq!(
+            al_maximo
+                .mundo
+                .spawn_defs()
+                .get("x")
+                .expect("def")
+                .exposicion_pasajeros,
+            100
+        );
+        escribir(r#","exposicion_pasajeros":101"#);
+        let error = cargar(&ruta, "x")
+            .err()
+            .expect("exposicion 101 es error");
+        assert!(
+            error.to_string().contains("exposicion_pasajeros")
+                && error.to_string().contains("101"),
+            "{error}"
+        );
+        let schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../docs/schemas/mvsr-manifest.schema.json"),
+            )
+            .expect("schema"),
+        )
+        .expect("json");
+        let exposicion = &schema["properties"]["spawn"]["properties"]["entities"]["items"]
+            ["properties"]["exposicion_pasajeros"];
+        assert_eq!(exposicion["type"], "integer");
+        assert_eq!(exposicion["minimum"], 0);
+        assert_eq!(exposicion["maximum"], 100);
+        assert_eq!(exposicion["default"], 0);
+        assert!(
+            exposicion["description"]
+                .as_str()
+                .is_some_and(|d| !d.is_empty()),
+            "el schema describe exposicion_pasajeros"
+        );
         let _ = std::fs::remove_dir_all(&ruta);
     }
 

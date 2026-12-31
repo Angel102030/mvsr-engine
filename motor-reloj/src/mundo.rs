@@ -598,6 +598,10 @@ pub enum TransporteAlMorir {
     Matar,
 }
 
+/// Tope entero de `exposicion_pasajeros` (porcentaje del daño entrante
+/// que un vehículo replica a sus pasajeros).
+pub const EXPOSICION_PASAJEROS_MAX: u8 = 100;
+
 impl Banda {
     pub fn token(self) -> &'static str {
         match self {
@@ -843,6 +847,9 @@ pub struct Entidad {
     pub radio_embarque: i32,
     /// Política al morir el vehículo con pasajeros adentro.
     pub transporte_al_morir: TransporteAlMorir,
+    /// Fracción entera 0..=100 del daño entrante del vehículo que se
+    /// replica a cada pasajero (0 = protegidos ante combate).
+    pub exposicion_pasajeros: u8,
     /// Embarque pendiente: vehículo al que persigue esta unidad
     /// hasta entrar en su radio o vencer la vigencia.
     pub embarcando: Option<Id>,
@@ -1822,6 +1829,9 @@ pub struct Cuerpo {
     pub masa: i32,
     /// Política con los pasajeros al morir este vehículo.
     pub transporte_al_morir: TransporteAlMorir,
+    /// Fracción entera 0..=100 del daño entrante del vehículo que se
+    /// replica a cada pasajero (0 = pasajeros protegidos ante combate).
+    pub exposicion_pasajeros: u8,
     /// Cuerpo anclado: el solape lo empuja al otro, no a él (base fija
     /// del TD). No frena por otros medios: su velocidad es del contenido.
     pub anclado: bool,
@@ -1973,6 +1983,7 @@ impl Cuerpo {
             radio_embarque: 2048,
             masa: 1,
             transporte_al_morir: TransporteAlMorir::Eyectar,
+            exposicion_pasajeros: 0,
             anclado: false,
             traspasable: false,
             colision_proyectiles: true,
