@@ -4,6 +4,71 @@ Engine release notes. Full format, field, and compatibility details live in
 [`docs/FORMATO-DATOS.md`](docs/FORMATO-DATOS.md) and
 [`docs/schemas/`](docs/schemas/).
 
+## [0.4.0] - 2026-12-31
+
+### Save
+
+- **No save schema/version change**: remains **v76** and the reader stays
+  backward-compatible with **v1–v76**.
+- `exposicion_pasajeros` and `blindaje_direccional` are content-by-def:
+  they are rehydrated from the manifest on load, copied by in-place morphs,
+  and not persisted in saves.
+
+### New APIs / combat
+
+- **Passenger exposure (`exposicion_pasajeros: 0..=100`, default `0`)**:
+  all incoming vehicle damage —projectile, instant, area, effects/DoT,
+  cron `Dano`, and `Mundo::daniar`, except `Orden::Danar`— replicates
+  `floor(incoming * exposure / 100)` to each passenger still inside,
+  using raw incoming damage before vehicle mitigation. Passengers apply
+  their own resistances/layers with the same aggressor and channel. An
+  immortal (`hp: None`) vehicle still replicates exposure.
+- **Directional armor (`blindaje_direccional: { frente, costado, espalda }`)**:
+  integer percentages `0..=500` (default `100` each) classified against the
+  defender's `rumbo` in three fixed 120° zones using integer dot products.
+  Projectiles use `-vel` at impact (post-bounce), instants use the
+  target→origin vector, and areas use target→area-center. Damage without
+  direction or an unoriented body applies `100%`. Applied before
+  resistances and layers; `exposicion_pasajeros` keeps using raw incoming
+  damage before directional armor/resistances/layers.
+- **Public impact face**: internal `Hecho::Dano` carries `cara:
+  Option<CaraImpacto>` (`Frente | Costado | Espalda`) and is projected to
+  drivers as `Effect::Dano { victima, agresor, cantidad, canal, cara }`,
+  drained through `Mundo::drenar_efectos()`. The driver effect queue is
+  bounded to `EFECTOS_TOPE` (1024), dropping oldest entries if not drained.
+- Manifest schema and `docs/FORMATO-DATOS.md` document both new fields,
+  including `plantillas`.
+
+### Fixes / behavior changes
+
+- **One shot per turret per tick**: a manual instant shot reserves cadence
+  so a second manual order or the automatic turret cannot fire again in
+  the same tick; a pending manual projectile order blocks automatic fire
+  for that turret in the same tick.
+- **Collision-aware fixed-fuse preview**: with `detona_al_impactar` the
+  preview stops at walls and visible body impacts, matching `paso`;
+  hidden bodies behind fog/veil do not shorten the aim.
+- **Incremental per-cell navigation cache invalidation (D1)**: local
+  terrain changes patch `pasa_tablas`, visibility, disks, block edges and
+  bounded caches in place instead of clearing all navigation caches;
+  `invalidar_campos()` remains the full fallback. Portal selection is now
+  deterministic and independent of cache history (can change routes
+  versus earlier first-caller behavior). Release benchmark on the
+  1000×1000 lab: break tick `244.40 ms → 13.38 ms`, next tick
+  `41.40 ms → 9.48 ms`.
+
+### Breaking / compatibility changes
+
+- **`Effect` adds the `Dano` variant**: external exhaustive `match`
+  expressions over `Effect` must add the new arm or `_`.
+- **`Cuerpo` / `Entidad` add fields** (`exposicion_pasajeros`,
+  `blindaje_direccional`): external struct literals must declare them or
+  use `..Cuerpo::nuevo()`.
+- New public exports: `BlindajeDireccional`, `CaraImpacto`, `EFECTOS_TOPE`.
+- Replays/balance may change from the single-shot-per-tick fix and from
+  deterministic navigation portal selection; no automatic replay
+  migration.
+
 ## [0.3.0] - 2026-12-31
 
 ### Save

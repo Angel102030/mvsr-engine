@@ -1290,6 +1290,15 @@ replays viejos. `Orden` suma cuatro variantes (`DarItem`, `QuitarItem`,
 `SoltarDrop`, `Danar`), por lo que los `match` exhaustivos externos
 deben actualizarse.
 
+**Migración v0.4.0:** no hay bump de save (sigue v76);
+`exposicion_pasajeros` y `blindaje_direccional` son contenido por def
+rehidratado del manifiesto. `Effect` suma la variante `Dano` y
+`Cuerpo`/`Entidad` suman campos, por lo que los `match` exhaustivos y
+literales externos deben actualizarse (o usar `..Cuerpo::nuevo()`). El
+doble instantáneo en el mismo tick y el doble disparo manual+auto de
+proyectil quedan bloqueados, y la selección determinista de portal de
+navegación puede cambiar rutas respecto al orden de caché anterior.
+
 ### Proyectiles
 
 Un manifiesto MVS-R puede declarar **plantillas de proyectil**:
