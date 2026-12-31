@@ -3723,7 +3723,7 @@ pub struct Mundo {
     hechos: Vec<Hecho>,
     /// Efectos transitorios para los drivers: no viajan en
     /// el save, como `Noticia`; se drenan después de cada tick.
-    pub(crate) efectos: Vec<crate::efectos::Effect>,
+    pub(crate) efectos: VecDeque<crate::efectos::Effect>,
     /// Último fin observado: evita repetir el efecto en cada tick.
     pub(crate) ultimo_fin: Option<crate::efectos::FinEstado>,
     /// Revisión monótona de la sesión: sube con
@@ -4707,7 +4707,7 @@ impl Mundo {
             noticias: VecDeque::new(),
             seq_noticias: 0,
             hechos: Vec::new(),
-            efectos: Vec::new(),
+            efectos: VecDeque::new(),
             ultimo_fin: None,
             revision: 0,
             foto: crate::agencia::Foto::vacía(),
@@ -5064,7 +5064,7 @@ impl Mundo {
                     canal,
                     cara,
                 } => {
-                    self.efectos.push(crate::efectos::Effect::Dano {
+                    self.emitir_efecto(crate::efectos::Effect::Dano {
                         victima,
                         agresor,
                         cantidad,
@@ -5639,7 +5639,7 @@ impl Mundo {
             noticias: VecDeque::new(),
             seq_noticias: 0,
             hechos: Vec::new(),
-            efectos: Vec::new(),
+            efectos: VecDeque::new(),
             ultimo_fin: None,
             revision: 0,
             foto: crate::agencia::Foto::vacía(),

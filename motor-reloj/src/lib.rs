@@ -24,7 +24,7 @@ pub mod vocabulario;
 
 pub use mapa::Mapa;
 pub use marco::{Celda, Marco};
-pub use efectos::{Effect, FinEstado};
+pub use efectos::{EFECTOS_TOPE, Effect, FinEstado};
 pub use agencia::{Audiencia, Oferta, TargetRef, digest as digest_foto};
 pub use mundo::{
     AplicaGlobal, AtaqueDef, Banda, BandasConfig, BlindajeDireccional, CapaDef, CaraImpacto,

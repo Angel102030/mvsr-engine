@@ -518,7 +518,9 @@ y solo los saves v≤23 lo migran al cargar:
   capas. El hecho interno `Hecho::Dano` incluye `cara:
   Option<CaraImpacto>` (`Frente | Costado | Espalda`), y su proyección
   pública para los drivers es `Effect::Dano { victima, agresor,
-  cantidad, canal, cara }`, que se drena con `Mundo::drenar_efectos()`.
+  cantidad, canal, cara }`, que se drena con `Mundo::drenar_efectos()`;
+  la cola de efectos está acotada a `EFECTOS_TOPE` (1024) y, si un driver
+  no la drena, descarta los más viejos en vez de crecer sin límite.
   Es contenido por def: no viaja en el save, se rehidrata al cargar sobre
   manifiesto y el morph en sitio copia `blindaje_direccional` de la def
   destino.

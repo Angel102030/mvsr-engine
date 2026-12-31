@@ -493,7 +493,7 @@ impl Mundo {
             );
         }
         if danio > 0 || !efectos.is_empty() {
-            self.efectos.push(crate::efectos::Effect::Impacto {
+            self.emitir_efecto(crate::efectos::Effect::Impacto {
                 desde: desde_pos,
                 hasta,
                 radio: 0,
@@ -929,8 +929,7 @@ impl Mundo {
         {
             return;
         }
-        self.efectos
-            .push(crate::efectos::Effect::Explosion { centro, radio });
+        self.emitir_efecto(crate::efectos::Effect::Explosion { centro, radio });
         // Con bloqueo y daño a celdas, las celdas caen primero: el
         // hueco abierto deja pasar el daño a cuerpos en este disparo.
         let celdas_primero = bloquea && celdas.is_some();

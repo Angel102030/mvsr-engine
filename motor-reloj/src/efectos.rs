@@ -44,6 +44,11 @@ pub(crate) fn condicion_cumplida(condicion: &Condition, vars: &HashMap<String, i
     }
 }
 
+/// Tope de la cola de efectos sin drenar: si un driver no llama a
+/// `drenar_efectos()`, se descartan los efectos más viejos en vez de
+/// acumular memoria sin límite.
+pub const EFECTOS_TOPE: usize = 1024;
+
 /// Resultado de un fin declarado por el contenido, ya resuelto.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FinEstado {
@@ -74,6 +79,14 @@ pub enum Effect {
 }
 
 impl Mundo {
+    /// Encola un efecto para los drivers respetando el tope de la cola.
+    pub(crate) fn emitir_efecto(&mut self, efecto: Effect) {
+        if self.efectos.len() >= EFECTOS_TOPE {
+            self.efectos.pop_front();
+        }
+        self.efectos.push_back(efecto);
+    }
+
     /// Condición de fin que hoy se cumple. Derrota manda sobre victoria,
     /// igual que el estado publica desde el manifiesto.
     pub fn fin_declarado(&self, fin: &FinJuego) -> Option<FinEstado> {
@@ -107,15 +120,16 @@ impl Mundo {
         let estado = self.fin_declarado(fin);
         if self.ultimo_fin != estado {
             if let Some(estado) = &estado {
-                self.efectos.push(Effect::Fin(estado.clone()));
+                self.emitir_efecto(Effect::Fin(estado.clone()));
             }
             self.ultimo_fin = estado;
         }
     }
 
-    /// Entrega y vacía la cola de efectos del tick.
+    /// Entrega y vacía la cola de efectos del tick (acotada a
+    /// `EFECTOS_TOPE`; si no se drena, los más viejos se descartan).
     pub fn drenar_efectos(&mut self) -> Vec<Effect> {
-        std::mem::take(&mut self.efectos)
+        std::mem::take(&mut self.efectos).into_iter().collect()
     }
 }
 
@@ -203,6 +217,27 @@ mod pruebas {
         let estado = mundo.fin_declarado(&fin).expect("el censo dispara el fin");
         assert!(estado.victoria);
         assert_eq!(estado.mensaje, "hay ratas de sobra");
+    }
+
+    #[test]
+    fn la_cola_de_efectos_es_acotada() {
+        let mut mundo = Mundo::nuevo(7);
+        for i in 0..(EFECTOS_TOPE + 5) {
+            mundo.emitir_efecto(Effect::Explosion {
+                centro: crate::Pos::new(i as i32, 0),
+                radio: 1,
+            });
+        }
+        let efectos = mundo.drenar_efectos();
+        assert_eq!(efectos.len(), EFECTOS_TOPE);
+        assert_eq!(
+            efectos[0],
+            Effect::Explosion {
+                centro: crate::Pos::new(5, 0),
+                radio: 1,
+            },
+            "sin drenar se descartan los más viejos"
+        );
     }
 
     #[test]
