@@ -453,8 +453,9 @@ y solo los saves v≤23 lo migran al cargar:
   aceptan el mismo `canal` opcional contra cuerpos. En un ataque
   `proyectil` manda el `canal` de la plantilla, no el del ataque
   (paralelo a `danio`). El utility puntúa el daño crudo
-  (`danio_potencial`) sin resistencias: es el potencial del arma,
-  no el daño contra una víctima concreta.
+  (`danio_potencial`) sin resistencias, normalizado contra el `vida_max`
+  del blanco: es el potencial del arma, no el daño contra una víctima
+  concreta.
 
 - **Capas de absorción (`capas`, reemplaza `absorcion_var`):** un spawn
   (o un ítem equipado) declara una lista ordenada de
@@ -573,17 +574,37 @@ def con `reacciones` no
 declara `perseguir` (el loader lo rechaza); sin reacciones, el
 `perseguir` estático sigue igual.
 
-`utilidad: { "pesos": {"dano": N, "cercania": N, "vida": N}, "verbo"?: "atacar" | "usar" }`
+`utilidad: { "pesos": {"dano": N, "cercania": N, "vida": N, "urgencia": N}, "verbo"?: "atacar" | "usar" }`
 activa el utility: `agencia::mejor_oferta` puntúa el catálogo real y el
 consumidor ejecuta la mejor por `ejecutar_oferta` (el mismo camino del
-humano). Rasgos calculables hoy: `dano` (daño potencial de `Atacar`),
-`cercania` (alcance − distancia de `Atacar`) y `vida` (curación de
-`Usar` y curación de efectos de un `Atacar` de apoyo al mismo equipo,
-limitada a la vida faltante del aliado: un aliado a HP lleno no suma);
-una oferta sin rasgo puntúa 0 y no se elige. `verbo` filtra de
-verdad: si está, solo se puntúan ofertas de ese verbo; ausente = todas
-las discretas. Score ≤ 0 = no-op. **No corre dentro de `paso`**: lo
-llama el cliente/IA; los labs son la prueba del consumidor.
+humano). Todos los pesos son enteros en `-100..=100` y todos los rasgos
+se normalizan a una **escala fija entera `0..=1024`** (`1024 = 1.0`,
+cero flotantes):
+
+- `dano` (`Atacar`): `min(danio_potencial, vida_max_blanco) /
+  vida_max_blanco`; satura en 1 y vale 0 si el blanco no declara
+  `vida_max` positivo. Es daño potencial sin resistencias.
+- `cercania` (`Atacar`): `1 - distancia / alcance`, acotado a `0..=1`;
+  un `alcance <= 0` (p. ej. rango 0) vale 0.
+- `vida`: curación efectiva limitada a la vida faltante del receptor,
+  dividida por su `vida_max`: en `Usar` es `min(heal, faltante_actor) /
+  vida_max_actor`; en un `Atacar` de apoyo al mismo equipo es
+  `min(curación_potencial, faltante_aliado) / vida_max_aliado`. Un
+  receptor sano o con `vida_max <= 0` suma 0.
+- `urgencia`: vida faltante del actor `1 - hp / hp_max` normalizada
+  (`0..=1`) en ofertas `Usar` de ítems con `heal > 0`; vale 0 en el
+  resto y con `vida_max <= 0`. Permite que "comer/curarse solo si estoy
+  herido" viva en los pesos/datos: sano el rasgo es 0, herido crece.
+
+El score es la suma de `peso × rasgo` (enteros); una oferta sin rasgo
+puntúa 0 y no se elige. `verbo` filtra de verdad: si está, solo se
+puntúan ofertas de ese verbo; ausente = todas las discretas. Score ≤ 0
+= no-op. **No corre dentro de `paso`**: lo llama el cliente/IA; los
+labs son la prueba del consumidor. `utilidad` es contenido y se
+rehidrata de la def del manifiesto: no cambia el save. **Migración:** la
+escala de `utilidad.pesos` cambió de unidades crudas a la escala fija
+`0..=1024` (`1024 = 1.0`); cualquier manifiesto existente con `utilidad`
+debe recalibrar sus pesos.
 
 `drops: [{ "item": "...", "chance"?: 0..100, "count"?: N }]`
 suelta, al morir el cuerpo, un cuerpo-contenedor `anclado` por ítem

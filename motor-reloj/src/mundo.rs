@@ -1427,20 +1427,26 @@ pub struct Percepcion {
     pub radio_sin_los: Vec<RadioSinLos>,
 }
 
-/// Pesos del utility sobre las ofertas de `agencia`. Los rasgos
-/// son los que el contrato de ofertas puede calcular hoy; el peso firma
-/// la preferencia (negativo invierte). Sin rasgos declarados, el agente
-/// no usa utility.
+/// Pesos del utility sobre las ofertas de `agencia`. Los rasgos se
+/// normalizan a una escala fija 0..=1024 (1024 = 1.0) con rasgos
+/// comparables; el peso firma la preferencia (negativo invierte). Sin
+/// rasgos declarados, el agente no usa utility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Pesos {
+    /// Peso del daño potencial normalizado contra la vida máxima del blanco.
     #[serde(default)]
     pub dano: i32,
+    /// Peso de la cercanía normalizada `1 - distancia / alcance`.
     #[serde(default)]
     pub cercania: i32,
-    /// Curación que aporta un `Usar` o un `Atacar` de apoyo con efectos
-    /// de curación (limitada a la vida faltante del aliado); 0 = no la valora.
+    /// Curación efectiva (limitada a la vida faltante del receptor)
+    /// normalizada contra la vida máxima del receptor; 0 = no la valora.
     #[serde(default)]
     pub vida: i32,
+    /// Peso de la urgencia del actor (vida faltante `1 - hp / hp_max`)
+    /// en ofertas `Usar` de curación propia; 0 = no la valora.
+    #[serde(default)]
+    pub urgencia: i32,
 }
 
 /// Configuración del utility de un agente: puntúa las ofertas

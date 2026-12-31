@@ -1818,12 +1818,32 @@ pub fn propio_de(mundo: &Mundo, actor: Id) -> Option<PropioVista> {
 
 // ---------- Utility ----------
 
-/// Puntúa el catálogo del actor con sus `utilidad.pesos` y devuelve la
-/// mejor oferta ejecutable; el consumidor (driver/IA) la ejecuta con
-/// `ejecutar_oferta`, el mismo camino que el humano. Los rasgos salen
-/// del ataque/torreta de la propia oferta: daño efectivo y
-/// alcance declarado. Sin oferta con score > 0, no hay acción (el no-op
-/// es implícito). Empate: orden del catálogo (determinista).
+/// Escala fija de los rasgos del utility: 1024 = 1.0 (cero flotantes).
+const ESCALA_RASGO_UTILIDAD: i64 = 1024;
+
+/// Normaliza `valor / referencia` a la escala fija 0..=1024. Referencias
+/// no positivas (p. ej. `vida_max == 0`) o valores no positivos valen 0;
+/// valores >= referencia saturan en 1024.
+fn rasgo_relativo(valor: i64, referencia: i64) -> i64 {
+    if valor <= 0 || referencia <= 0 {
+        return 0;
+    }
+    if valor >= referencia {
+        return ESCALA_RASGO_UTILIDAD;
+    }
+    (valor as i128 * ESCALA_RASGO_UTILIDAD as i128 / referencia as i128) as i64
+}
+
+/// Cercanía normalizada `1 - distancia / alcance` en 0..=1024. Un
+/// alcance no positivo (p. ej. `rango == 0`) vale 0; distancias fuera
+/// del rango saturan en 0.
+fn rasgo_cercania(distancia: i64, alcance: i64) -> i64 {
+    if alcance <= 0 {
+        return 0;
+    }
+    rasgo_relativo(alcance.saturating_sub(distancia.max(0)), alcance)
+}
+
 /// Oferta de construcción para una celda concreta: exige que el
 /// actor declare la obra, que su var global alcance y que la def pueda
 /// nacer fuera del camino. El catálogo no la publica porque la posición
@@ -2030,6 +2050,16 @@ fn validar_rumbo(origen: Pos, alcance: i32, destino: Pos) -> Result<(), &'static
     Ok(())
 }
 
+/// Puntúa el catálogo del actor con sus `utilidad.pesos` y devuelve la
+/// mejor oferta ejecutable; el consumidor (driver/IA) la ejecuta con
+/// `ejecutar_oferta`, el mismo camino que el humano. Los rasgos se
+/// normalizan en enteros de escala fija 1024 = 1.0 (cero flotantes):
+/// `dano` (daño potencial / vida máxima del blanco), `cercania`
+/// (`1 - distancia / alcance`), `vida` (curación efectiva limitada a la
+/// vida faltante del receptor / su vida máxima) y `urgencia` (vida
+/// faltante del actor / su vida máxima, solo en `Usar` con curación).
+/// Sin oferta con score > 0, no hay acción (el no-op es implícito).
+/// Empate: orden del catálogo (determinista).
 pub fn mejor_oferta(mundo: &Mundo, actor: Id) -> Option<Oferta> {
     let entidad = mundo.entidades().iter().find(|e| e.id == actor)?;
     let utilidad = entidad.utilidad.as_ref()?;
@@ -2056,7 +2086,7 @@ pub fn mejor_oferta(mundo: &Mundo, actor: Id) -> Option<Oferta> {
                 else {
                     continue;
                 };
-                let dano = ataque.danio_potencial(mundo);
+                let dano = ataque.danio_potencial(mundo) as i64;
                 let alcance = ataque.alcance as i64;
                 let Some(blanco) = mundo.entidades().iter().find(|e| e.id == *objetivo) else {
                     continue;
@@ -2067,12 +2097,18 @@ pub fn mejor_oferta(mundo: &Mundo, actor: Id) -> Option<Oferta> {
                 if distancia > alcance {
                     continue;
                 }
-                let cercania = alcance - distancia;
+                let blanco_max = mundo
+                    .estadisticas_de(*objetivo)
+                    .and_then(|stats| stats.hp_max)
+                    .map_or(0, i64::from);
+                let dano_norm = rasgo_relativo(dano, blanco_max);
+                let cercania_norm = rasgo_cercania(distancia, alcance);
                 // Apoyo aliado: el ataque puede llevar efectos de cura
                 // (`EfectoDef`) aunque su daño sea 0. Solo puntúa `vida`
                 // si el blanco es del mismo equipo y le falta vida; un
-                // aliado a tope no recibe valor de curación.
-                let mut curacion = 0i64;
+                // aliado a tope no recibe valor de curación. La curación
+                // efectiva se normaliza contra la vida máxima del aliado.
+                let mut vida_norm = 0i64;
                 if mundo.mismo_equipo(entidad.bando.as_deref(), blanco.bando.as_deref()) {
                     let potencial: i64 = ataque
                         .efectos_impacto(mundo)
@@ -2094,22 +2130,34 @@ pub fn mejor_oferta(mundo: &Mundo, actor: Id) -> Option<Oferta> {
                         .sum();
                     let faltante = blanco
                         .hp
-                        .map(|hp| {
-                            mundo
-                                .estadisticas_de(*objetivo)
-                                .and_then(|stats| stats.hp_max)
-                                .map_or(0, |max| i64::from((max - hp).max(0)))
-                        })
+                        .map(|hp| (blanco_max - i64::from(hp)).max(0))
                         .unwrap_or(0);
-                    curacion = potencial.min(faltante);
+                    let curacion = potencial.min(faltante);
+                    vida_norm = rasgo_relativo(curacion, blanco_max);
                 }
-                utilidad.pesos.dano as i64 * dano as i64
-                    + utilidad.pesos.cercania as i64 * cercania
-                    + utilidad.pesos.vida as i64 * curacion
+                utilidad.pesos.dano as i64 * dano_norm
+                    + utilidad.pesos.cercania as i64 * cercania_norm
+                    + utilidad.pesos.vida as i64 * vida_norm
             }
             Accion::Usar { item } => {
-                let heal = mundo.items.get(item).map_or(0, |item| item.heal.max(0));
-                utilidad.pesos.vida as i64 * heal as i64
+                let heal = mundo.items.get(item).map_or(0, |item| item.heal.max(0)) as i64;
+                let actor_max = mundo
+                    .estadisticas_de(actor)
+                    .and_then(|stats| stats.hp_max)
+                    .map_or(0, i64::from);
+                let faltante = entidad
+                    .hp
+                    .map(|hp| (actor_max - i64::from(hp)).max(0))
+                    .unwrap_or(0);
+                let efectivo = heal.min(faltante);
+                let vida_norm = rasgo_relativo(efectivo, actor_max);
+                let urgencia_norm = if heal > 0 {
+                    rasgo_relativo(faltante, actor_max)
+                } else {
+                    0
+                };
+                utilidad.pesos.vida as i64 * vida_norm
+                    + utilidad.pesos.urgencia as i64 * urgencia_norm
             }
             _ => 0,
         };
@@ -7481,6 +7529,7 @@ mod tests {
                             dano: 0,
                             cercania: 0,
                             vida: 1,
+                            urgencia: 0,
                         },
                         verbo: Some("atacar".into()),
                     }),
@@ -7525,6 +7574,176 @@ mod tests {
         assert!(
             mejor_oferta(&mundo, actor).is_none(),
             "sin vida faltante la curación vale 0 y no elige ataque de apoyo"
+        );
+    }
+
+    fn mundo_lobo_utility(hp: i32) -> (Mundo, Id, Id) {
+        let plantilla = crate::ProyectilDef {
+            hereda_velocidad: 0,
+            id: "piedra".into(),
+            vel: 1024,
+            vel_inicial: None,
+            acel: 0,
+            ttl: 30,
+            danio: 25,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: Colision::Todo,
+            al_expirar: None,
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            efectos: Vec::new(),
+            rebotes: 0,
+            empuje_blanco: 0,
+        };
+        let mut mundo = Mundo::nuevo(7)
+            .con_proyectiles(vec![plantilla])
+            .con_vars_globales(vec![(
+                "hambre".into(),
+                crate::mundo::VarDef {
+                    cuenta_regresiva: false,
+                    al_cero_entidad: None,
+                    init: 1,
+                    min: Some(0),
+                    max: Some(1),
+                },
+            )]);
+        mundo.items.insert(
+            "comida".into(),
+            crate::mundo::ItemRuntime {
+                da_var: vec![("hambre".into(), -1)],
+                heal: 40,
+                tags: Vec::new(),
+                dimensiones: HashMap::new(),
+                modificadores: Vec::new(),
+                ataque: None,
+                capas: Vec::new(),
+            },
+        );
+        let lobo = mundo.engendrar_def(
+            Pos::new(512, 512),
+            (0, 0),
+            "lobo",
+            crate::Cuerpo {
+                bando: Some("azul".into()),
+                hp: Some(hp),
+                hp_max: Some(100),
+                radio: 300,
+                contenedores: HashMap::from([(
+                    "principal".to_string(),
+                    HashMap::from([("comida".to_string(), 1)]),
+                )]),
+                torretas: vec![torreta_prueba(8192)],
+                utilidad: Some(crate::mundo::Utilidad {
+                    pesos: crate::mundo::Pesos {
+                        dano: 3,
+                        cercania: 3,
+                        vida: 6,
+                        urgencia: 4,
+                    },
+                    verbo: None,
+                }),
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        let presa = mundo.engendrar_def(
+            Pos::new(512 + 2048, 512),
+            (0, 0),
+            "presa",
+            crate::Cuerpo {
+                bando: Some("rojo".into()),
+                hp: Some(100),
+                hp_max: Some(100),
+                radio: 64,
+                ..crate::Cuerpo::nuevo()
+            },
+        );
+        (mundo, lobo, presa)
+    }
+
+    #[test]
+    fn utility_rasgos_normalizados_cubren_bordes() {
+        assert_eq!(rasgo_relativo(0, 10), 0);
+        assert_eq!(rasgo_relativo(5, 10), 512);
+        assert_eq!(rasgo_relativo(4, 10), 409);
+        assert_eq!(rasgo_relativo(10, 10), 1024);
+        assert_eq!(rasgo_relativo(15, 10), 1024, "satura en 1.0");
+        assert_eq!(rasgo_relativo(-5, 10), 0);
+        assert_eq!(rasgo_relativo(5, 0), 0, "vida_max == 0 no divide");
+        assert_eq!(rasgo_cercania(0, 100), 1024);
+        assert_eq!(rasgo_cercania(50, 100), 512);
+        assert_eq!(rasgo_cercania(100, 100), 0);
+        assert_eq!(rasgo_cercania(150, 100), 0, "fuera de rango satura en 0");
+        assert_eq!(rasgo_cercania(10, 0), 0, "rango == 0 no divide");
+    }
+
+    #[test]
+    fn utility_lobo_sano_muerde_herido_come_y_vuelve_a_morder() {
+        let (mut mundo, lobo, presa) = mundo_lobo_utility(100);
+        assert!(
+            catalogo_de_actor(&mundo, lobo)
+                .iter()
+                .any(|o| matches!(o.accion, Accion::Usar { .. })),
+            "la comida sigue ofertada a vida llena; la decisión es del scoring"
+        );
+        let sano = mejor_oferta(&mundo, lobo).expect("sano tiene oferta");
+        assert!(
+            matches!(sano.accion, Accion::Atacar { objetivo, .. } if objetivo == presa),
+            "sano muerde: {sano:?}"
+        );
+
+        mundo
+            .entidades
+            .iter_mut()
+            .find(|e| e.id == lobo)
+            .expect("lobo")
+            .hp = Some(30);
+        let herido = mejor_oferta(&mundo, lobo).expect("herido tiene oferta");
+        assert!(
+            matches!(&herido.accion, Accion::Usar { item } if item == "comida"),
+            "herido come: {herido:?}"
+        );
+        let revision = mundo.revision();
+        ejecutar_oferta(&mut mundo, lobo, &herido.id, revision).expect("la comida se usa");
+        let hp = mundo
+            .entidades
+            .iter()
+            .find(|e| e.id == lobo)
+            .and_then(|e| e.hp);
+        assert_eq!(hp, Some(70), "la comida cura sin pasar de vida_max");
+
+        let vuelve = mejor_oferta(&mundo, lobo).expect("sin comida hay ataque");
+        assert!(
+            matches!(vuelve.accion, Accion::Atacar { objetivo, .. } if objetivo == presa),
+            "vuelve a morder: {vuelve:?}"
+        );
+    }
+
+    #[test]
+    fn utility_normalizado_es_determinista() {
+        let (mundo_a, lobo_a, _) = mundo_lobo_utility(30);
+        let (mundo_b, lobo_b, _) = mundo_lobo_utility(30);
+        let mut ganadores_a = Vec::new();
+        let mut ganadores_b = Vec::new();
+        for _ in 0..8 {
+            ganadores_a.push(mejor_oferta(&mundo_a, lobo_a).map(|o| o.id));
+            ganadores_b.push(mejor_oferta(&mundo_b, lobo_b).map(|o| o.id));
+        }
+        assert_eq!(
+            ganadores_a, ganadores_b,
+            "misma semilla y mismas ofertas deben dar el mismo ganador"
+        );
+        assert!(
+            ganadores_a
+                .iter()
+                .all(|id| id.as_deref() == Some("usar:comida")),
+            "el ganador repetido es estable: {ganadores_a:?}"
         );
     }
 

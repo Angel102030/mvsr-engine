@@ -1931,12 +1931,16 @@ fn armar_cuerpo(
         ensure!(
             (-100..=100).contains(&pesos.dano)
                 && (-100..=100).contains(&pesos.cercania)
-                && (-100..=100).contains(&pesos.vida),
+                && (-100..=100).contains(&pesos.vida)
+                && (-100..=100).contains(&pesos.urgencia),
             "{id_juego}: spawn '{}' `utilidad.pesos` fuera de -100..=100",
             entrada.id
         );
         ensure!(
-            pesos.dano != 0 || pesos.cercania != 0 || pesos.vida != 0,
+            pesos.dano != 0
+                || pesos.cercania != 0
+                || pesos.vida != 0
+                || pesos.urgencia != 0,
             "{id_juego}: spawn '{}' `utilidad` sin pesos (config muerta)",
             entrada.id
         );
@@ -6038,12 +6042,30 @@ mod pruebas {
         cargar(&raiz, "lab_vida_sola").expect("vida sola es un peso válido");
         std::fs::write(
             casa.join("manifest.json"),
+            manifiesto(r#"{"urgencia":1}"#),
+        )
+        .expect("escribe manifiesto");
+        cargar(&raiz, "lab_vida_sola").expect("urgencia sola es un peso válido");
+        std::fs::write(
+            casa.join("manifest.json"),
             manifiesto(r#"{"dano":1,"vida":5000}"#),
         )
         .expect("escribe manifiesto");
         let error = cargar(&raiz, "lab_vida_sola")
             .err()
             .expect("vida fuera de rango");
+        assert!(
+            format!("{error:#}").contains("fuera de -100..=100"),
+            "{error:#}"
+        );
+        std::fs::write(
+            casa.join("manifest.json"),
+            manifiesto(r#"{"urgencia":-101}"#),
+        )
+        .expect("escribe manifiesto");
+        let error = cargar(&raiz, "lab_vida_sola")
+            .err()
+            .expect("urgencia fuera de rango");
         assert!(
             format!("{error:#}").contains("fuera de -100..=100"),
             "{error:#}"
@@ -8238,6 +8260,10 @@ mod pruebas {
             "el ataque de ítem declara área/centro"
         );
         let entidad = &schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"];
+        assert!(
+            entidad["utilidad"]["properties"]["pesos"]["properties"]["urgencia"].is_object(),
+            "la utilidad declara el peso de urgencia del actor"
+        );
         assert!(
             schema["properties"]["spawn"]["properties"]["entities"]["items"]["properties"]
                 ["giro_por_velocidad"]
