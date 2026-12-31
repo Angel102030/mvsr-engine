@@ -1210,9 +1210,10 @@
                   "pesos": {
                     "type": "object",
                     "properties": {
-                      "dano": { "type": "integer", "minimum": -100, "maximum": 100 },
-                      "cercania": { "type": "integer", "minimum": -100, "maximum": 100 },
-                      "vida": { "type": "integer", "minimum": -100, "maximum": 100, "description": "Peso de la curación de un `Usar`." }
+                      "dano": { "type": "integer", "minimum": -100, "maximum": 100, "description": "Peso del daño potencial de `Atacar` normalizado contra `vida_max` del blanco (escala fija 0..1, 1024 = 1.0)." },
+                      "cercania": { "type": "integer", "minimum": -100, "maximum": 100, "description": "Peso de la cercanía de `Atacar`: `1 - distancia / alcance`, acotada a 0..1 (escala fija 1024 = 1.0)." },
+                      "vida": { "type": "integer", "minimum": -100, "maximum": 100, "description": "Peso de la curación efectiva de `Usar` o de `Atacar` de apoyo, limitada a la vida faltante del receptor y normalizada contra su `vida_max` (escala fija 0..1, 1024 = 1.0)." },
+                      "urgencia": { "type": "integer", "minimum": -100, "maximum": 100, "description": "Peso de la vida faltante del actor `1 - hp / hp_max` en `Usar` de curación propia (escala fija 0..1, 1024 = 1.0); 0 en el resto." }
                     }
                   },
                   "verbo": { "type": "string" }
