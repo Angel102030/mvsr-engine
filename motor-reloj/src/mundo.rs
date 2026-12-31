@@ -3731,8 +3731,9 @@ pub struct Mundo {
     stats_presupuesto: std::cell::Cell<u64>,
     /// Tablas de paso por dominios para el BFS de campos: dependen
     /// solo del terreno (tiles + casillas), no de los anclados, así
-    /// que sobreviven a la época de anclados y solo se limpian con
-    /// el terreno (como `campos_flujo`). RefCell porque
+    /// que sobreviven a la época de anclados. `invalidar_celda` las
+    /// parchea en sitio en la celda cambiada; `invalidar_campos` las
+    /// vacía como fallback de carga/cambio masivo. RefCell porque
     /// `construir_campo` recibe `&self`.
     pasa_tablas: std::cell::RefCell<FastMap<u64, TablaPaso>>,
     /// Profundidad viva de `aplicar_area_bando` en esta pila:

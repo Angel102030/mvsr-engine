@@ -25860,3 +25860,56 @@ fn exposicion_pasajeros_vehiculo_inmortal_si_replica() {
         "un vehículo con hp: None sí replica exposición a sus pasajeros"
     );
 }
+
+#[test]
+fn invalidar_celda_paridad_con_anclados_y_radio_grande() {
+    let mut inc = mundo_d1();
+    inc.engendrar_def(
+        Pos::centro_celda(20, 20),
+        (0, 0),
+        "ancla_d1",
+        Cuerpo {
+            anclado: true,
+            radio: 600,
+            hp: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    calentar_nav_d1(&mut inc);
+    assert!(
+        inc.pasa_disco.borrow().keys().any(|(_, radio)| *radio > 512),
+        "la paridad con anclas cubre disco de radio > 512"
+    );
+    assert!(
+        inc.bordes_conectados.borrow().keys().any(|clave| clave.7),
+        "hay entradas de bordes con anclados presentes"
+    );
+    let mut full = inc.clone();
+
+    inc.set_tile_en(4, 9, 0, 5).expect("set_tile incremental");
+    full.set_tile_en(4, 9, 0, 5).expect("set_tile full");
+    full.invalidar_campos();
+    calentar_nav_d1(&mut inc);
+    calentar_nav_d1(&mut full);
+
+    assert_eq!(*inc.pasa_tablas.borrow(), *full.pasa_tablas.borrow());
+    assert_eq!(*inc.bloques_pasa.borrow(), *full.bloques_pasa.borrow());
+    assert_eq!(*inc.vistas_tabla.borrow(), *full.vistas_tabla.borrow());
+    assert_eq!(*inc.pasa_disco.borrow(), *full.pasa_disco.borrow());
+    assert_eq!(*inc.campos_bloque.borrow(), *full.campos_bloque.borrow());
+    {
+        let inc_bordes = inc.bordes_conectados.borrow();
+        let full_bordes = full.bordes_conectados.borrow();
+        assert!(inc_bordes.len() >= full_bordes.len());
+        for (clave, valor) in full_bordes.iter() {
+            assert_eq!(
+                inc_bordes.get(clave),
+                Some(valor),
+                "bordes_conectados con anclas: {clave:?}"
+            );
+        }
+    }
+    let huella_inc = huella_rutas_d1(&mut inc);
+    let huella_full = huella_rutas_d1(&mut full);
+    assert_eq!(huella_inc, huella_full, "rutas y líneas con anclas");
+}

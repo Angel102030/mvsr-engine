@@ -1976,10 +1976,11 @@ impl Mundo {
     /// la compuerta usa 4 (~144 MB). Cambiar el tope no cambia
     /// decisiones: el contenido del campo por llave es idéntico,
     /// solo cambia hit/miss.
-    /// El cambio de terreno invalida todo (`set_tile_en` y la
-    /// transición `al_cero` limpian); los anclados cuentan como
-    /// terreno al construir y su nacimiento/muerte/movimiento
-    /// sube la época de la llave.
+    /// Un cambio local de terreno (`invalidar_celda`, usado por
+    /// `set_tile_en` y la transición `al_cero`) limpia solo estos
+    /// campos de flujo; los anclados cuentan como terreno al construir
+    /// y su nacimiento/muerte/movimiento sube la época de la llave.
+    /// `invalidar_campos` sigue vaciando todo como fallback.
     // Ya nadie siembra el campo fino desde el steering ni desde la
     // ingesta de MoverA (grueso en ambos); queda para quien pide el
     // campo exacto a proposito (`campo_hacia` y tests de escala).
