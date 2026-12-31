@@ -410,7 +410,7 @@ impl Mundo {
                 dominios,
                 hasta_celda.0,
                 hasta_celda.1,
-                self.campos_epoch,
+                self.anclas_epoch,
                 radio,
             );
             if let Some(campo) = self.campos_flujo.get(&clave)
@@ -650,7 +650,7 @@ impl Mundo {
             hasta.celda().1.div_euclid(b_seg),
             dominios,
             radio,
-            self.campos_epoch,
+            self.anclas_epoch,
         );
         {
             let cache = self.segmentos_camino.borrow();
@@ -1565,6 +1565,401 @@ impl Mundo {
         self.segmentos_camino_bytes.set(0);
     }
 
+    /// Invalida las cachés dependientes de anclados y sube la época
+    /// pública e interna. Un movimiento/nacimiento/muerte de anclado
+    /// sigue invalidando perezosamente por clave, como antes.
+    pub(super) fn invalidar_anclados(&mut self) {
+        self.campos_epoch = self.campos_epoch.wrapping_add(1);
+        self.anclas_epoch = self.anclas_epoch.wrapping_add(1);
+    }
+
+    /// Invalida una sola celda tras cambiar su terreno. Actualiza las
+    /// cachés densas en el punto afectado y deja las derivadas de
+    /// bloques/campos en invalidación acotada y perezosa; nunca barre
+    /// el mapa entero. Sube `campos_epoch` para consumidores externos.
+    pub(crate) fn invalidar_celda(&mut self, x: i32, y: i32) {
+        self.campos_epoch = self.campos_epoch.wrapping_add(1);
+        self.campos_flujo.clear();
+        self.campos_orden.clear();
+        let Some(mapa) = self.mapa.as_ref() else {
+            return;
+        };
+        let (ancho, alto) = (mapa.ancho(), mapa.alto());
+        if x < 0 || y < 0 || x >= ancho || y >= alto {
+            return;
+        }
+        let total = (ancho.max(0) * alto.max(0)) as usize;
+        self.actualizar_pasa_tablas_celda(x, y, mapa, total);
+        self.actualizar_pasa_disco_celda(x, y, ancho, alto, total);
+        self.actualizar_bloques_pasa_celda(x, y, ancho, alto, total);
+        self.actualizar_vistas_tabla_celda(x, y, mapa, ancho, alto);
+        self.invalidar_bordes_celda(x, y);
+        // Los campos por bloque y los segmentos locales son derivados
+        // perezosos: se vacían y se reconstruyen solo si se piden.
+        self.campos_bloque.borrow_mut().clear();
+        self.campos_bloque_orden.borrow_mut().clear();
+        self.campos_bloque_bytes.set(0);
+        self.segmentos_camino.borrow_mut().clear();
+        self.segmentos_camino_orden.borrow_mut().clear();
+        self.segmentos_camino_bytes.set(0);
+        self.invalidar_campos_locales_celda(x, y, ancho, alto);
+    }
+
+    fn actualizar_pasa_tablas_celda(&self, x: i32, y: i32, mapa: &Mapa, total: usize) {
+        if total == 0 {
+            return;
+        }
+        let ancho = mapa.ancho();
+        let alto = mapa.alto();
+        let fila = y as usize * ancho as usize;
+        let indice = fila + x as usize;
+        let terreno = Terreno {
+            mapa: Some(mapa),
+            casillas: &self.casillas,
+            tile_pasa: &self.tile_pasa,
+            tile_vista: &self.tile_vista,
+            pasa_densa: None,
+        };
+        let id_eff = terreno.tile_en_cima(mapa, x, y);
+        let palabras = (ancho as usize).div_ceil(64);
+        let cima = mapa.estratos().saturating_sub(1);
+        let mut cache = self.pasa_tablas.borrow_mut();
+        for (dominios, tabla) in cache.iter_mut() {
+            if tabla.pasa.len() != total {
+                continue;
+            }
+            let pasa = terreno.pasa(*dominios, x, y);
+            tabla.pasa[indice] = pasa;
+            if tabla.costos.len() == total {
+                tabla.costos[indice] = if pasa {
+                    let id = id_eff.unwrap_or_else(|| {
+                        mapa.tile_id_en_entrada_por_indice(cima, indice)
+                    });
+                    self.costo_tile(id, *dominios).max(1)
+                } else {
+                    0
+                };
+            }
+            if tabla.clara.len() != alto as usize * palabras {
+                continue;
+            }
+            let x0 = (x - 1).max(0);
+            let x1 = (x + 1).min(ancho - 1);
+            let y0 = (y - 1).max(0);
+            let y1 = (y + 1).min(alto - 1);
+            for cy in y0..=y1 {
+                for cx in x0..=x1 {
+                    let mut clara = true;
+                    'ventana: for dy in -1..=1 {
+                        let ny = cy + dy;
+                        if ny < 0 || ny >= alto {
+                            continue;
+                        }
+                        for dx in -1..=1 {
+                            let nx = cx + dx;
+                            if nx < 0 || nx >= ancho {
+                                continue;
+                            }
+                            if !tabla.pasa[ny as usize * ancho as usize + nx as usize] {
+                                clara = false;
+                                break 'ventana;
+                            }
+                        }
+                    }
+                    let word = cy as usize * palabras + (cx as usize >> 6);
+                    let bit = 1u64 << ((cx as usize) & 63);
+                    if clara {
+                        tabla.clara[word] |= bit;
+                    } else {
+                        tabla.clara[word] &= !bit;
+                    }
+                }
+            }
+        }
+    }
+
+    fn actualizar_pasa_disco_celda(
+        &self,
+        x: i32,
+        y: i32,
+        ancho: i32,
+        alto: i32,
+        total: usize,
+    ) {
+        if total == 0 || self.pasa_disco.borrow().is_empty() {
+            return;
+        }
+        let pasos = self.pasa_tablas.borrow();
+        let mut discos = self.pasa_disco.borrow_mut();
+        for ((dominios, radio), mascara) in discos.iter_mut() {
+            if *radio <= 512 || mascara.len() != total {
+                continue;
+            }
+            let Some(tabla) = pasos.get(dominios) else {
+                continue;
+            };
+            if tabla.pasa.len() != total {
+                continue;
+            }
+            // Un cambio en (x,y) solo puede alterar los discos cuyo
+            // centro cae a distancia de radio del rectángulo de (x,y).
+            let span = radio.div_euclid(1024) + 2;
+            let x0 = (x - span).max(0);
+            let x1 = (x + span).min(ancho - 1);
+            let y0 = (y - span).max(0);
+            let y1 = (y + span).min(alto - 1);
+            for cy in y0..=y1 {
+                for cx in x0..=x1 {
+                    let idx = (cy * ancho + cx) as usize;
+                    mascara[idx] =
+                        Self::disco_ok_en(&tabla.pasa, ancho, alto, *radio, cx, cy);
+                }
+            }
+        }
+    }
+
+    fn actualizar_bloques_pasa_celda(
+        &self,
+        x: i32,
+        y: i32,
+        ancho: i32,
+        alto: i32,
+        total: usize,
+    ) {
+        if total == 0 || self.bloques_pasa.borrow().is_empty() {
+            return;
+        }
+        let b = Self::BLOQUE_NAV;
+        let bw = if ancho > 0 { (ancho + b - 1) / b } else { 0 };
+        let bh = if alto > 0 { (alto + b - 1) / b } else { 0 };
+        if bw == 0 || bh == 0 {
+            return;
+        }
+        let cima = self.mapa.as_ref().and_then(|m| m.plano_cima());
+        let pasos = self.pasa_tablas.borrow();
+        let discos = self.pasa_disco.borrow();
+        let mut cache = self.bloques_pasa.borrow_mut();
+        let epoch = self.anclas_epoch;
+        for ((dominios, radio_clave, epoca), (tabla, costos)) in cache.iter_mut() {
+            if *epoca != epoch
+                || tabla.len() != (bw * bh) as usize
+                || costos.len() != tabla.len()
+            {
+                continue;
+            }
+            let Some(tabla_paso) = pasos.get(dominios) else {
+                continue;
+            };
+            if tabla_paso.pasa.len() != total {
+                continue;
+            }
+            let disco_ok = if *radio_clave > 512 {
+                discos
+                    .get(&(*dominios, *radio_clave))
+                    .map(|m| m.as_slice())
+            } else {
+                None
+            };
+            // Un disco de radio > 512 puede cambiar en celdas vecinas
+            // dentro del radio, no solo en el bloque de la celda. Se
+            // recalcula exactamente el rectángulo de bloques que contiene
+            // esas celdas; para radio <= 512 basta el bloque contiene.
+            let span = if *radio_clave > 512 {
+                (*radio_clave).div_euclid(1024) + 2
+            } else {
+                0
+            };
+            let bx0 = (x - span).div_euclid(b).clamp(0, bw - 1);
+            let bx1 = (x + span).div_euclid(b).clamp(0, bw - 1);
+            let by0 = (y - span).div_euclid(b).clamp(0, bh - 1);
+            let by1 = (y + span).div_euclid(b).clamp(0, bh - 1);
+            for by in by0..=by1 {
+                for bx in bx0..=bx1 {
+                    let x0 = (bx * b).max(0);
+                    let x1 = ((bx + 1) * b).min(ancho);
+                    let y0 = (by * b).max(0);
+                    let y1 = ((by + 1) * b).min(alto);
+                    let mut pasa_bloque = false;
+                    let mut suma: u64 = 0;
+                    let mut cuenta: u64 = 0;
+                    for cy in y0..y1 {
+                        let fila = cy as usize * ancho as usize;
+                        for cx in x0..x1 {
+                            let idx_celda = fila + cx as usize;
+                            if !tabla_paso.pasa[idx_celda]
+                                || disco_ok.is_some_and(|mask| !mask[idx_celda])
+                            {
+                                continue;
+                            }
+                            pasa_bloque = true;
+                            let costo = if tabla_paso.costos.len() == total {
+                                tabla_paso.costos[idx_celda]
+                            } else {
+                                cima
+                                    .and_then(|ids| ids.get(idx_celda).copied())
+                                    .map(|id| self.costo_tile(id, *dominios))
+                                    .unwrap_or(1024)
+                            };
+                            suma += costo as u64;
+                            cuenta += 1;
+                        }
+                    }
+                    let idx_bloque = (by * bw + bx) as usize;
+                    tabla[idx_bloque] = pasa_bloque;
+                    costos[idx_bloque] = suma
+                        .checked_div(cuenta)
+                        .map(|media| ((media * b as u64).min(u32::MAX as u64)) as u32)
+                        .unwrap_or(u32::MAX);
+                }
+            }
+        }
+    }
+
+    fn actualizar_vistas_tabla_celda(
+        &self,
+        x: i32,
+        y: i32,
+        mapa: &Mapa,
+        ancho: i32,
+        alto: i32,
+    ) {
+        if ancho <= 0 || alto <= 0 || self.vistas_tabla.borrow().is_empty() {
+            return;
+        }
+        let palabras = (ancho as usize).div_ceil(64);
+        let total_palabras = alto as usize * palabras;
+        let terreno = Terreno {
+            mapa: Some(mapa),
+            casillas: &self.casillas,
+            tile_pasa: &self.tile_pasa,
+            tile_vista: &self.tile_vista,
+            pasa_densa: None,
+        };
+        let word = y as usize * palabras + (x as usize >> 6);
+        let bit = 1u64 << ((x as usize) & 63);
+        let mut cache = self.vistas_tabla.borrow_mut();
+        for ((vista, fisico), tabla) in cache.iter_mut() {
+            if tabla.len() != total_palabras {
+                continue;
+            }
+            let visible =
+                terreno.ve(*vista, x, y) && (!*fisico || !mapa.es_solida(x, y));
+            if visible {
+                tabla[word] |= bit;
+            } else {
+                tabla[word] &= !bit;
+            }
+        }
+    }
+
+    fn invalidar_bordes_celda(&self, x: i32, y: i32) {
+        let b = Self::BLOQUE_NAV;
+        let bx = x.div_euclid(b);
+        let by = y.div_euclid(b);
+        let epoch = self.anclas_epoch;
+        {
+            let mut cache = self.bordes_conectados.borrow_mut();
+            cache.retain(|clave, _| {
+                let (b1x, b1y, b2x, b2y, _dominios, epoca, radio, _anclados) = *clave;
+                if epoca != epoch {
+                    return false;
+                }
+                let span = if radio <= 512 {
+                    0
+                } else {
+                    let cell_span = radio.div_euclid(1024) + 2;
+                    (cell_span + 15).div_euclid(16) + 1
+                };
+                let cerca_1 = (b1x - bx).abs().max((b1y - by).abs()) <= span;
+                let cerca_2 = (b2x - bx).abs().max((b2y - by).abs()) <= span;
+                !(cerca_1 || cerca_2)
+            });
+        }
+        // La caché densa es un derivado de `bordes_conectados`: se
+        // invalidan solo las aristas cuyo extremo pudo cambiar, no todo
+        // el mapa de bloques. Las aristas afectadas se recomputan en la
+        // próxima consulta; las sanas siguen siendo válidas.
+        {
+            let mut cache = self.borde_denso.borrow_mut();
+            for slot in cache.slots.iter_mut() {
+                let Some((_dominios, epoca, radio, _anclados)) = slot.ctx else {
+                    continue;
+                };
+                if epoca != epoch || slot.bw <= 0 || slot.bh <= 0 {
+                    continue;
+                }
+                let span = if radio <= 512 {
+                    0
+                } else {
+                    let cell_span = radio.div_euclid(1024) + 2;
+                    (cell_span + 15).div_euclid(16) + 1
+                };
+                let afectado = |cx: i32, cy: i32| {
+                    (cx - bx).abs().max((cy - by).abs()) <= span
+                };
+                let x0 = (bx - span - 1).max(0);
+                let x1 = (bx + span + 1).min(slot.bw - 1);
+                let y0 = (by - span - 1).max(0);
+                let y1 = (by + span + 1).min(slot.bh - 1);
+                for cy in y0..=y1 {
+                    for cx in x0..=x1 {
+                        let base = (cy as usize * slot.bw as usize + cx as usize) * 4;
+                        for (dir, (ddx, ddy)) in
+                            [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().enumerate()
+                        {
+                            let b2x = cx + ddx;
+                            let b2y = cy + ddy;
+                            let b2_valido = b2x >= 0
+                                && b2y >= 0
+                                && b2x < slot.bw
+                                && b2y < slot.bh;
+                            if afectado(cx, cy) || (b2_valido && afectado(b2x, b2y)) {
+                                slot.celdas[base + dir] = (0, 0);
+                                slot.ok[base + dir] = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn invalidar_campos_locales_celda(&self, x: i32, y: i32, ancho: i32, alto: i32) {
+        let epoch = self.anclas_epoch;
+        let mut liberados = 0usize;
+        let mut removidas = false;
+        {
+            let mut cache = self.campos_locales.borrow_mut();
+            cache.retain(|clave, valor| {
+                let (ox, oy, dist) = valor;
+                if clave.3 != epoch {
+                    liberados += dist.len() * 4;
+                    removidas = true;
+                    return false;
+                }
+                let w = ((*ox + 48).min(ancho) - *ox).max(0);
+                let h = ((*oy + 48).min(alto) - *oy).max(0);
+                let afectada =
+                    x >= *ox && x < *ox + w && y >= *oy && y < *oy + h;
+                if afectada {
+                    liberados += dist.len() * 4;
+                    removidas = true;
+                }
+                !afectada
+            });
+        }
+        if removidas {
+            self.campos_locales_bytes.set(
+                self.campos_locales_bytes
+                    .get()
+                    .saturating_sub(liberados),
+            );
+            let cache = self.campos_locales.borrow();
+            let mut orden = self.campos_locales_orden.borrow_mut();
+            orden.retain(|clave| cache.contains_key(clave));
+        }
+    }
+
     /// Campo de flujo hacia `hasta`: distancias BFS desde
     /// el destino, por (dominios, celda). Se construye una vez y lo
     /// comparten todos los agentes que van al mismo sitio; los campos
@@ -1581,17 +1976,18 @@ impl Mundo {
     /// la compuerta usa 4 (~144 MB). Cambiar el tope no cambia
     /// decisiones: el contenido del campo por llave es idéntico,
     /// solo cambia hit/miss.
-    /// El cambio de terreno invalida todo (`set_tile_en` y la
-    /// transición `al_cero` limpian); los anclados cuentan como
-    /// terreno al construir y su nacimiento/muerte/movimiento
-    /// sube la época de la llave.
+    /// Un cambio local de terreno (`invalidar_celda`, usado por
+    /// `set_tile_en` y la transición `al_cero`) limpia solo estos
+    /// campos de flujo; los anclados cuentan como terreno al construir
+    /// y su nacimiento/muerte/movimiento sube la época de la llave.
+    /// `invalidar_campos` sigue vaciando todo como fallback.
     // Ya nadie siembra el campo fino desde el steering ni desde la
     // ingesta de MoverA (grueso en ambos); queda para quien pide el
     // campo exacto a proposito (`campo_hacia` y tests de escala).
 
     #[allow(dead_code)]
     pub(super) fn campo_flujo(&mut self, dominios: u64, hasta: (i32, i32), radio: i32) -> &Vec<u32> {
-        let clave = (dominios, hasta.0, hasta.1, self.campos_epoch, radio);
+        let clave = (dominios, hasta.0, hasta.1, self.anclas_epoch, radio);
         if !self.campos_flujo.contains_key(&clave) {
             let campo = self.construir_campo(dominios, hasta, radio);
             self.campos_flujo.insert(clave, campo);
@@ -2511,7 +2907,7 @@ impl Mundo {
         // Para radio <= 512 el disco no restringe ninguna celda: la
         // tabla es idéntica para todos esos radios y comparte caché.
         let radio_clave = if radio <= 512 { 0 } else { radio };
-        let clave = (dominios, radio_clave, self.campos_epoch);
+        let clave = (dominios, radio_clave, self.anclas_epoch);
         if let Some(t) = self.bloques_pasa.borrow().get(&clave) {
             return t.clone();
         }
@@ -2757,7 +3153,7 @@ impl Mundo {
         if bo == bd {
             return None;
         }
-        let clave = (dominios, bd.0, bd.1, self.campos_epoch, radio);
+        let clave = (dominios, bd.0, bd.1, self.anclas_epoch, radio);
         let portal: Option<(i32, i32)> = {
             let cache = self.campos_bloque.borrow();
             match cache.get(&clave) {
@@ -2825,7 +3221,7 @@ impl Mundo {
                 let inicio = (bd.1 as usize + 1) * stride + (bd.0 as usize + 1);
                 dist[inicio] = 0;
                 cola.push(std::cmp::Reverse(inicio as u64));
-                let ctx4 = (dominios, self.campos_epoch, radio, anclados.is_some());
+                let ctx4 = (dominios, self.anclas_epoch, radio, anclados.is_some());
                 let mut denso = Some(self.borde_denso.borrow());
                 let mut slot_idx = denso
                     .as_ref()
@@ -2969,6 +3365,34 @@ impl Mundo {
         )
     }
 
+    /// Celda de entrada en `b2` desde `b1` para un borde horizontal o
+    /// vertical y una máscara de filas/columnas válidas.
+    fn portal_desde_mascara(
+        mascara: u32,
+        b1: (i32, i32),
+        b2: (i32, i32),
+        centro_a: i32,
+    ) -> Option<(i32, i32)> {
+        if mascara == 0 {
+            return None;
+        }
+        let b = Self::BLOQUE_NAV;
+        let (dx, dy) = (b2.0 - b1.0, b2.1 - b1.1);
+        let a = Self::ORDEN_BORDE[centro_a as usize]
+            .iter()
+            .copied()
+            .find(|&a| mascara & (1u32 << a) != 0)? as i32;
+        Some(if dx == 1 {
+            (b2.0 * b, b2.1 * b + a)
+        } else if dx == -1 {
+            (b2.0 * b + b - 1, b2.1 * b + a)
+        } else if dy == 1 {
+            (b2.0 * b + a, b2.1 * b)
+        } else {
+            (b2.0 * b + a, b2.1 * b + b - 1)
+        })
+    }
+
     /// Celda de entrada en `b2` desde `b1`: par de celdas pasables
     /// adyacentes sobre el borde compartido, la mas cercana a
     /// `cerca_de`. Cacheado por (bloques, dominios, epoca).
@@ -2990,7 +3414,12 @@ impl Mundo {
             (0, -1) => 3,
             _ => return None,
         };
-        let ctx = (dominios, self.campos_epoch, radio, anclados.is_some());
+        let centro_a = if dx != 0 {
+            (cerca_de.1 - b1.1 * b).clamp(0, b - 1)
+        } else {
+            (cerca_de.0 - b1.0 * b).clamp(0, b - 1)
+        };
+        let ctx = (dominios, self.anclas_epoch, radio, anclados.is_some());
         let mut generacion = None;
         {
             let mut cache = self.borde_denso.borrow_mut();
@@ -3030,12 +3459,13 @@ impl Mundo {
             if b1.0 >= 0 && b1.1 >= 0 && b1.0 < denso.bw && b1.1 < denso.bh {
                 let idx = (b1.1 as usize * denso.bw as usize + b1.0 as usize) * 4 + dir;
                 let (marca, valor) = denso.celdas[idx];
-                if marca == denso.generacion {
-                    return if valor == BORDE_SIN_PORTAL {
-                        None
-                    } else {
-                        Some(((valor >> 32) as u32 as i32, valor as u32 as i32))
-                    };
+                if marca == denso.generacion && denso.ok[idx] != 0 {
+                    return Self::portal_desde_mascara(
+                        valor as u32,
+                        b1,
+                        b2,
+                        centro_a,
+                    );
                 }
                 generacion = Some((idx, denso.generacion));
             }
@@ -3051,25 +3481,19 @@ impl Mundo {
             b2.0,
             b2.1,
             dominios,
-            self.campos_epoch,
+            self.anclas_epoch,
             radio,
             anclados.is_some(),
         );
-        // Cualquier portal cacheado es real; la celda mas cercana a
-        // este agente es solo una optimizacion de paso.
-        if let Some(celda) = self.bordes_conectados.borrow().get(&clave).copied() {
+        if let Some(&mascara) = self.bordes_conectados.borrow().get(&clave) {
             if let Some((idx, marca)) = generacion {
                 let mut cache = self.borde_denso.borrow_mut();
                 if let Some(denso) = cache.slots.iter_mut().find(|s| s.ctx == Some(ctx)) {
-                    let valor = match celda {
-                        Some((x, y)) => ((x as u32 as u64) << 32) | (y as u32 as u64),
-                        None => BORDE_SIN_PORTAL,
-                    };
-                    denso.celdas[idx] = (marca, valor);
-                    denso.ok[idx] = if valor == BORDE_SIN_PORTAL { 1 } else { 2 };
+                    denso.celdas[idx] = (marca, mascara as u64);
+                    denso.ok[idx] = if mascara == 0 { 1 } else { 2 };
                 }
             }
-            return celda;
+            return Self::portal_desde_mascara(mascara, b1, b2, centro_a);
         }
         self.asegurar_pasa_tabla(dominios, ancho, alto);
         self.asegurar_pasa_disco(dominios, ancho, alto, radio);
@@ -3089,26 +3513,20 @@ impl Mundo {
             if pasa.get(idx).copied() != Some(true) {
                 return false;
             }
-            if let Some(mask) = disco_ok {
-                if mask.get(idx).copied() != Some(true) {
-                    return false;
-                }
+            if let Some(mask) = disco_ok
+                && mask.get(idx).copied() != Some(true)
+            {
+                return false;
             }
-            if let Some(anclados) = anclados {
-                if !anclados.celda_libre_en(c.0, c.1, radio) {
-                    return false;
-                }
+            if let Some(anclados) = anclados
+                && !anclados.celda_libre_en(c.0, c.1, radio)
+            {
+                return false;
             }
             true
         };
-        let centro_a = if dx != 0 {
-            (cerca_de.1 - b1.1 * b).clamp(0, b - 1)
-        } else {
-            (cerca_de.0 - b1.0 * b).clamp(0, b - 1)
-        };
-        let mut elegido = None;
-        for &a in &Self::ORDEN_BORDE[centro_a as usize] {
-            let a = a as i32;
+        let mut mascara = 0u32;
+        for a in 0..b {
             let (ca, cb) = if dx == 1 {
                 ((b1.0 * b + b - 1, b1.1 * b + a), (b2.0 * b, b2.1 * b + a))
             } else if dx == -1 {
@@ -3124,42 +3542,41 @@ impl Mundo {
                 continue;
             }
             if portal_libre(ca) && portal_libre(cb) {
-                elegido = Some((ca, cb));
-                break;
+                mascara |= 1u32 << a as u32;
             }
         }
-        // El par de celdas es el mismo visto desde el vecino y el orden
-        // de candidatos coincide (mismo eje y mismo centro), así que la
-        // consulta inversa devuelve `ca`; se guarda ya para no repetir
-        // el barrido en el Dijkstra, que pregunta ambos sentidos.
-        let celda = elegido.map(|(_, cb)| cb);
-        let celda_rev = elegido.map(|(ca, _)| ca);
+        let celda = Self::portal_desde_mascara(mascara, b1, b2, centro_a);
+        let clave_rev = (
+            b2.0,
+            b2.1,
+            b1.0,
+            b1.1,
+            dominios,
+            self.anclas_epoch,
+            radio,
+            anclados.is_some(),
+        );
         {
             let mut cache = self.bordes_conectados.borrow_mut();
             if cache.len() > 200_000 {
                 cache.clear();
                 *self.borde_denso.borrow_mut() = BordeDensoCache::default();
             }
-            cache.insert(clave, celda);
+            cache.insert(clave, mascara);
+            cache.insert(clave_rev, mascara);
         }
         if let Some((idx, marca)) = generacion {
             let mut cache = self.borde_denso.borrow_mut();
             if let Some(denso) = cache.slots.iter_mut().find(|s| s.ctx == Some(ctx)) {
-                let valor = match celda {
-                    Some((x, y)) => ((x as u32 as u64) << 32) | (y as u32 as u64),
-                    None => BORDE_SIN_PORTAL,
-                };
+                let valor = mascara as u64;
+                let ok = if mascara == 0 { 1 } else { 2 };
                 denso.celdas[idx] = (marca, valor);
-                denso.ok[idx] = if valor == BORDE_SIN_PORTAL { 1 } else { 2 };
+                denso.ok[idx] = ok;
                 if b2.0 >= 0 && b2.1 >= 0 && b2.0 < denso.bw && b2.1 < denso.bh {
                     let idx_rev = (b2.1 as usize * denso.bw as usize + b2.0 as usize) * 4
                         + (dir ^ 1);
-                    let valor_rev = match celda_rev {
-                        Some((x, y)) => ((x as u32 as u64) << 32) | (y as u32 as u64),
-                        None => BORDE_SIN_PORTAL,
-                    };
-                    denso.celdas[idx_rev] = (marca, valor_rev);
-                    denso.ok[idx_rev] = if valor_rev == BORDE_SIN_PORTAL { 1 } else { 2 };
+                    denso.celdas[idx_rev] = (marca, valor);
+                    denso.ok[idx_rev] = ok;
                 }
             }
         }
@@ -3186,7 +3603,7 @@ impl Mundo {
         }
         let b = Self::BLOQUE_NAV;
         let dc = hasta.celda();
-        let clave = (dominios, dc.0, dc.1, self.campos_epoch, radio);
+        let clave = (dominios, dc.0, dc.1, self.anclas_epoch, radio);
         let hay_anclados = !anclados.esta_vacio();
         let burbujas_origen: Vec<usize> = if hay_anclados {
             anclados.burbujas_en_punto(desde, radio)
@@ -3349,7 +3766,7 @@ impl Mundo {
                 )
                 .unwrap_or(hasta);
         }
-        let clave_campo = (dominios, bd.0, bd.1, self.campos_epoch, radio);
+        let clave_campo = (dominios, bd.0, bd.1, self.anclas_epoch, radio);
         let en_cache = self.campos_bloque.borrow().contains_key(&clave_campo);
         if en_cache {
             if let Some(paso) =

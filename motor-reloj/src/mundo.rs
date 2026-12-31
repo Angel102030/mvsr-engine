@@ -3672,6 +3672,10 @@ pub struct Mundo {
     campos_flujo: FastMap<(u64, i32, i32, u64, i32), Vec<u32>>,
     campos_orden: VecDeque<(u64, i32, i32, u64, i32)>,
     campos_epoch: u64,
+    /// Época interna de anclados para las cachés de navegación que
+    /// dependen de ellos. Los cambios locales de terreno no la suben:
+    /// parchean/invalidan esas cachés por celda o bloque.
+    anclas_epoch: u64,
     /// Contadores de medición de navegación (L0/L1 de escala):
     /// construcciones de campo, llamadas a `destino_navegable` y
     /// aciertos/fallos de recta. Solo lectura para diagnóstico;
@@ -3694,10 +3698,12 @@ pub struct Mundo {
     /// Tabla densa de visibilidad por (máscara vista, física): bits por
     /// celda, construida una vez y reutilizada por cada LOS del tick.
     vistas_tabla: std::cell::RefCell<FastMap<(u64, bool), Vec<u64>>>,
-    /// Bordes entre bloques con al menos un par de celdas pasables
-    /// adyacentes (portal real): sin esto el grafo grueso cruza muros.
+    /// Bordes entre bloques: máscara de filas/columnas del borde con un
+    /// par de celdas pasables adyacentes (portal real). La máscara es
+    /// independiente de `cerca_de`, así que un acierto de caché elige
+    /// siempre el mismo portal que un recálculo fresco.
     bordes_conectados: std::cell::RefCell<
-        FastMap<(i32, i32, i32, i32, u64, u64, i32, bool), Option<(i32, i32)>>,
+        FastMap<(i32, i32, i32, i32, u64, u64, i32, bool), u32>,
     >,
     borde_denso: std::cell::RefCell<BordeDensoCache>,
     /// Máscara por (dominios, radio) de celdas cuyo disco de radio
@@ -3725,8 +3731,9 @@ pub struct Mundo {
     stats_presupuesto: std::cell::Cell<u64>,
     /// Tablas de paso por dominios para el BFS de campos: dependen
     /// solo del terreno (tiles + casillas), no de los anclados, así
-    /// que sobreviven a la época de anclados y solo se limpian con
-    /// el terreno (como `campos_flujo`). RefCell porque
+    /// que sobreviven a la época de anclados. `invalidar_celda` las
+    /// parchea en sitio en la celda cambiada; `invalidar_campos` las
+    /// vacía como fallback de carga/cambio masivo. RefCell porque
     /// `construir_campo` recibe `&self`.
     pasa_tablas: std::cell::RefCell<FastMap<u64, TablaPaso>>,
     /// Profundidad viva de `aplicar_area_bando` en esta pila:
@@ -4116,6 +4123,7 @@ struct BordeDenso {
     generacion: u64,
     bw: i32,
     bh: i32,
+    /// `(generación, máscara de portales válidos del borde)`.
     celdas: Vec<(u64, u64)>,
     /// Estado por arista para el Dijkstra: 0 desconocido, 1 sin portal,
     /// 2 con portal. Evita cargar el par `(marca, valor)` en cada vecino.
@@ -4141,8 +4149,6 @@ impl Default for BordeDensoCache {
 impl BordeDensoCache {
     const MAX_SLOTS: usize = 4;
 }
-
-const BORDE_SIN_PORTAL: u64 = u64::MAX;
 
 /// Ids de tile `u16` completos: `tile_pasa` se indexa por id crudo en
 /// el llenado caliente de la tabla de paso sin comprobación de rango.
@@ -4621,6 +4627,7 @@ impl Mundo {
             campos_flujo: FastMap::default(),
             campos_orden: VecDeque::new(),
             campos_epoch: 0,
+            anclas_epoch: 0,
             stats_campos: std::cell::Cell::new(0),
             stats_navegable: std::cell::Cell::new(0),
             stats_recta_llamadas: std::cell::Cell::new(0),
@@ -5541,6 +5548,7 @@ impl Mundo {
             campos_flujo: FastMap::default(),
             campos_orden: VecDeque::new(),
             campos_epoch: 0,
+            anclas_epoch: 0,
             stats_campos: std::cell::Cell::new(0),
             stats_navegable: std::cell::Cell::new(0),
             stats_recta_llamadas: std::cell::Cell::new(0),

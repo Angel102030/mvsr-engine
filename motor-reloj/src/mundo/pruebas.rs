@@ -3359,8 +3359,9 @@ fn el_paso_grueso_comparte_campo_entre_agentes() {
     let stats2 = mundo.estadisticas_navegacion();
     assert_eq!(
         paso2,
-        (Pos::centro_celda(16, 15).x, Pos::centro_celda(16, 15).y),
-        "segundo agente: rodea por el bloque del hueco (norte primero, entrada cacheada)"
+        (Pos::centro_celda(20, 15).x, Pos::centro_celda(20, 15).y),
+        "segundo agente: el portal se elige por cercanía al agente actual, \
+         no por el primer llamador; el campo grueso sí se reutiliza"
     );
     assert_eq!(stats2.4, stats1.4, "el campo grueso se reusa, no se reconstruye");
     assert_eq!(stats2.0, 0, "el steering ya no construye campos finos de mapa completo");
@@ -3681,18 +3682,31 @@ fn set_tile_invalida_bloques_pasa_y_su_contabilidad() {
     let mut mundo = Mundo::nuevo(7).con_mapa(mapa).con_tiles(tiles_de_casilla());
     let _ = mundo.tabla_bloques(0, 409);
     assert!(!mundo.bloques_pasa.borrow().is_empty(), "la tabla se cacheó");
+    let bytes_antes = mundo.bloques_pasa_bytes.get();
     assert!(
-        mundo.bloques_pasa_bytes.get() > 0
-            && !mundo.bloques_pasa_orden.borrow().is_empty(),
+        bytes_antes > 0 && !mundo.bloques_pasa_orden.borrow().is_empty(),
         "bytes y cola registran la entrada"
     );
     mundo.set_tile_en(0, 0, 0, 2).unwrap();
-    assert!(mundo.bloques_pasa.borrow().is_empty());
-    assert!(mundo.bloques_pasa_orden.borrow().is_empty());
-    assert_eq!(mundo.bloques_pasa_bytes.get(), 0);
-    // La tabla reconstruida es coherente con el tile nuevo.
-    let (pasa, _) = mundo.tabla_bloques(0, 409);
-    assert!(!pasa.is_empty());
+    assert!(
+        !mundo.bloques_pasa.borrow().is_empty(),
+        "la actualización incremental conserva la entrada viva"
+    );
+    assert_eq!(
+        mundo.bloques_pasa_bytes.get(),
+        bytes_antes,
+        "actualizar un bloque no altera la contabilidad de bytes"
+    );
+    assert_eq!(
+        mundo.bloques_pasa_orden.borrow().len(),
+        mundo.bloques_pasa.borrow().len(),
+        "la cola sigue 1:1 con la caché"
+    );
+    // La tabla incremental coincide con un rebuild completo.
+    let incremental = mundo.tabla_bloques(0, 409);
+    let mut rebuild = mundo.clone();
+    rebuild.invalidar_campos();
+    assert_eq!(incremental, rebuild.tabla_bloques(0, 409));
 }
 
 /// Parada a distancia de tiro por contenido (sin primitiva nueva):
@@ -24900,6 +24914,382 @@ fn previsualizacion_mecha_fija_ignora_blanco_oculto_tras_velo() {
     );
 }
 
+// --- D1: invalidación incremental de cachés de navegación ---
+
+fn catalogo_d1() -> TileCatalog {
+    let lento = vec![crate::item::Modificador {
+        stat: crate::item::Stat::VelMax,
+        op: crate::item::Op::Mult,
+        valor: 512,
+    }];
+    TileCatalog::from([
+        (
+            0,
+            crate::TileDef {
+                id: "piso".into(),
+                blocks: false,
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            1,
+            crate::TileDef {
+                id: "muro".into(),
+                blocks: true,
+                pasa: Some(0),
+                ve: Some(0),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            2,
+            crate::TileDef {
+                id: "puerta_a".into(),
+                blocks: false,
+                pasa: Some(0b001),
+                ve: Some(0b011),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            3,
+            crate::TileDef {
+                id: "puerta_b".into(),
+                blocks: false,
+                pasa: Some(0b010),
+                ve: Some(0b110),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            4,
+            crate::TileDef {
+                id: "lodo".into(),
+                blocks: false,
+                efecto_mods: lento,
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            5,
+            crate::TileDef {
+                id: "muro_extra".into(),
+                blocks: true,
+                pasa: Some(0),
+                ve: Some(0),
+                ..crate::TileDef::default()
+            },
+        ),
+        (
+            6,
+            crate::TileDef {
+                id: "velo".into(),
+                blocks: false,
+                ve: Some(0b001),
+                ..crate::TileDef::default()
+            },
+        ),
+    ])
+}
+
+fn mapa_d1() -> Mapa {
+    let ancho = 48;
+    let alto = 32;
+    let mut filas = Vec::with_capacity(alto);
+    for y in 0..alto {
+        let mut fila = String::with_capacity(ancho);
+        for x in 0..ancho {
+            let borde = x == 0 || y == 0 || x == ancho - 1 || y == alto - 1;
+            fila.push(if borde { '#' } else { '.' });
+        }
+        filas.push(fila);
+    }
+    let mut mapa = Mapa::desde_texto(&filas.join("\n"), "#").unwrap();
+    let mut poner = |x: i32, y: i32, id: u16, blocks: bool| {
+        assert!(mapa.reemplazar_tile_en(x, y, 0, id, blocks));
+    };
+    // Muros sobre bordes de bloques de navegación (16×16), con huecos.
+    for y in 1..=6 {
+        poner(16, y, 1, true);
+    }
+    for y in 17..=24 {
+        poner(16, y, 1, true);
+    }
+    for y in 1..=10 {
+        poner(32, y, 1, true);
+    }
+    for y in 22..=30 {
+        poner(32, y, 1, true);
+    }
+    for x in 1..=6 {
+        poner(x, 16, 1, true);
+    }
+    for x in 17..=24 {
+        poner(x, 16, 1, true);
+    }
+    for x in 33..=40 {
+        poner(x, 16, 1, true);
+    }
+    // Obstáculos interiores variados.
+    for (x, y) in [(8, 4), (8, 5), (9, 5), (24, 20), (25, 20)] {
+        poner(x, y, 5, true);
+    }
+    // Suelos lentos, velos y puertas por dominio.
+    for (x, y) in [(4, 4), (5, 4), (6, 4), (4, 5), (5, 5)] {
+        poner(x, y, 4, false);
+    }
+    for (x, y) in [(10, 8), (11, 8), (12, 8)] {
+        poner(x, y, 6, false);
+    }
+    for (x, y) in [(8, 12), (40, 4), (24, 28)] {
+        poner(x, y, 2, false);
+    }
+    for (x, y) in [(24, 12), (40, 24)] {
+        poner(x, y, 3, false);
+    }
+    mapa
+}
+
+fn mundo_d1() -> Mundo {
+    Mundo::nuevo(7)
+        .con_mapa(mapa_d1())
+        .con_tiles(catalogo_d1())
+}
+
+fn calentar_nav_d1(m: &mut Mundo) {
+    let (ancho, alto) = {
+        let mapa = m.mapa().expect("mapa D1");
+        (mapa.ancho(), mapa.alto())
+    };
+    let dominios = [0u64, 0b001, 0b010, 0b011];
+    let radios = [0, 300, 520];
+    for d in dominios {
+        m.asegurar_pasa_tabla(d, ancho, alto);
+        for radio in radios {
+            let _ = m.tabla_bloques(d, radio);
+        }
+    }
+    let rutas = [
+        ((2, 2), (45, 30)),
+        ((2, 29), (45, 2)),
+        ((2, 2), (2, 29)),
+        ((10, 10), (44, 10)),
+    ];
+    for d in [0u64, 0b001, 0b010] {
+        for radio in [300, 520] {
+            for ((sx, sy), (tx, ty)) in rutas {
+                let desde = Pos::centro_celda(sx, sy);
+                let hasta = Pos::centro_celda(tx, ty);
+                m.stats_presupuesto.set(0);
+                let _ = m.destino_navegable(desde, (hasta.x, hasta.y), d, radio);
+                m.stats_presupuesto.set(0);
+                let _ = m.camino_hacia(desde, hasta, d, radio);
+            }
+        }
+    }
+    for vista in [0b001u64, 0b010, 0b110] {
+        let _ = m.linea_de_tiro(vista, (2, 2), (45, 30));
+        let _ = m.linea_vista(vista, (45, 2), (2, 29), None);
+        let _ = m.linea_de_tiro_presupuesto(vista, None, (10, 10), (44, 10));
+    }
+}
+
+type HuellaD1 = (Vec<(Option<Vec<Pos>>, (i32, i32))>, Vec<bool>, Vec<bool>);
+
+fn huella_rutas_d1(m: &mut Mundo) -> HuellaD1 {
+    let mut rutas = Vec::new();
+    for d in [0u64, 0b001, 0b010] {
+        for radio in [300, 520] {
+            for ((sx, sy), (tx, ty)) in [
+                ((2, 2), (45, 30)),
+                ((2, 29), (45, 2)),
+                ((32, 15), (30, 15)),
+            ] {
+                let desde = Pos::centro_celda(sx, sy);
+                let hasta = Pos::centro_celda(tx, ty);
+                m.stats_presupuesto.set(0);
+                let paso = m.destino_navegable(desde, (hasta.x, hasta.y), d, radio);
+                let camino = m.camino_hacia(desde, hasta, d, radio);
+                rutas.push((camino, paso));
+            }
+        }
+    }
+    let mut vistas = Vec::new();
+    let mut tiros = Vec::new();
+    for vista in [0b001u64, 0b010, 0b110] {
+        for ((sx, sy), (tx, ty)) in [
+            ((2, 2), (45, 30)),
+            ((10, 10), (10, 8)),
+            ((40, 4), (40, 24)),
+            ((32, 15), (31, 15)),
+        ] {
+            vistas.push(m.linea_vista(vista, (sx, sy), (tx, ty), None).visible);
+            tiros.push(m.linea_de_tiro(vista, (sx, sy), (tx, ty)));
+        }
+    }
+    (rutas, vistas, tiros)
+}
+
+#[test]
+fn invalidar_celda_paridad_exacta_de_cache_y_ruta() {
+    let mut inc = mundo_d1();
+    // Un agente vivo para comparar además el digest de `paso`.
+    let agente = inc.engendrar_def(
+        Pos::centro_celda(2, 2),
+        (0, 0),
+        "agente_d1",
+        Cuerpo {
+            hp: Some(10),
+            vel_max: 1024,
+            ..Cuerpo::nuevo()
+        },
+    );
+    calentar_nav_d1(&mut inc);
+    assert!(!inc.pasa_tablas.borrow().is_empty(), "pasa_tablas");
+    assert!(!inc.bloques_pasa.borrow().is_empty(), "bloques_pasa");
+    assert!(!inc.bordes_conectados.borrow().is_empty(), "bordes_conectados");
+    assert!(!inc.campos_bloque.borrow().is_empty(), "campos_bloque");
+    assert!(!inc.campos_locales.borrow().is_empty(), "campos_locales");
+    assert!(!inc.segmentos_camino.borrow().is_empty(), "segmentos_camino");
+    assert!(!inc.vistas_tabla.borrow().is_empty(), "vistas_tabla");
+    assert!(!inc.pasa_disco.borrow().is_empty(), "pasa_disco");
+    let mut full = inc.clone();
+
+    let mutaciones: &[(i32, i32, u16)] = &[
+        (4, 9, 5),   // interior de bloque: cerrar
+        (4, 9, 0),   // interior: abrir
+        (15, 13, 5), // borde derecho de bloque
+        (15, 13, 0),
+        (31, 15, 5), // esquina de bloque
+        (31, 15, 0),
+        (32, 30, 5), // portal sobre borde de bloques: cerrar
+        (32, 30, 0), // portal: abrir
+        (40, 12, 0), // puerta por dominio: abrir a todos
+        (40, 12, 2), // restaurar puerta solo dominio A
+        (28, 30, 0), // cambiar coste (lodo -> piso)
+        (28, 30, 4), // restaurar coste
+    ];
+    for &(x, y, id) in mutaciones {
+        inc.set_tile_en(x, y, 0, id).expect("set_tile incremental");
+        full.set_tile_en(x, y, 0, id).expect("set_tile full");
+        full.invalidar_campos();
+        calentar_nav_d1(&mut inc);
+        calentar_nav_d1(&mut full);
+
+        assert_eq!(
+            *inc.pasa_tablas.borrow(),
+            *full.pasa_tablas.borrow(),
+            "pasa_tablas tras ({x},{y})->{id}"
+        );
+        assert_eq!(
+            *inc.bloques_pasa.borrow(),
+            *full.bloques_pasa.borrow(),
+            "bloques_pasa tras ({x},{y})->{id}"
+        );
+        {
+            let inc_bordes = inc.bordes_conectados.borrow();
+            let full_bordes = full.bordes_conectados.borrow();
+            // La incremental conserva entradas sanas que el rebuild
+            // completo no vuelve a pedir; toda clave reconstruida debe
+            // tener exactamente el mismo valor.
+            assert!(
+                inc_bordes.len() >= full_bordes.len(),
+                "la incremental conserva las claves sanas tras ({x},{y})->{id}"
+            );
+            for (clave, valor) in full_bordes.iter() {
+                assert_eq!(
+                    inc_bordes.get(clave),
+                    Some(valor),
+                    "bordes_conectados tras ({x},{y})->{id}: {clave:?}"
+                );
+            }
+        }
+        assert_eq!(
+            *inc.vistas_tabla.borrow(),
+            *full.vistas_tabla.borrow(),
+            "vistas_tabla tras ({x},{y})->{id}"
+        );
+        assert_eq!(
+            *inc.pasa_disco.borrow(),
+            *full.pasa_disco.borrow(),
+            "pasa_disco tras ({x},{y})->{id}"
+        );
+        assert_eq!(
+            *inc.campos_bloque.borrow(),
+            *full.campos_bloque.borrow(),
+            "campos_bloque tras ({x},{y})->{id}"
+        );
+
+        let huella_inc = huella_rutas_d1(&mut inc);
+        let huella_full = huella_rutas_d1(&mut full);
+        assert_eq!(huella_inc, huella_full, "rutas y líneas tras ({x},{y})->{id}");
+    }
+
+    // `paso` real con orden de movimiento: el estado y el digest deben
+    // coincidir con el mundo reconstruido por completo.
+    let destino = Pos::centro_celda(45, 30);
+    for _ in 0..8 {
+        let orden = [Orden::MoverA { id: agente, destino }];
+        inc.paso(&orden);
+        full.paso(&orden);
+        assert_eq!(
+            crate::agencia::digest(&inc),
+            crate::agencia::digest(&full),
+            "digest de paso tras reconstrucción completa"
+        );
+    }
+    assert_eq!(
+        inc.entidades().iter().find(|e| e.id == agente).map(|e| e.pos),
+        full.entidades().iter().find(|e| e.id == agente).map(|e| e.pos),
+        "posición de ruta idéntica"
+    );
+    // La caché de campos finos también queda consistente.
+    assert_eq!(
+        inc.campo_hacia((45, 30), 0b001, 520),
+        full.campo_hacia((45, 30), 0b001, 520),
+        "campo_hacia tras mutaciones incrementales"
+    );
+}
+
+#[test]
+fn invalidar_celda_conserva_caches_sanas_y_recalcula_solo_lo_afectado() {
+    let mut mundo = mundo_d1();
+    calentar_nav_d1(&mut mundo);
+    let tablas_antes = mundo.pasa_tablas.borrow().len();
+    let bloques_antes = mundo.bloques_pasa.borrow().len();
+    let vistas_antes = mundo.vistas_tabla.borrow().len();
+    let discos_antes = mundo.pasa_disco.borrow().len();
+    let local_lejos = mundo
+        .campos_locales
+        .borrow()
+        .keys()
+        .copied()
+        .find(|clave| clave.1 >= 32 && clave.2 >= 16);
+    assert!(tablas_antes > 0 && bloques_antes > 0);
+    assert!(vistas_antes > 0 && discos_antes > 0);
+
+    mundo.set_tile_en(4, 9, 0, 5).unwrap();
+    assert_eq!(mundo.pasa_tablas.borrow().len(), tablas_antes);
+    assert_eq!(mundo.bloques_pasa.borrow().len(), bloques_antes);
+    assert_eq!(mundo.vistas_tabla.borrow().len(), vistas_antes);
+    assert_eq!(mundo.pasa_disco.borrow().len(), discos_antes);
+    assert!(!mundo.bordes_conectados.borrow().is_empty());
+    if let Some(clave) = local_lejos {
+        assert!(
+            mundo.campos_locales.borrow().contains_key(&clave),
+            "un campo local fuera de la ventana afectada sobrevive"
+        );
+    }
+    assert!(
+        mundo.campos_bloque.borrow().is_empty(),
+        "los campos por bloque se invalidan de forma perezosa"
+    );
+    assert!(
+        mundo.segmentos_camino.borrow().is_empty(),
+        "los segmentos se invalidan de forma perezosa"
+    );
+}
+
 fn mundo_con_exposicion(
     exposicion: u8,
     resistencias_vehiculo: HashMap<String, i32>,
@@ -25469,4 +25859,57 @@ fn exposicion_pasajeros_vehiculo_inmortal_si_replica() {
         Some(10),
         "un vehículo con hp: None sí replica exposición a sus pasajeros"
     );
+}
+
+#[test]
+fn invalidar_celda_paridad_con_anclados_y_radio_grande() {
+    let mut inc = mundo_d1();
+    inc.engendrar_def(
+        Pos::centro_celda(20, 20),
+        (0, 0),
+        "ancla_d1",
+        Cuerpo {
+            anclado: true,
+            radio: 600,
+            hp: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    calentar_nav_d1(&mut inc);
+    assert!(
+        inc.pasa_disco.borrow().keys().any(|(_, radio)| *radio > 512),
+        "la paridad con anclas cubre disco de radio > 512"
+    );
+    assert!(
+        inc.bordes_conectados.borrow().keys().any(|clave| clave.7),
+        "hay entradas de bordes con anclados presentes"
+    );
+    let mut full = inc.clone();
+
+    inc.set_tile_en(4, 9, 0, 5).expect("set_tile incremental");
+    full.set_tile_en(4, 9, 0, 5).expect("set_tile full");
+    full.invalidar_campos();
+    calentar_nav_d1(&mut inc);
+    calentar_nav_d1(&mut full);
+
+    assert_eq!(*inc.pasa_tablas.borrow(), *full.pasa_tablas.borrow());
+    assert_eq!(*inc.bloques_pasa.borrow(), *full.bloques_pasa.borrow());
+    assert_eq!(*inc.vistas_tabla.borrow(), *full.vistas_tabla.borrow());
+    assert_eq!(*inc.pasa_disco.borrow(), *full.pasa_disco.borrow());
+    assert_eq!(*inc.campos_bloque.borrow(), *full.campos_bloque.borrow());
+    {
+        let inc_bordes = inc.bordes_conectados.borrow();
+        let full_bordes = full.bordes_conectados.borrow();
+        assert!(inc_bordes.len() >= full_bordes.len());
+        for (clave, valor) in full_bordes.iter() {
+            assert_eq!(
+                inc_bordes.get(clave),
+                Some(valor),
+                "bordes_conectados con anclas: {clave:?}"
+            );
+        }
+    }
+    let huella_inc = huella_rutas_d1(&mut inc);
+    let huella_full = huella_rutas_d1(&mut full);
+    assert_eq!(huella_inc, huella_full, "rutas y líneas con anclas");
 }

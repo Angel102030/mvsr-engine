@@ -167,7 +167,7 @@ impl Mundo {
         if cambio_anclado {
             // El conjunto de anclados cambió: los campos construidos
             // ya no valen (misma regla que engendrar/morir anclados).
-            self.campos_epoch = self.campos_epoch.wrapping_add(1);
+            self.invalidar_anclados();
         }
         true
     }
@@ -1375,7 +1375,7 @@ impl Mundo {
                 agresor,
             });
             if self.entidades[idx].anclado {
-                self.campos_epoch = self.campos_epoch.wrapping_add(1);
+                self.invalidar_anclados();
             }
             let idx = self.resolver_pasajeros_al_retirar(idx);
             self.entidades.remove(idx);
