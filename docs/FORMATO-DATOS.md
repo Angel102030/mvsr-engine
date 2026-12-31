@@ -601,7 +601,10 @@ puntúa 0 y no se elige. `verbo` filtra de verdad: si está, solo se
 puntúan ofertas de ese verbo; ausente = todas las discretas. Score ≤ 0
 = no-op. **No corre dentro de `paso`**: lo llama el cliente/IA; los
 labs son la prueba del consumidor. `utilidad` es contenido y se
-rehidrata de la def del manifiesto: no cambia el save.
+rehidrata de la def del manifiesto: no cambia el save. **Migración:** la
+escala de `utilidad.pesos` cambió de unidades crudas a la escala fija
+`0..=1024` (`1024 = 1.0`); cualquier manifiesto existente con `utilidad`
+debe recalibrar sus pesos.
 
 `drops: [{ "item": "...", "chance"?: 0..100, "count"?: N }]`
 suelta, al morir el cuerpo, un cuerpo-contenedor `anclado` por ítem

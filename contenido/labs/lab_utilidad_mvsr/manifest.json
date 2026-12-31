@@ -71,7 +71,8 @@
         ],
         "radio": 300,
         "anclado": true,
-        "hp": 2
+        "hp": 2,
+        "hp_max": 2
       },
       {
         "id": "blanco_b",
@@ -85,7 +86,8 @@
         ],
         "radio": 300,
         "anclado": true,
-        "hp": 2
+        "hp": 2,
+        "hp_max": 2
       },
       {
         "id": "blanco_c",
@@ -99,7 +101,8 @@
         ],
         "radio": 300,
         "anclado": true,
-        "hp": 2
+        "hp": 2,
+        "hp_max": 2
       }
     ]
   },
