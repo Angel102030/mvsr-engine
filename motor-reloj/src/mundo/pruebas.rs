@@ -24494,3 +24494,238 @@ fn drops_de_pasajero_muerto_caen_en_el_vehiculo_actual() {
         "rama"
     );
 }
+
+#[test]
+fn dos_ordenes_manuales_instantaneas_en_el_mismo_tick_disparan_una_vez() {
+    for cadencia in [1u32, 3] {
+        let mut torreta = torreta_de_prueba();
+        torreta.auto = false;
+        torreta.objetivo = None;
+        if let Some(ataque) = torreta.ataque.as_mut() {
+            ataque.cadencia = cadencia;
+            ataque.danio = 1;
+        }
+        let mut mundo = Mundo::nuevo(7);
+        let blanco = mundo.engendrar_def(
+            Pos::centro_celda(4, 2),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                hp: Some(100),
+                hp_max: Some(100),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let tirador = mundo.engendrar_def(
+            Pos::centro_celda(0, 2),
+            (0, 0),
+            "tirador",
+            Cuerpo {
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        let orden = || Orden::DisparoDirigido {
+            id: tirador,
+            def: "mordida".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        };
+        mundo.paso(&[orden(), orden()]);
+        let hp = |mundo: &Mundo| {
+            mundo
+                .entidades()
+                .iter()
+                .find(|e| e.id == blanco)
+                .and_then(|e| e.hp)
+        };
+        assert_eq!(hp(&mundo), Some(99), "cadencia {cadencia}: solo un golpe");
+        let cooldown = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == tirador)
+            .map(|e| e.torretas[0].cooldown)
+            .unwrap_or(0);
+        assert_eq!(
+            cooldown,
+            cadencia.saturating_sub(1),
+            "cadencia {cadencia}: el cooldown queda en N-1 al cerrar el tick"
+        );
+        mundo.paso(&[orden()]);
+        assert_eq!(
+            hp(&mundo),
+            Some(if cadencia == 1 { 98 } else { 99 }),
+            "cadencia {cadencia}: N=1 vuelve a disparar al tick siguiente; N=3 espera"
+        );
+    }
+}
+
+#[test]
+fn orden_manual_instantanea_y_torreta_automatica_en_el_mismo_tick_disparan_una_vez() {
+    let mut torreta = torreta_de_prueba();
+    torreta.auto = true;
+    if let Some(ataque) = torreta.ataque.as_mut() {
+        ataque.cadencia = 3;
+        ataque.danio = 1;
+    }
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(4, 2),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            hp_max: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let tirador = mundo.engendrar_def(
+        Pos::centro_celda(0, 2),
+        (0, 0),
+        "tirador",
+        Cuerpo {
+            torretas: vec![torreta],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::DisparoDirigido {
+        id: tirador,
+        def: "mordida".into(),
+        rumbo: (1024, 0),
+        torreta: 0,
+    }]);
+    let hp = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == blanco)
+        .and_then(|e| e.hp);
+    assert_eq!(hp, Some(99), "manual + auto en el mismo tick: solo un golpe");
+    let cooldown = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == tirador)
+        .map(|e| e.torretas[0].cooldown)
+        .unwrap_or(0);
+    assert_eq!(cooldown, 2, "la cadencia 3 bloquea el resto del tick y 2 ticks más");
+}
+
+#[test]
+fn previsualizacion_mecha_fija_detona_considera_muro_y_cuerpo() {
+    let construir = |en_muro: bool, detona: bool| -> (Mundo, Id) {
+        let mut bomba = proyectil_bando(
+            "mortero",
+            20,
+            0,
+            Some(ImpactoArea {
+                radio: 1024,
+                danio: 1,
+                celdas: None,
+                falloff: None,
+                dominios_ataque: None,
+                politica_blanco: None,
+                efectos: vec![],
+                bloquea: false,
+                empuje_blanco: 0,
+                detona_al_impactar: detona,
+            }),
+        );
+        bomba.vel = 1024;
+        bomba.fric = 0;
+        bomba.hereda_velocidad = 0;
+        bomba.colision = Colision::Todo;
+        let mut torreta = torreta_bando(PoliticaBlanco::Hostiles, None);
+        torreta.rumbo = 0;
+        torreta.auto = false;
+        {
+            let ataque = torreta.ataque.as_mut().expect("ataque");
+            ataque.id = "mortero".into();
+            ataque.proyectil = Some("mortero".into());
+            ataque.alcance = 32768;
+        }
+        let mut mundo = if en_muro {
+            Mundo::nuevo(1)
+                .con_mapa(mapa_con_muro_en(6))
+                .con_proyectiles(vec![bomba])
+        } else {
+            Mundo::nuevo(1).con_proyectiles(vec![bomba])
+        };
+        let tirador = mundo.engendrar_def(
+            Pos::centro_celda(1, 1),
+            (0, 0),
+            "canon",
+            Cuerpo {
+                torretas: vec![torreta],
+                ..Cuerpo::nuevo()
+            },
+        );
+        if !en_muro {
+            mundo.engendrar_def(
+                Pos::centro_celda(5, 1),
+                (0, 0),
+                "blanco",
+                Cuerpo {
+                    hp: Some(100),
+                    hp_max: Some(100),
+                    ..Cuerpo::nuevo()
+                },
+            );
+        }
+        (mundo, tirador)
+    };
+    let preview = |mundo: &Mundo, tirador: Id| -> (i32, i32) {
+        let ent = mundo
+            .entidades()
+            .iter()
+            .find(|e| e.id == tirador)
+            .expect("tirador");
+        let plantilla = mundo
+            .plantillas_proy()
+            .iter()
+            .find(|p| p.id == "mortero")
+            .expect("plantilla");
+        mundo
+            .previsualizar_mecha_fija(ent, 0, plantilla, 0)
+            .expect("mecha fija con área")
+    };
+    let tiempo_final = (1536 + 20 * 1024, 1536);
+    for en_muro in [true, false] {
+        let (base_falsa, tirador_falsa) = construir(en_muro, false);
+        assert_eq!(
+            preview(&base_falsa, tirador_falsa),
+            tiempo_final,
+            "en_muro={en_muro}: sin detona_al_impactar se conserva el punto por tiempo"
+        );
+
+        let (base, tirador) = construir(en_muro, true);
+        let prevista = preview(&base, tirador);
+        assert_ne!(
+            prevista, tiempo_final,
+            "en_muro={en_muro}: con detona_al_impactar corta en el choque"
+        );
+
+        let mut vuelo = base.clone();
+        vuelo.paso(&[Orden::DisparoDirigido {
+            id: tirador,
+            def: "mortero".into(),
+            rumbo: (1024, 0),
+            torreta: 0,
+        }]);
+        let mut centro = None;
+        for _ in 0..25 {
+            for efecto in vuelo.drenar_efectos() {
+                if let crate::efectos::Effect::Explosion { centro: c, .. } = efecto {
+                    centro = Some((c.x, c.y));
+                }
+            }
+            if centro.is_some() {
+                break;
+            }
+            vuelo.paso(&[]);
+        }
+        assert_eq!(
+            centro,
+            Some(prevista),
+            "en_muro={en_muro}: la previsualización coincide con el punto real de detonación"
+        );
+    }
+}

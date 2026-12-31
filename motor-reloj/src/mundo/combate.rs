@@ -1798,7 +1798,9 @@ pub(super) fn rumbo_hacia_blanco(
 /// RNG ni muta el mundo. `None` si el proyectil detona en punto
 /// (`punto_llegada`), no tiene área al expirar, o su vuelo no es
 /// balístico puro (`guiado`/`acel` lo desvían o aceleran y la proyección
-/// no los replica).
+/// no los replica). Si además `colision: todo` y
+/// `al_expirar.detona_al_impactar: true`, corta en el primer choque
+/// contra muro o cuerpo con el mismo punto de detonación que `paso`.
 impl Mundo {
     pub(crate) fn previsualizar_mecha_fija(
         &self,
@@ -1815,6 +1817,18 @@ impl Mundo {
             return None;
         }
         let punto = origen.torretas.get(torreta_idx)?;
+        let ataque = punto.ataque_efectivo();
+        let politica_blanco = ataque
+            .as_ref()
+            .map(|ataque| ataque.politica_blanco)
+            .unwrap_or_default();
+        let dominios_ataque = ataque.as_ref().and_then(|ataque| ataque.dominios_ataque);
+        let detona_al_impactar = plantilla.colision == Colision::Todo
+            && plantilla.rebotes == 0
+            && plantilla
+                .al_expirar
+                .as_ref()
+                .is_some_and(|area| area.detona_al_impactar);
         let nac = nacimiento_punto(
             origen.pos.x as i64,
             origen.pos.y as i64,
@@ -1833,7 +1847,68 @@ impl Mundo {
         let mut pos = nac;
         for _ in 0..plantilla.ttl {
             vel = aplicar_friccion(vel, plantilla.fric);
+            let previa = pos;
             pos.desplazar(vel.0, vel.1);
+            if !detona_al_impactar {
+                continue;
+            }
+            let mut t_cuerpo: Option<(i64, i64)> = None;
+            let radio_proyectil = plantilla.radio.max(0) as i64;
+            for entidad in &self.entidades {
+                if entidad.id == origen.id
+                    || matches!(entidad.ubicacion, Ubicacion::DentroDe(_))
+                    || !entidad.colision_proyectiles
+                {
+                    continue;
+                }
+                if !self.admite_bando_ataque(
+                    politica_blanco,
+                    origen.bando.as_deref(),
+                    entidad.bando.as_deref(),
+                ) || !admite_dominio_ataque(dominios_ataque, entidad.dominios)
+                {
+                    continue;
+                }
+                let radio_total = radio_proyectil + self.radio_efectiva(entidad) as i64;
+                let Some(entrada) = entrada_segmento_circulo(
+                    (previa.x as i64, previa.y as i64),
+                    (pos.x as i64, pos.y as i64),
+                    (entidad.pos.x as i64, entidad.pos.y as i64),
+                    radio_total,
+                ) else {
+                    continue;
+                };
+                let dist = distancia_segmento_punto(
+                    (previa.x as i64, previa.y as i64),
+                    (pos.x as i64, pos.y as i64),
+                    (entidad.pos.x as i64, entidad.pos.y as i64),
+                );
+                if t_cuerpo.is_none_or(|(mejor_t, mejor_dist)| {
+                    entrada < mejor_t || (entrada == mejor_t && dist < mejor_dist)
+                }) {
+                    t_cuerpo = Some((entrada, dist));
+                }
+            }
+            let t_muro = self.mapa.as_ref().and_then(|mapa| {
+                super::navegacion::celda_solida_en_trayecto_t_en(
+                    mapa,
+                    &previa,
+                    &pos,
+                    plantilla.radio.max(1),
+                )
+            });
+            if let Some((entrada, _)) = t_cuerpo
+                && t_muro.is_none_or(|(_, t)| entrada <= t)
+            {
+                let centro = super::paso::punto_en_trayecto((previa.x, previa.y), pos, entrada);
+                return Some((centro.x, centro.y));
+            }
+            if let Some((_, t)) = t_muro
+                && let Some(mapa) = self.mapa.as_ref()
+            {
+                let centro = super::paso::centro_impacto_muro(mapa, (previa.x, previa.y), pos, t);
+                return Some((centro.x, centro.y));
+            }
         }
         Some((pos.x, pos.y))
     }

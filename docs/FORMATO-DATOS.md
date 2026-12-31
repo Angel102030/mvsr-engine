@@ -329,13 +329,12 @@ y solo los saves v≤23 lo migran al cargar:
   Con `cadencia: N`, tras un disparo en el tick `t` la torreta queda
   bloqueada `N - 1` ticks y vuelve a disparar en `t + N`; tanto la
   torreta automática como un ataque manual emitido cada tick disparan
-  exactamente cada `N` ticks (`N = 1` dispara todos los ticks). Mientras
+  exactamente cada `N` ticks (`N = 1` dispara todos los ticks). Un mismo
+  tick solo resuelve un disparo por torreta: dos órdenes manuales
+  instantáneas o una orden manual + la torreta automática no duplican el
+  golpe; la primera reserva la cadencia y la otra se omite. Mientras
   `cooldown > 0` no hay oferta `Atacar` ni disparo auto/manual, y
-  `listo_en` publica el tick de vuelta. **Limitación preexistente
-  (follow-up):** dos instantáneos en el mismo tick —dos órdenes
-  manuales o manual + automático— todavía no se bloquean mutuamente y
-  pueden resolver golpe en ese tick; el bloqueo mutuo queda fuera de
-  este contrato.
+  `listo_en` publica el tick de vuelta.
 - **`carga`** es la curva opcional del arma:
   `"carga": {"ticks_lleno": 5, "minimo": 512, "danio_max": 5}`. El
   cliente sostiene `Cargar` (orden transitoria, como `Enfocar`): `carga`
@@ -1395,7 +1394,10 @@ por impacto (ni doble splash ni `al_impactar` de celda). El flag se
 copia al proyectil en vuelo al nacer y viaja en el save v75
 (`ProyectilGuardado.detona_al_impactar`); en plantillas legacy de
 lectura vive dentro de `al_expirar`. Ausente/false conserva el
-comportamiento y el digest históricos.
+comportamiento y el digest históricos. La previsualización de mecha fija
+(`propio.previsualizacion`) usa ese mismo punto de choque cuando el
+proyectil tiene `colision: "todo"` y `detona_al_impactar: true`; con
+`false` conserva el punto final por tiempo.
 
 **`efectos` (carga de efecto en impacto/área)**: `EfectoDef` es
 `{ "id": "...", "duracion_ticks": N, "cada_ticks": M (default 20),
