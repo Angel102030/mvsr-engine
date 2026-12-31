@@ -3983,7 +3983,15 @@ impl Mundo {
             // El hecho se emite una vez por impacto; el agresor del
             // desenlace (si muere) es el primero del tick, no el último
             // azaroso de un mapa.
-            let (agresor_id, cantidad, tipo, efectos, empuje_blanco, origen_impacto) = {
+            let (
+                agresor_id,
+                cantidad,
+                tipo,
+                efectos,
+                empuje_blanco,
+                origen_impacto,
+                procedencia,
+            ) = {
                 let proyectil = &self.proyectiles[p_idx];
                 (
                     proyectil.dueño,
@@ -3994,6 +4002,13 @@ impl Mundo {
                     proyectil.origen.unwrap_or_else(|| {
                         Pos::new(poses_previas[p_idx].0, poses_previas[p_idx].1)
                     }),
+                    // La procedencia mira hacia atrás en la trayectoria
+                    // del impacto: contraria a la velocidad actual de la
+                    // bala (efectiva también tras un rebote).
+                    (
+                        -(proyectil.vel.0 as i64),
+                        -(proyectil.vel.1 as i64),
+                    ),
                 )
             };
             let victima = self.entidades[e_idx].id;
@@ -4013,9 +4028,16 @@ impl Mundo {
             {
                 replicas_exposicion.push((victima, cantidad_entrante, agresor_id, tipo.clone()));
             }
-            // Misma puerta que instantáneo/área/cron: resistencias y
-            // capas ordenadas se resuelven por impacto antes de acumular.
-            let cantidad = self.resolver_golpe(e_idx, cantidad, tipo.as_deref(), false);
+            // Misma puerta que instantáneo/área/cron: blindaje
+            // direccional, resistencias y capas ordenadas se resuelven
+            // por impacto antes de acumular.
+            let (cantidad, cara) = self.resolver_golpe(
+                e_idx,
+                cantidad,
+                tipo.as_deref(),
+                false,
+                Some(procedencia),
+            );
             proyectiles_destruidos.insert(p_idx);
             if cantidad > 0 {
                 *danio.entry(e_idx).or_default() += cantidad;
@@ -4025,6 +4047,7 @@ impl Mundo {
                     agresor: agresor_id,
                     cantidad,
                     canal: tipo,
+                    cara,
                 });
             }
             // Impacto contra cuerpo con `detona_al_impactar`: el área

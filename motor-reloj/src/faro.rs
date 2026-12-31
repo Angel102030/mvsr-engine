@@ -309,6 +309,10 @@ struct Entrada {
     /// replica a sus pasajeros; 0 = protegidos como antes.
     #[serde(default)]
     exposicion_pasajeros: u8,
+    /// Multiplicadores por cara (frente/costado/espalda) respecto al
+    /// rumbo; cada cara 0..=500, default 100.
+    #[serde(default)]
+    blindaje_direccional: Option<crate::mundo::BlindajeDireccional>,
     /// Camina el camino declarado en el manifiesto.
     #[serde(default)]
     seguir_ruta: bool,
@@ -1698,6 +1702,20 @@ fn armar_cuerpo(
             entrada.exposicion_pasajeros
         );
     }
+    if let Some(blindaje) = entrada.blindaje_direccional {
+        for (cara, valor) in [
+            ("frente", blindaje.frente),
+            ("costado", blindaje.costado),
+            ("espalda", blindaje.espalda),
+        ] {
+            if valor > crate::mundo::BLINDAJE_DIRECCIONAL_MAX {
+                bail!(
+                    "{id_juego}: el spawn '{}' declara `blindaje_direccional.{cara}: {valor}` fuera de 0..=500",
+                    entrada.id
+                );
+            }
+        }
+    }
     if entrada.masa <= 0 {
         bail!(
             "{id_juego}: el spawn '{}' declara `masa: {}`: debe ser >= 1",
@@ -2237,6 +2255,10 @@ fn armar_cuerpo(
         exposicion_pasajeros: entrada
             .exposicion_pasajeros
             .min(crate::mundo::EXPOSICION_PASAJEROS_MAX),
+        blindaje_direccional: entrada
+            .blindaje_direccional
+            .unwrap_or_default()
+            .acotado(),
         anclado: entrada.anclado,
         traspasable: entrada.traspasable,
         colision_proyectiles: entrada.colision_proyectiles,
@@ -5397,6 +5419,100 @@ mod pruebas {
         assert_eq!(
             en_plantillas, exposicion,
             "plantillas declara la misma propiedad de exposicion_pasajeros"
+        );
+        let _ = std::fs::remove_dir_all(&ruta);
+    }
+
+    #[test]
+    fn blindaje_direccional_default_rango_schema_y_paridad() {
+        let ruta = std::env::temp_dir().join(format!(
+            "mvsr-blindaje-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ruta);
+        let casa = ruta.join("labs").join("x");
+        std::fs::create_dir_all(&casa).unwrap();
+        let escribir = |cuerpo: &str| {
+            std::fs::write(
+                casa.join("manifest.json"),
+                format!(
+                    r#"{{"id":"x","engine":"mvsr","version":"0","name":"x","description":"x","spawn":{{"entities":[{{"id":"x","pos":[0,0]{cuerpo}}}]}}}}"#
+                ),
+            )
+            .unwrap();
+        };
+        let blindaje = |mundo: &crate::faro::Manifiesto| {
+            mundo
+                .mundo
+                .spawn_defs()
+                .get("x")
+                .expect("def")
+                .blindaje_direccional
+        };
+        escribir("");
+        assert_eq!(
+            blindaje(&cargar(&ruta, "x").expect("blindaje ausente carga")),
+            crate::mundo::BlindajeDireccional {
+                frente: 100,
+                costado: 100,
+                espalda: 100,
+            },
+            "blindaje_direccional ausente usa 100 en las tres caras"
+        );
+        escribir(r#","blindaje_direccional":{"frente":40,"espalda":500}"#);
+        let parcial = cargar(&ruta, "x").expect("blindaje parcial carga");
+        assert_eq!(
+            blindaje(&parcial),
+            crate::mundo::BlindajeDireccional {
+                frente: 40,
+                costado: 100,
+                espalda: 500,
+            },
+            "las caras ausentes del objeto usan 100"
+        );
+        escribir(r#","blindaje_direccional":{"costado":501}"#);
+        let error = cargar(&ruta, "x").err().expect("blindaje 501 es error");
+        assert!(
+            error.to_string().contains("blindaje_direccional.costado")
+                && error.to_string().contains("501"),
+            "{error}"
+        );
+        let schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../docs/schemas/mvsr-manifest.schema.json"),
+            )
+            .expect("schema"),
+        )
+        .expect("json");
+        let propiedad = &schema["properties"]["spawn"]["properties"]["entities"]["items"]
+            ["properties"]["blindaje_direccional"];
+        assert_eq!(propiedad["type"], "object");
+        assert_eq!(propiedad["additionalProperties"], false);
+        for cara in ["frente", "costado", "espalda"] {
+            let campo = &propiedad["properties"][cara];
+            assert_eq!(campo["type"], "integer");
+            assert_eq!(campo["minimum"], 0);
+            assert_eq!(campo["maximum"], 500);
+            assert_eq!(campo["default"], 100);
+            assert!(
+                campo["description"]
+                    .as_str()
+                    .is_some_and(|d| !d.is_empty()),
+                "el schema describe blindaje_direccional.{cara}"
+            );
+        }
+        assert!(
+            propiedad["description"]
+                .as_str()
+                .is_some_and(|d| !d.is_empty()),
+            "el schema describe blindaje_direccional"
+        );
+        let en_plantillas = &schema["properties"]["plantillas"]["items"]["properties"]
+            ["blindaje_direccional"];
+        assert_eq!(
+            en_plantillas, propiedad,
+            "plantillas declara la misma propiedad de blindaje_direccional"
         );
         let _ = std::fs::remove_dir_all(&ruta);
     }

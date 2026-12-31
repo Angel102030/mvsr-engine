@@ -980,6 +980,7 @@ impl SaveMvsr {
                 vista: 0,
                 vista_presupuesto: None,
                 resistencias: HashMap::new(),
+                blindaje_direccional: crate::mundo::BlindajeDireccional::default(),
                 ruta_indice: entidad.ruta_indice,
                 camino: entidad
                     .camino
@@ -1230,6 +1231,7 @@ impl SaveMvsr {
             entidad.vista = cuerpo.vista;
             entidad.vista_presupuesto = cuerpo.vista_presupuesto;
             entidad.resistencias = cuerpo.resistencias.clone();
+            entidad.blindaje_direccional = cuerpo.blindaje_direccional.acotado();
             // La config de contenedores es contenido; el estado (ítems)
             // manda desde el save.
             entidad.contenedores_def = cuerpo.contenedores_def.clone();
@@ -2353,6 +2355,11 @@ mod pruebas {
                 desviacion_max: 200,
                 masa: 50,
                 exposicion_pasajeros: 75,
+                blindaje_direccional: crate::mundo::BlindajeDireccional {
+                    frente: 40,
+                    costado: 110,
+                    espalda: 200,
+                },
                 ..crate::Cuerpo::nuevo()
             },
         );
@@ -2364,6 +2371,14 @@ mod pruebas {
         assert_eq!(e.desviacion_max, 200);
         assert_eq!(e.masa, 50);
         assert_eq!(e.exposicion_pasajeros, 75);
+        assert_eq!(
+            e.blindaje_direccional,
+            crate::mundo::BlindajeDireccional {
+                frente: 40,
+                costado: 110,
+                espalda: 200,
+            }
+        );
     }
 
     #[test]

@@ -853,6 +853,17 @@
                 "default": 0,
                 "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes de las resistencias/capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
               },
+              "blindaje_direccional": {
+                "type": "object",
+                "description": "Multiplicadores enteros (%) por cara respecto al `rumbo` del defensor: frente y espalda son ±60° alrededor del rumbo y su opuesto (120° cada uno), costado el resto; un golpe sin dirección o un cuerpo sin rumbo no aplica modificador.",
+                "properties": {
+                  "frente": { "type": "integer", "minimum": 0, "maximum": 500, "default": 100, "description": "Porcentaje del daño entrante que conserva un golpe por la cara frontal (100 = neutro, 0 = inmune, >100 = débil)." },
+                  "costado": { "type": "integer", "minimum": 0, "maximum": 500, "default": 100, "description": "Porcentaje del daño entrante que conserva un golpe por el costado (100 = neutro, 0 = inmune, >100 = débil)." },
+                  "espalda": { "type": "integer", "minimum": 0, "maximum": 500, "default": 100, "description": "Porcentaje del daño entrante que conserva un golpe por la espalda (100 = neutro, 0 = inmune, >100 = débil)." }
+                },
+                "additionalProperties": false,
+                "default": { "frente": 100, "costado": 100, "espalda": 100 }
+              },
               "seguir_ruta": {
                 "type": "boolean",
                 "default": false,
@@ -1503,6 +1514,17 @@
             "maximum": 100,
             "default": 0,
             "description": "Fracción entera (0..=100) del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron Dano y Mundo::daniar; excepto Orden::Danar) que se replica a sus pasajeros antes de las resistencias/capas del vehículo; un vehículo con hp: None también replica; 0 = pasajeros protegidos."
+          },
+          "blindaje_direccional": {
+            "type": "object",
+            "description": "Multiplicadores enteros (%) por cara respecto al `rumbo` del defensor: frente y espalda son ±60° alrededor del rumbo y su opuesto (120° cada uno), costado el resto; un golpe sin dirección o un cuerpo sin rumbo no aplica modificador.",
+            "properties": {
+              "frente": { "type": "integer", "minimum": 0, "maximum": 500, "default": 100, "description": "Porcentaje del daño entrante que conserva un golpe por la cara frontal (100 = neutro, 0 = inmune, >100 = débil)." },
+              "costado": { "type": "integer", "minimum": 0, "maximum": 500, "default": 100, "description": "Porcentaje del daño entrante que conserva un golpe por el costado (100 = neutro, 0 = inmune, >100 = débil)." },
+              "espalda": { "type": "integer", "minimum": 0, "maximum": 500, "default": 100, "description": "Porcentaje del daño entrante que conserva un golpe por la espalda (100 = neutro, 0 = inmune, >100 = débil)." }
+            },
+            "additionalProperties": false,
+            "default": { "frente": 100, "costado": 100, "espalda": 100 }
           },
           "traspasable": { "type": "boolean", "default": false, "description": "Cuerpo traspasable: los demás cuerpos lo atraviesan (física cuerpo-cuerpo)." },
           "colision_proyectiles": { "type": "boolean", "default": true, "description": "Los proyectiles chocan con el cuerpo; false = lo atraviesan." },

@@ -125,6 +125,7 @@ impl Mundo {
             e.vista = cuerpo.vista;
             e.vista_presupuesto = cuerpo.vista_presupuesto;
             e.resistencias = cuerpo.resistencias;
+            e.blindaje_direccional = cuerpo.blindaje_direccional.acotado();
             // Contenido por def del transporte: el morph adopta la
             // exposición de pasajeros sin tocar el resto del estado de
             // transporte preexistente.
@@ -478,7 +479,18 @@ impl Mundo {
             return;
         };
         if danio > 0 {
-            self.daniar_con_absorcion(objetivo, danio, Some(desde), tipo, false);
+            let procedencia = (
+                desde_pos.x as i64 - hasta.x as i64,
+                desde_pos.y as i64 - hasta.y as i64,
+            );
+            self.daniar_con_absorcion(
+                objetivo,
+                danio,
+                Some(desde),
+                tipo,
+                false,
+                Some(procedencia),
+            );
         }
         if danio > 0 || !efectos.is_empty() {
             self.efectos.push(crate::efectos::Effect::Impacto {
@@ -927,7 +939,7 @@ impl Mundo {
         }
         if danio > 0 || !efectos.is_empty() || empuje_blanco != 0 {
             let radio2 = radio as i64 * radio as i64;
-            let filtrar = |entidad: &Entidad| -> Option<(Id, i64)> {
+            let filtrar = |entidad: &Entidad| -> Option<(Id, i64, Pos)> {
                 if Some(entidad.id) == dueño {
                     return None;
                 }
@@ -967,9 +979,9 @@ impl Mundo {
                 if bloquea && self.segmento_bloqueado(centro, entidad.pos) {
                     return None;
                 }
-                Some((entidad.id, isqrt(dist2)))
+                Some((entidad.id, isqrt(dist2), entidad.pos))
             };
-            let victimas: Vec<(Id, i64)> = if let Some(rejilla) = rejilla {
+            let victimas: Vec<(Id, i64, Pos)> = if let Some(rejilla) = rejilla {
                 let mut idxs = Vec::new();
                 rejilla.indices_en_disco(centro, radio, &mut idxs);
                 idxs.sort_unstable();
@@ -979,10 +991,20 @@ impl Mundo {
             } else {
                 self.entidades.iter().filter_map(filtrar).collect()
             };
-            for (victima, dist) in victimas {
+            for (victima, dist, pos_victima) in victimas {
                 let monto = danio_con_falloff(danio, dist, radio, falloff);
                 if monto > 0 {
-                    self.daniar_por(victima, monto, dueño, tipo);
+                    let procedencia = (
+                        centro.x as i64 - pos_victima.x as i64,
+                        centro.y as i64 - pos_victima.y as i64,
+                    );
+                    self.daniar_por_procedencia(
+                        victima,
+                        monto,
+                        dueño,
+                        tipo,
+                        Some(procedencia),
+                    );
                 }
                 // Daño y efectos son ejes separados: el área aplica sus
                 // efectos a todo cuerpo elegible del radio aunque el daño
@@ -1134,7 +1156,18 @@ impl Mundo {
     }
 
     pub(super) fn daniar_por(&mut self, id: Id, cantidad: i32, agresor: Option<Id>, tipo: Option<&str>) {
-        self.daniar_con_absorcion(id, cantidad, agresor, tipo, false);
+        self.daniar_por_procedencia(id, cantidad, agresor, tipo, None);
+    }
+
+    fn daniar_por_procedencia(
+        &mut self,
+        id: Id,
+        cantidad: i32,
+        agresor: Option<Id>,
+        tipo: Option<&str>,
+        procedencia: Option<(i64, i64)>,
+    ) {
+        self.daniar_con_absorcion(id, cantidad, agresor, tipo, false, procedencia);
     }
 
     /// Único punto de daño que atraviesa la suspensión (`DentroDe`):
@@ -1144,7 +1177,7 @@ impl Mundo {
         if cantidad <= 0 {
             return;
         }
-        self.daniar_con_absorcion(id, cantidad, None, None, true);
+        self.daniar_con_absorcion(id, cantidad, None, None, true, None);
     }
 
     /// Capas efectivas de una entidad: primero las de su def (orden
@@ -1244,21 +1277,60 @@ impl Mundo {
         sale
     }
 
-    /// Única puerta de daño a un cuerpo: resistencias (una vez) y
-    /// capas ordenadas. Devuelve el monto que baja al HP; 0 si el cuerpo
-    /// no recibe daño (inmortal, pasajero o todo absorbido por capas).
+    /// Clasifica la procedencia `(dx, dy)` (vector del defensor al
+    /// origen del golpe) en las tres zonas fijas respecto al rumbo:
+    /// frente/popa son ±60° alrededor del rumbo y su opuesto (120° cada
+    /// una), costado el resto. Producto punto entero, cero floats.
+    fn clasificar_cara_impacto(
+        &self,
+        idx: usize,
+        procedencia: Option<(i64, i64)>,
+    ) -> Option<CaraImpacto> {
+        let entidad = self.entidades.get(idx)?;
+        entidad.giro?;
+        let (dx, dy) = procedencia?;
+        if dx == 0 && dy == 0 {
+            return None;
+        }
+        let (fx, fy) = rumbo::vector(entidad.rumbo);
+        let dx = dx as i128;
+        let dy = dy as i128;
+        let fx = fx as i128;
+        let fy = fy as i128;
+        let dot = dx * fx + dy * fy;
+        if dot == 0 {
+            return Some(CaraImpacto::Costado);
+        }
+        let norm2 = dx * dx + dy * dy;
+        let facing2 = fx * fx + fy * fy;
+        // cos(60°) = 1/2: 4·dot² >= |v|²·|rumbo|².
+        let dentro_de_cono = 4 * dot * dot >= norm2 * facing2;
+        if !dentro_de_cono {
+            Some(CaraImpacto::Costado)
+        } else if dot > 0 {
+            Some(CaraImpacto::Frente)
+        } else {
+            Some(CaraImpacto::Espalda)
+        }
+    }
+
+    /// Única puerta de daño a un cuerpo: blindaje direccional (una vez,
+    /// antes de resistencias), resistencias (una vez) y capas ordenadas.
+    /// Devuelve el monto que baja al HP y la cara golpeada; 0 si el
+    /// cuerpo no recibe daño (inmortal, pasajero o todo absorbido).
     pub(super) fn resolver_golpe(
         &mut self,
         idx: usize,
         cantidad: i32,
         tipo: Option<&str>,
         atraviesa_suspension: bool,
-    ) -> i32 {
+        procedencia: Option<(i64, i64)>,
+    ) -> (i32, Option<CaraImpacto>) {
         if cantidad <= 0 {
-            return 0;
+            return (0, None);
         }
         let Some(entidad) = self.entidades.get(idx) else {
-            return 0;
+            return (0, None);
         };
         // El pasajero suspendido no recibe daño directo salvo la orden
         // explícita `Danar` (bandera interna); un cuerpo sin HP es
@@ -1266,12 +1338,20 @@ impl Mundo {
         if (!atraviesa_suspension && matches!(entidad.ubicacion, Ubicacion::DentroDe(_)))
             || entidad.hp.is_none()
         {
-            return 0;
+            return (0, None);
         }
-        let resistencias = entidad.resistencias.clone();
-        let mut restante = monto_tipado(cantidad, tipo, &resistencias);
+        let cara = self.clasificar_cara_impacto(idx, procedencia);
+        let pct = self.entidades[idx]
+            .blindaje_direccional
+            .multiplicador(cara);
+        let mut restante = Self::aplicar_porcentaje(cantidad, pct);
         if restante <= 0 {
-            return 0;
+            return (0, cara);
+        }
+        let resistencias = self.entidades[idx].resistencias.clone();
+        restante = monto_tipado(restante, tipo, &resistencias);
+        if restante <= 0 {
+            return (0, cara);
         }
         let capas = self.capas_efectivas(idx);
         for capa in capas {
@@ -1280,7 +1360,12 @@ impl Mundo {
                 break;
             }
         }
-        restante
+        (restante, cara)
+    }
+
+    fn aplicar_porcentaje(base: i32, pct: u16) -> i32 {
+        let cantidad = base.max(0) as i128;
+        (cantidad * pct as i128 / 100).clamp(0, i32::MAX as i128) as i32
     }
 
     /// Replica a los pasajeros de `vehiculo` la fracción entera
@@ -1328,7 +1413,7 @@ impl Mundo {
             if !sigue_dentro {
                 continue;
             }
-            self.daniar_con_absorcion(pid, replica, agresor, tipo_propio.as_deref(), true);
+            self.daniar_con_absorcion(pid, replica, agresor, tipo_propio.as_deref(), true, None);
         }
     }
 
@@ -1339,12 +1424,14 @@ impl Mundo {
         agresor: Option<Id>,
         tipo: Option<&str>,
         atraviesa_suspension: bool,
+        procedencia: Option<(i64, i64)>,
     ) {
         let Some(idx) = self.indice_por_id(id) else {
             return;
         };
         let cantidad_entrante = cantidad;
-        let cantidad = self.resolver_golpe(idx, cantidad, tipo, atraviesa_suspension);
+        let (cantidad, cara) =
+            self.resolver_golpe(idx, cantidad, tipo, atraviesa_suspension, procedencia);
         if !atraviesa_suspension {
             self.replicar_exposicion_pasajeros(id, cantidad_entrante, agresor, tipo);
         }
@@ -1369,6 +1456,7 @@ impl Mundo {
                 agresor,
                 cantidad,
                 canal: tipo_propio,
+                cara,
             });
             self.hechos.push(Hecho::Muerte {
                 victima: id,
@@ -1387,6 +1475,7 @@ impl Mundo {
                 agresor,
                 cantidad,
                 canal: tipo_propio,
+                cara,
             });
         }
     }
