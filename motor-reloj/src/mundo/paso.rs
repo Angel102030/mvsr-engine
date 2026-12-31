@@ -1106,11 +1106,38 @@ impl Mundo {
                 Orden::TomarDrop { actor, x, y, item } => {
                     self.tomar_drop(*actor, *x, *y, item);
                 }
+                Orden::DarItem {
+                    id,
+                    contenedor,
+                    item,
+                    cantidad,
+                } => {
+                    self.dar_item(*id, contenedor, item, *cantidad);
+                }
+                Orden::QuitarItem {
+                    id,
+                    contenedor,
+                    item,
+                    cantidad,
+                } => {
+                    self.quitar_item(*id, contenedor, item, *cantidad);
+                }
+                Orden::SoltarDrop {
+                    x,
+                    y,
+                    item,
+                    cantidad,
+                } => {
+                    self.soltar_drop(*x, *y, item, *cantidad);
+                }
                 Orden::UsarItem { id, item } => {
                     self.usar_item(*id, item);
                 }
                 Orden::Curar { id, cantidad } => {
                     self.curar(*id, *cantidad);
+                }
+                Orden::Danar { id, cantidad } => {
+                    self.daniar_por_orden(*id, *cantidad);
                 }
                 Orden::Despawn { id } => {
                     self.despawn_entidad(*id);
@@ -3965,7 +3992,7 @@ impl Mundo {
             }
             // Misma puerta que instantáneo/área/cron: resistencias y
             // capas ordenadas se resuelven por impacto antes de acumular.
-            let cantidad = self.resolver_golpe(e_idx, cantidad, tipo.as_deref());
+            let cantidad = self.resolver_golpe(e_idx, cantidad, tipo.as_deref(), false);
             proyectiles_destruidos.insert(p_idx);
             if cantidad > 0 {
                 *danio.entry(e_idx).or_default() += cantidad;
@@ -4071,7 +4098,7 @@ impl Mundo {
                         agresor: agresor_id,
                     });
                     botines.push((
-                        self.entidades[e_idx].pos,
+                        self.pos_drops_al_morir(e_idx),
                         self.entidades[e_idx].drops.clone(),
                     ));
                     entidades_destruidas.push(e_idx);

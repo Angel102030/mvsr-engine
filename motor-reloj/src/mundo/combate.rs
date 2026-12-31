@@ -472,7 +472,7 @@ impl Mundo {
             return;
         };
         if danio > 0 {
-            self.daniar_con_absorcion(objetivo, danio, Some(desde), tipo);
+            self.daniar_con_absorcion(objetivo, danio, Some(desde), tipo, false);
         }
         if danio > 0 || !efectos.is_empty() {
             self.efectos.push(crate::efectos::Effect::Impacto {
@@ -1128,7 +1128,17 @@ impl Mundo {
     }
 
     pub(super) fn daniar_por(&mut self, id: Id, cantidad: i32, agresor: Option<Id>, tipo: Option<&str>) {
-        self.daniar_con_absorcion(id, cantidad, agresor, tipo);
+        self.daniar_con_absorcion(id, cantidad, agresor, tipo, false);
+    }
+
+    /// Único punto de daño que atraviesa la suspensión (`DentroDe`):
+    /// lo usa exclusivamente `Orden::Danar`. El resto de las puertas
+    /// (combate, cron `Dano`, `daniar` directo) conserva la guarda.
+    pub(crate) fn daniar_por_orden(&mut self, id: Id, cantidad: i32) {
+        if cantidad <= 0 {
+            return;
+        }
+        self.daniar_con_absorcion(id, cantidad, None, None, true);
     }
 
     /// Capas efectivas de una entidad: primero las de su def (orden
@@ -1236,6 +1246,7 @@ impl Mundo {
         idx: usize,
         cantidad: i32,
         tipo: Option<&str>,
+        atraviesa_suspension: bool,
     ) -> i32 {
         if cantidad <= 0 {
             return 0;
@@ -1243,9 +1254,12 @@ impl Mundo {
         let Some(entidad) = self.entidades.get(idx) else {
             return 0;
         };
-        // El pasajero suspendido no recibe daño directo; un cuerpo sin
-        // HP es inmortal y no drena capas.
-        if matches!(entidad.ubicacion, Ubicacion::DentroDe(_)) || entidad.hp.is_none() {
+        // El pasajero suspendido no recibe daño directo salvo la orden
+        // explícita `Danar` (bandera interna); un cuerpo sin HP es
+        // inmortal y no drena capas.
+        if (!atraviesa_suspension && matches!(entidad.ubicacion, Ubicacion::DentroDe(_)))
+            || entidad.hp.is_none()
+        {
             return 0;
         }
         let resistencias = entidad.resistencias.clone();
@@ -1269,11 +1283,12 @@ impl Mundo {
         cantidad: i32,
         agresor: Option<Id>,
         tipo: Option<&str>,
+        atraviesa_suspension: bool,
     ) {
         let Some(idx) = self.indice_por_id(id) else {
             return;
         };
-        let cantidad = self.resolver_golpe(idx, cantidad, tipo);
+        let cantidad = self.resolver_golpe(idx, cantidad, tipo, atraviesa_suspension);
         if cantidad <= 0 {
             return;
         }
@@ -1282,7 +1297,7 @@ impl Mundo {
         };
         let tipo_propio = tipo.map(|t| t.to_string());
         if hp as i64 - cantidad as i64 <= 0 {
-            let pos = self.entidades[idx].pos;
+            let pos = self.pos_drops_al_morir(idx);
             let drops = self.entidades[idx].drops.clone();
             // El golpe letal también es un `dano` (reglas globales); la
             // muerte va después.

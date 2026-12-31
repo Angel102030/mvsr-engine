@@ -1204,7 +1204,25 @@ fn al_cero_invalida_la_tabla_de_paso_cacheada() {
 
 #[test]
 fn al_cero_espera_si_la_celda_esta_ocupada() {
-    let mut mundo = mundo_de_tres_celdas();
+    let mut tiles = tiles_de_casilla();
+    let arbol = tiles.get_mut(&2).expect("árbol del catálogo");
+    arbol
+        .casilla
+        .as_mut()
+        .expect("casilla del árbol")
+        .al_cero
+        .as_mut()
+        .expect("al_cero del árbol")
+        .tile = "muro".into();
+    tiles.insert(
+        4,
+        crate::TileDef {
+            id: "muro".into(),
+            blocks: true,
+            ..crate::TileDef::default()
+        },
+    );
+    let mut mundo = mundo_de_tres_celdas().con_tiles(tiles);
     let id = mundo.engendrar(Pos::centro_celda(0, 0), (0, 0));
     assert_eq!(
         mundo.aplicar_celda(&AccionCelda::VarCelda {
@@ -1245,7 +1263,7 @@ fn al_cero_espera_si_la_celda_esta_ocupada() {
     );
     assert_eq!(
         mundo.tile_actual(0, 0),
-        Some(3),
+        Some(4),
         "al liberar la celda, la transición ocurre"
     );
     assert!(!mundo.drops_en(0, 0).is_empty(), "y suelta el botín");
@@ -23888,5 +23906,591 @@ fn torreta_predictiva_con_punto_llegada_adelanta_destino_y_explosion() {
         hp,
         Some(90),
         "la explosión en el destino adelantado alcanza al blanco en movimiento"
+    );
+}
+
+#[test]
+fn ordenes_dar_y_quitar_item_son_atomicas() {
+    let item_runtime = |tags: &[&str], masa: u32| ItemRuntime {
+        capas: Vec::new(),
+        da_var: Vec::new(),
+        heal: 0,
+        tags: tags.iter().map(|tag| (*tag).to_string()).collect(),
+        dimensiones: if masa == 0 {
+            HashMap::new()
+        } else {
+            HashMap::from([("masa".to_string(), masa)])
+        },
+        modificadores: Vec::new(),
+        ataque: None,
+    };
+    let mut mundo = Mundo::nuevo(7);
+    mundo.items.insert("baya".into(), item_runtime(&["comida"], 2));
+    mundo.items.insert("hierba".into(), item_runtime(&["comida"], 0));
+    mundo.items.insert("seta".into(), item_runtime(&["comida"], 0));
+    mundo.items.insert("piedra".into(), item_runtime(&["mineral"], 1));
+    let id = mundo.engendrar_def(
+        Pos::desde_celda(1, 1),
+        (0, 0),
+        "jugador",
+        Cuerpo {
+            contenedores_def: HashMap::from([(
+                "mochila".to_string(),
+                ContenedorDef {
+                    comun: crate::vocabulario::ContenedorDef {
+                        acepta: vec!["comida".into()],
+                        max: Some(2),
+                        capacidad: HashMap::from([("masa".to_string(), 4)]),
+                        ..crate::vocabulario::ContenedorDef::default()
+                    },
+                    emisor: None,
+                },
+            )]),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let bolsa = |mundo: &Mundo, item: &str| {
+        mundo
+            .contenedores_de(id)
+            .and_then(|bolsas| bolsas.get("mochila"))
+            .and_then(|bolsa| bolsa.get(item))
+            .copied()
+    };
+
+    mundo.paso(&[Orden::DarItem {
+        id,
+        contenedor: "mochila".into(),
+        item: "baya".into(),
+        cantidad: 2,
+    }]);
+    assert_eq!(bolsa(&mundo, "baya"), Some(2));
+
+    let revision = mundo.revision();
+    mundo.paso(&[
+        Orden::DarItem {
+            id,
+            contenedor: "mochila".into(),
+            item: "baya".into(),
+            cantidad: 2,
+        },
+        Orden::DarItem {
+            id,
+            contenedor: "mochila".into(),
+            item: "piedra".into(),
+            cantidad: 1,
+        },
+        Orden::DarItem {
+            id,
+            contenedor: "mochila".into(),
+            item: "fantasma".into(),
+            cantidad: 1,
+        },
+        Orden::DarItem {
+            id,
+            contenedor: "mochila".into(),
+            item: "baya".into(),
+            cantidad: 0,
+        },
+    ]);
+    assert_eq!(bolsa(&mundo, "baya"), Some(2), "ningún rechazo muta");
+    assert_eq!(
+        mundo.revision(),
+        revision,
+        "capacidad, acepta, ítem inválido y cero son atómicos"
+    );
+
+    mundo.paso(&[Orden::DarItem {
+        id,
+        contenedor: "mochila".into(),
+        item: "hierba".into(),
+        cantidad: 1,
+    }]);
+    assert_eq!(bolsa(&mundo, "hierba"), Some(1));
+    let revision = mundo.revision();
+    mundo.paso(&[Orden::DarItem {
+        id,
+        contenedor: "mochila".into(),
+        item: "seta".into(),
+        cantidad: 1,
+    }]);
+    assert_eq!(bolsa(&mundo, "seta"), None, "`max` limita stacks distintos");
+    assert_eq!(mundo.revision(), revision);
+
+    mundo.paso(&[Orden::QuitarItem {
+        id,
+        contenedor: "mochila".into(),
+        item: "baya".into(),
+        cantidad: 3,
+    }]);
+    assert_eq!(bolsa(&mundo, "baya"), Some(2), "falta cantidad = no-op");
+    mundo.paso(&[Orden::QuitarItem {
+        id,
+        contenedor: "mochila".into(),
+        item: "baya".into(),
+        cantidad: 2,
+    }]);
+    assert_eq!(bolsa(&mundo, "baya"), None);
+    assert_eq!(
+        bolsa(&mundo, "hierba"),
+        Some(1),
+        "la otra pila sigue en la bolsa"
+    );
+    mundo.paso(&[Orden::QuitarItem {
+        id,
+        contenedor: "mochila".into(),
+        item: "hierba".into(),
+        cantidad: 1,
+    }]);
+    assert!(
+        !mundo
+            .contenedores_de(id)
+            .expect("entidad")
+            .contains_key("mochila"),
+        "la bolsa vacía se retira"
+    );
+    mundo.paso(&[Orden::QuitarItem {
+        id,
+        contenedor: "vacia".into(),
+        item: "hierba".into(),
+        cantidad: 1,
+    }]);
+    assert!(
+        !mundo
+            .contenedores_de(id)
+            .expect("entidad")
+            .contains_key("vacia"),
+        "quitar no crea contenedores vacíos"
+    );
+}
+
+#[test]
+fn orden_soltar_drop_fusiona_y_es_noop_en_invalido() {
+    let mapa = Mapa::desde_texto("....\n....\n....\n....\n", "#").expect("mapa 4x4");
+    let mut mundo = Mundo::nuevo(7).con_mapa(mapa);
+    mundo.items.insert(
+        "rama".into(),
+        ItemRuntime {
+            capas: Vec::new(),
+            da_var: Vec::new(),
+            heal: 0,
+            tags: Vec::new(),
+            dimensiones: HashMap::new(),
+            modificadores: Vec::new(),
+            ataque: None,
+        },
+    );
+    let revision = mundo.revision();
+    mundo.paso(&[Orden::SoltarDrop {
+        x: 2,
+        y: 3,
+        item: "rama".into(),
+        cantidad: 2,
+    }]);
+    assert!(mundo.revision() > revision, "soltar mueve la revisión");
+    assert_eq!(mundo.drops_en(2, 3).len(), 1);
+    assert_eq!(mundo.drops_en(2, 3)[0].count, 2);
+
+    mundo.paso(&[Orden::SoltarDrop {
+        x: 2,
+        y: 3,
+        item: "rama".into(),
+        cantidad: 3,
+    }]);
+    assert_eq!(mundo.drops_en(2, 3).len(), 1, "fusiona el stack homónimo");
+    assert_eq!(mundo.drops_en(2, 3)[0].count, 5);
+
+    let revision = mundo.revision();
+    mundo.paso(&[
+        Orden::SoltarDrop {
+            x: 2,
+            y: 3,
+            item: "fantasma".into(),
+            cantidad: 1,
+        },
+        Orden::SoltarDrop {
+            x: 2,
+            y: 3,
+            item: "rama".into(),
+            cantidad: 0,
+        },
+        Orden::SoltarDrop {
+            x: -1,
+            y: 2,
+            item: "rama".into(),
+            cantidad: 1,
+        },
+        Orden::SoltarDrop {
+            x: 4,
+            y: 3,
+            item: "rama".into(),
+            cantidad: 1,
+        },
+    ]);
+    assert_eq!(mundo.drops_en(2, 3)[0].count, 5);
+    assert!(mundo.drops_en(-1, 2).is_empty());
+    assert!(mundo.drops_en(4, 3).is_empty());
+    assert_eq!(
+        mundo.revision(),
+        revision,
+        "inválido/cero/fuera de mapa no muta"
+    );
+}
+
+#[test]
+fn orden_danar_atraviesa_suspension_con_resistencias_y_capas() {
+    let mut mundo = Mundo::nuevo(7);
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "vehiculo",
+        Cuerpo {
+            hp: Some(10),
+            hp_max: Some(10),
+            capacidad_volumen: 4,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "pasajero",
+        Cuerpo {
+            hp: Some(10),
+            hp_max: Some(10),
+            resistencias: HashMap::from([("default".to_string(), 50)]),
+            capas: vec![CapaDef {
+                var: "escudo".into(),
+                canales: HashMap::new(),
+            }],
+            vars: HashMap::from([(
+                "escudo".to_string(),
+                VarDef {
+                    init: 5,
+                    min: Some(0),
+                    max: Some(5),
+                    cuenta_regresiva: false,
+                    al_cero_entidad: None,
+                },
+            )]),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let idx = mundo
+        .entidades
+        .iter()
+        .position(|e| e.id == pasajero)
+        .expect("pasajero");
+    mundo.entidades[idx].ubicacion = Ubicacion::DentroDe(vehiculo);
+    let estado = |mundo: &Mundo| {
+        let e = mundo
+            .entidades
+            .iter()
+            .find(|e| e.id == pasajero)
+            .expect("vivo");
+        (e.hp, e.vars.get("escudo").copied())
+    };
+
+    mundo.paso(&[Orden::Danar {
+        id: pasajero,
+        cantidad: 10,
+    }]);
+    assert_eq!(
+        estado(&mundo),
+        (Some(10), Some(0)),
+        "50% de 10 = 5 y la capa lo absorbe"
+    );
+    let revision = mundo.revision();
+    mundo.paso(&[
+        Orden::Danar {
+            id: pasajero,
+            cantidad: 0,
+        },
+        Orden::Danar {
+            id: pasajero,
+            cantidad: -4,
+        },
+    ]);
+    assert_eq!(mundo.revision(), revision, "cantidad no positiva = no-op");
+    mundo.paso(&[Orden::Danar {
+        id: pasajero,
+        cantidad: 4,
+    }]);
+    assert_eq!(
+        estado(&mundo),
+        (Some(8), Some(0)),
+        "50% de 4 = 2 al HP"
+    );
+    assert_eq!(
+        mundo.entidades[idx].ubicacion,
+        Ubicacion::DentroDe(vehiculo),
+        "el pasajero sigue suspendido"
+    );
+}
+
+#[test]
+fn danio_fuera_de_orden_no_atraviesa_suspension() {
+    let mut mundo = Mundo::nuevo(7).con_cron(vec![CronEntry {
+        cadencia: CadenciaCron::Tick(0),
+        cuando: None,
+        destinatario: DestinatarioCron::Def("pasajero".into()),
+        acciones: vec![CronAccion::Dano {
+            cantidad: 5,
+            canal: None,
+        }],
+    }]);
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(0, 0),
+        (0, 0),
+        "vehiculo",
+        Cuerpo {
+            hp: Some(10),
+            hp_max: Some(10),
+            capacidad_volumen: 4,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::centro_celda(1, 0),
+        (0, 0),
+        "pasajero",
+        Cuerpo {
+            hp: Some(10),
+            hp_max: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let idx = mundo
+        .entidades
+        .iter()
+        .position(|e| e.id == pasajero)
+        .expect("pasajero");
+    mundo.entidades[idx].ubicacion = Ubicacion::DentroDe(vehiculo);
+    let hp = |mundo: &Mundo| {
+        mundo
+            .entidades
+            .iter()
+            .find(|e| e.id == pasajero)
+            .and_then(|e| e.hp)
+    };
+
+    mundo.daniar(pasajero, 5);
+    assert_eq!(hp(&mundo), Some(10), "daniar directo no atraviesa");
+    mundo.daniar_por(pasajero, 5, Some(vehiculo), None);
+    assert_eq!(hp(&mundo), Some(10), "el combate no atraviesa");
+    mundo.paso(&[]);
+    assert_eq!(
+        hp(&mundo),
+        Some(10),
+        "el cron Dano sin agresor no atraviesa"
+    );
+    mundo.paso(&[Orden::Danar {
+        id: pasajero,
+        cantidad: 5,
+    }]);
+    assert_eq!(hp(&mundo), Some(5), "solo Orden::Danar atraviesa");
+}
+
+#[test]
+fn lecturas_publicas_casillas_y_vars_globales_def() {
+    let mut mundo = mundo_con_casilla().con_vars_globales(vec![(
+        "hambre".into(),
+        VarDef {
+            init: 5,
+            min: Some(0),
+            max: Some(10),
+            cuenta_regresiva: false,
+            al_cero_entidad: None,
+        },
+    )]);
+    assert!(mundo.casillas().next().is_none(), "leer no crea estado");
+    let def = mundo
+        .vars_globales_def()
+        .get("hambre")
+        .expect("def hambre");
+    assert_eq!((def.init, def.min, def.max), (5, Some(0), Some(10)));
+    assert_eq!(
+        mundo.casillas().count(),
+        0,
+        "vars_globales_def no muta ni crea casillas"
+    );
+
+    mundo.paso(&[Orden::Var {
+        destino: VarDestino::Casilla {
+            x: 0,
+            y: 0,
+            entrada: None,
+        },
+        nombre: "vida".into(),
+        op: VarOp::Add,
+        valor: -1,
+    }]);
+    let casillas: Vec<_> = mundo.casillas().collect();
+    assert_eq!(casillas.len(), 1);
+    let ((x, y, entrada), casilla) = casillas[0];
+    assert_eq!((x, y, entrada), (0, 0, 0));
+    assert_eq!(casilla.tile, None);
+    assert_eq!(casilla.vars.get("vida"), Some(&1));
+    assert_eq!(mundo.casillas().count(), 1, "lectura repetida no duplica");
+}
+
+#[test]
+fn set_tile_no_bloqueante_cae_bajo_entidad_y_dominios_bloquean() {
+    let mut mundo = mundo_con_casilla();
+    mundo.engendrar(Pos::centro_celda(1, 0), (0, 0));
+    assert!(
+        mundo.validar_set_tile(1, 0, 1).is_ok(),
+        "un tile no bloqueante cae bajo una entidad"
+    );
+    mundo.set_tile(1, 0, 1).expect("el piso cae bajo la entidad");
+    assert_eq!(mundo.entidades().len(), 1);
+    assert!(
+        mundo.validar_set_tile(1, 0, 2).is_err(),
+        "un tile bloqueante sigue rechazando ocupación"
+    );
+
+    let mut tiles = mundo.tiles().clone();
+    tiles.insert(
+        4,
+        crate::TileDef {
+            id: "agua".into(),
+            pasa: Some(1),
+            ..crate::TileDef::default()
+        },
+    );
+    let con_pasa = mundo.con_tiles(tiles);
+    assert!(
+        con_pasa.validar_set_tile(1, 0, 4).is_err(),
+        "un tile con máscara de paso rechaza ocupación"
+    );
+
+    let mut dominios = mundo_con_casilla();
+    dominios.engendrar(Pos::centro_celda(1, 0), (0, 0));
+    let mut tiles = dominios.tiles().clone();
+    tiles.insert(
+        5,
+        crate::TileDef {
+            id: "barro".into(),
+            dominios: Some(vec!["tierra".into()]),
+            ..crate::TileDef::default()
+        },
+    );
+    let con_dominios = dominios.con_tiles(tiles);
+    assert!(
+        con_dominios.validar_set_tile(1, 0, 5).is_err(),
+        "un tile que declara dominios de paso rechaza ocupación"
+    );
+}
+
+#[test]
+fn drops_de_pasajero_muerto_caen_en_el_vehiculo_actual() {
+    let mut mundo = Mundo::nuevo(7);
+    let camion = mundo.engendrar_def(
+        Pos::desde_celda(10, 10),
+        (0, 0),
+        "camion",
+        Cuerpo {
+            vel_max: 1024,
+            hp: Some(10),
+            hp_max: Some(10),
+            capacidad_volumen: 4,
+            bando: Some("azul".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::desde_celda(11, 10),
+        (0, 0),
+        "soldado",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            hp_max: Some(10),
+            volumen: 1,
+            bando: Some("azul".into()),
+            drops: vec![Drop {
+                item: "rama".into(),
+                chance: 100,
+                count: 1,
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: pasajero,
+        vehiculo: camion,
+        vigencia: 0,
+    }]);
+    for _ in 0..10 {
+        if mundo
+            .entidades()
+            .iter()
+            .any(|e| e.id == pasajero && e.ubicacion == Ubicacion::DentroDe(camion))
+        {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    let celda_abordaje = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == pasajero)
+        .expect("pasajero")
+        .pos
+        .celda();
+
+    mundo.paso(&[Orden::Velocidad {
+        id: camion,
+        vel: (1024, 0),
+    }]);
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    let celda_camion = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == camion)
+        .expect("camión")
+        .pos
+        .celda();
+    let celda_pasajero = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == pasajero)
+        .expect("pasajero")
+        .pos
+        .celda();
+    assert_ne!(
+        celda_pasajero, celda_abordaje,
+        "el vehículo se movió con el pasajero dentro"
+    );
+    assert_ne!(
+        celda_pasajero, celda_camion,
+        "el snapshot del pasajero queda un tick atrás del vehículo"
+    );
+
+    mundo.paso(&[Orden::Danar {
+        id: pasajero,
+        cantidad: 999,
+    }]);
+    assert!(
+        !mundo.entidades().iter().any(|e| e.id == pasajero),
+        "el pasajero muere"
+    );
+    assert!(
+        mundo.drops_en(celda_pasajero.0, celda_pasajero.1).is_empty(),
+        "no suelta en la posición vieja del pasajero"
+    );
+    assert!(
+        mundo.drops_en(celda_abordaje.0, celda_abordaje.1).is_empty(),
+        "no suelta donde abordó"
+    );
+    assert_eq!(
+        mundo.drops_en(celda_camion.0, celda_camion.1).len(),
+        1,
+        "el botín cae en la celda actual del vehículo"
+    );
+    assert_eq!(
+        mundo.drops_en(celda_camion.0, celda_camion.1)[0].item,
+        "rama"
     );
 }

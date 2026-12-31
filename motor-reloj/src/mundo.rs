@@ -1584,8 +1584,9 @@ pub enum Orden {
         y: i32,
     },
     /// Reemplaza el tile de una entrada (cima si `entrada` falta). El ID
-    /// debe existir en el catálogo; en la cima la celda no puede estar
-    /// ocupada ni atravesar la ruta declarada con un tile bloqueante.
+    /// debe existir en el catálogo; en la cima la ocupación solo bloquea
+    /// si el tile nuevo es bloqueante o declara dominios de paso, y un
+    /// tile bloqueante no puede atravesar la ruta declarada.
     SetTile {
         x: i32,
         y: i32,
@@ -1624,6 +1625,33 @@ pub enum Orden {
         y: i32,
         item: String,
     },
+    /// Da una cantidad de un ítem válido a una bolsa nombrada. Es
+    /// atómica: aplica las mismas reglas de capacidad, `acepta` y `max`
+    /// que `TransferirItem`; ítem inválido o que no cabe entero = no-op.
+    DarItem {
+        id: Id,
+        contenedor: String,
+        item: String,
+        cantidad: u32,
+    },
+    /// Retira una cantidad de un ítem de una bolsa nombrada. Es
+    /// atómica por contenedor: si falta cantidad no retira nada y no
+    /// crea contenedores vacíos.
+    QuitarItem {
+        id: Id,
+        contenedor: String,
+        item: String,
+        cantidad: u32,
+    },
+    /// Suelta un ítem válido en el mapa de drops de una celda; el mismo
+    /// ítem se fusiona en un solo stack. Cantidad 0 o ítem inválido =
+    /// no-op. Es la simétrica de `TomarDrop`.
+    SoltarDrop {
+        x: i32,
+        y: i32,
+        item: String,
+        cantidad: u32,
+    },
     /// Consume un ítem de la bolsa `principal` y aplica su `give_vars`
     /// con el recorte de las vars de la entidad (Containers 2).
     UsarItem { id: Id, item: String },
@@ -1632,6 +1660,10 @@ pub enum Orden {
     /// No-op si el id no existe, está muerto o no tiene HP; publica
     /// `Hecho::Cura` con el monto realmente curado (también 0).
     Curar { id: Id, cantidad: i32 },
+    /// Daña HP de una entidad viva pasando por resistencias y capas.
+    /// Es la simétrica de `Curar`; solo esta orden atraviesa la
+    /// suspensión (`DentroDe`). `cantidad <= 0` = no-op.
+    Danar { id: Id, cantidad: i32 },
     /// Retira una entidad del mundo sin muerte ni drops (despawn
     /// administrativo, p. ej. fusionar un pelotón): no-op si el id no
     /// existe o ya murió. Limpia designación, locks, memoria, embarque,
