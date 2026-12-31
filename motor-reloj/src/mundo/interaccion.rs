@@ -2090,6 +2090,9 @@ impl Mundo {
             capacidad_volumen: cuerpo.capacidad_volumen.max(0),
             radio_embarque: cuerpo.radio_embarque.max(0),
             transporte_al_morir: cuerpo.transporte_al_morir,
+            exposicion_pasajeros: cuerpo
+                .exposicion_pasajeros
+                .min(crate::mundo::EXPOSICION_PASAJEROS_MAX),
             embarcando: None,
             embarque_limite: 0,
             embarque_ultima_dist2: i64::MAX,
