@@ -1207,7 +1207,8 @@ en `pantalla::ambiente`):
   se elimina y nunca se crean contenedores vacíos.
 - **`Orden::SoltarDrop { x, y, item, cantidad }`** es la simétrica de
   `TomarDrop`: suelta un ítem válido en el mapa de drops de la celda y
-  fusiona el stack homónimo; ítem inválido o cantidad 0 = no-op.
+  fusiona el stack homónimo; ítem inválido, cantidad 0 o coordenada
+  fuera del mapa = no-op.
 - **`Orden::Curar { id, cantidad }`** cura HP de una entidad viva con
   tope en su `hp_max` efectivo (equipo, efectos y modificadores de
   celda incluidos); solo toca HP (no escudos ni capas de vars). No-op
@@ -1223,7 +1224,8 @@ en `pantalla::ambiente`):
   suspensión (`DentroDe`) mediante una bandera interna explícita; el
   combate, el cron `Dano` (aunque no tenga agresor) y `Mundo::daniar`
   directo no atraviesan la suspensión. Publica los hechos de daño y
-  muerte por el pipeline normal.
+  muerte por el pipeline normal; si muere un pasajero, sus drops caen en
+  la celda actual del vehículo.
 - **`Orden::Despawn { id }`** retira una entidad sin muerte ni drops:
   no emite `Hecho::Muerte` y no llama a `soltar_drops`. No-op si el id
   no existe o ya fue retirado. Limpia de forma determinista y en orden
@@ -1241,6 +1243,12 @@ en `pantalla::ambiente`):
   (`init`/`min`/`max`) de las vars globales. Ninguna muta el mundo ni
   crea estado. Las órdenes nuevas no se persisten: el save y los
   schemas de manifiesto/save no cambian.
+
+**Migración v0.3.0:** `SetTile` ahora permite tiles no bloqueantes bajo
+entidades (incluidas las transiciones `al_cero`), lo que puede cambiar
+replays viejos. `Orden` suma cuatro variantes (`DarItem`, `QuitarItem`,
+`SoltarDrop`, `Danar`), por lo que los `match` exhaustivos externos
+deben actualizarse.
 
 ### Proyectiles
 

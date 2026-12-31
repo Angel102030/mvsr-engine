@@ -92,6 +92,21 @@ impl Mundo {
         None
     }
 
+    /// Posición de los drops al morir: si el cuerpo está suspendido
+    /// (`DentroDe`), la posición actual del vehículo; si el vehículo ya
+    /// no existe, la posición propia como respaldo.
+    pub(super) fn pos_drops_al_morir(&self, idx: usize) -> Pos {
+        let entidad = &self.entidades[idx];
+        match entidad.ubicacion {
+            Ubicacion::DentroDe(vehiculo) => self
+                .entidades
+                .iter()
+                .find(|e| e.id == vehiculo)
+                .map_or(entidad.pos, |vehiculo| vehiculo.pos),
+            Ubicacion::Libre => entidad.pos,
+        }
+    }
+
     /// Retira a un pasajero del mundo (política matar / sin sitio):
     /// emite su muerte y lo saca de la lista de su vehículo.
     fn retirar_pasajero(&mut self, pid: Id) {
@@ -100,10 +115,8 @@ impl Mundo {
                 Ubicacion::DentroDe(v) => Some(v),
                 Ubicacion::Libre => None,
             };
-            let (pos, drops) = {
-                let e = &self.entidades[idx];
-                (e.pos, e.drops.clone())
-            };
+            let pos = self.pos_drops_al_morir(idx);
+            let drops = self.entidades[idx].drops.clone();
             self.entidades.remove(idx);
             self.nombres.retain(|_, v| *v != pid);
             self.soltar_drops(pos, &drops);
@@ -1769,6 +1782,11 @@ impl Mundo {
     /// ítem inválido o cantidad 0 = no-op.
     pub(crate) fn soltar_drop(&mut self, x: i32, y: i32, item: &str, cantidad: u32) -> bool {
         if cantidad == 0 || item.is_empty() || !self.items.contains_key(item) {
+            return false;
+        }
+        if let Some(mapa) = &self.mapa
+            && (x < 0 || y < 0 || x >= mapa.ancho() || y >= mapa.alto())
+        {
             return false;
         }
         agregar_stack(&mut self.drops, x, y, item, cantidad);

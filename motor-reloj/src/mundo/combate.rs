@@ -1297,7 +1297,7 @@ impl Mundo {
         };
         let tipo_propio = tipo.map(|t| t.to_string());
         if hp as i64 - cantidad as i64 <= 0 {
-            let pos = self.entidades[idx].pos;
+            let pos = self.pos_drops_al_morir(idx);
             let drops = self.entidades[idx].drops.clone();
             // El golpe letal también es un `dano` (reglas globales); la
             // muerte va después.

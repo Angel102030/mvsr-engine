@@ -4098,7 +4098,7 @@ impl Mundo {
                         agresor: agresor_id,
                     });
                     botines.push((
-                        self.entidades[e_idx].pos,
+                        self.pos_drops_al_morir(e_idx),
                         self.entidades[e_idx].drops.clone(),
                     ));
                     entidades_destruidas.push(e_idx);

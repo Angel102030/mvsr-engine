@@ -24065,7 +24065,8 @@ fn ordenes_dar_y_quitar_item_son_atomicas() {
 
 #[test]
 fn orden_soltar_drop_fusiona_y_es_noop_en_invalido() {
-    let mut mundo = Mundo::nuevo(7);
+    let mapa = Mapa::desde_texto("....\n....\n....\n....\n", "#").expect("mapa 4x4");
+    let mut mundo = Mundo::nuevo(7).con_mapa(mapa);
     mundo.items.insert(
         "rama".into(),
         ItemRuntime {
@@ -24112,9 +24113,27 @@ fn orden_soltar_drop_fusiona_y_es_noop_en_invalido() {
             item: "rama".into(),
             cantidad: 0,
         },
+        Orden::SoltarDrop {
+            x: -1,
+            y: 2,
+            item: "rama".into(),
+            cantidad: 1,
+        },
+        Orden::SoltarDrop {
+            x: 4,
+            y: 3,
+            item: "rama".into(),
+            cantidad: 1,
+        },
     ]);
     assert_eq!(mundo.drops_en(2, 3)[0].count, 5);
-    assert_eq!(mundo.revision(), revision, "inválido/cero no muta");
+    assert!(mundo.drops_en(-1, 2).is_empty());
+    assert!(mundo.drops_en(4, 3).is_empty());
+    assert_eq!(
+        mundo.revision(),
+        revision,
+        "inválido/cero/fuera de mapa no muta"
+    );
 }
 
 #[test]
@@ -24359,5 +24378,119 @@ fn set_tile_no_bloqueante_cae_bajo_entidad_y_dominios_bloquean() {
     assert!(
         con_dominios.validar_set_tile(1, 0, 5).is_err(),
         "un tile que declara dominios de paso rechaza ocupación"
+    );
+}
+
+#[test]
+fn drops_de_pasajero_muerto_caen_en_el_vehiculo_actual() {
+    let mut mundo = Mundo::nuevo(7);
+    let camion = mundo.engendrar_def(
+        Pos::desde_celda(10, 10),
+        (0, 0),
+        "camion",
+        Cuerpo {
+            vel_max: 1024,
+            hp: Some(10),
+            hp_max: Some(10),
+            capacidad_volumen: 4,
+            bando: Some("azul".into()),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let pasajero = mundo.engendrar_def(
+        Pos::desde_celda(11, 10),
+        (0, 0),
+        "soldado",
+        Cuerpo {
+            vel_max: 256,
+            hp: Some(10),
+            hp_max: Some(10),
+            volumen: 1,
+            bando: Some("azul".into()),
+            drops: vec![Drop {
+                item: "rama".into(),
+                chance: 100,
+                count: 1,
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.paso(&[Orden::Embarcar {
+        id: pasajero,
+        vehiculo: camion,
+        vigencia: 0,
+    }]);
+    for _ in 0..10 {
+        if mundo
+            .entidades()
+            .iter()
+            .any(|e| e.id == pasajero && e.ubicacion == Ubicacion::DentroDe(camion))
+        {
+            break;
+        }
+        mundo.paso(&[]);
+    }
+    let celda_abordaje = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == pasajero)
+        .expect("pasajero")
+        .pos
+        .celda();
+
+    mundo.paso(&[Orden::Velocidad {
+        id: camion,
+        vel: (1024, 0),
+    }]);
+    for _ in 0..5 {
+        mundo.paso(&[]);
+    }
+    let celda_camion = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == camion)
+        .expect("camión")
+        .pos
+        .celda();
+    let celda_pasajero = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == pasajero)
+        .expect("pasajero")
+        .pos
+        .celda();
+    assert_ne!(
+        celda_pasajero, celda_abordaje,
+        "el vehículo se movió con el pasajero dentro"
+    );
+    assert_ne!(
+        celda_pasajero, celda_camion,
+        "el snapshot del pasajero queda un tick atrás del vehículo"
+    );
+
+    mundo.paso(&[Orden::Danar {
+        id: pasajero,
+        cantidad: 999,
+    }]);
+    assert!(
+        !mundo.entidades().iter().any(|e| e.id == pasajero),
+        "el pasajero muere"
+    );
+    assert!(
+        mundo.drops_en(celda_pasajero.0, celda_pasajero.1).is_empty(),
+        "no suelta en la posición vieja del pasajero"
+    );
+    assert!(
+        mundo.drops_en(celda_abordaje.0, celda_abordaje.1).is_empty(),
+        "no suelta donde abordó"
+    );
+    assert_eq!(
+        mundo.drops_en(celda_camion.0, celda_camion.1).len(),
+        1,
+        "el botín cae en la celda actual del vehículo"
+    );
+    assert_eq!(
+        mundo.drops_en(celda_camion.0, celda_camion.1)[0].item,
+        "rama"
     );
 }
