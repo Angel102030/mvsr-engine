@@ -1459,8 +1459,12 @@ pub struct CapacidadVista {
     /// capacidades `disparar`. El FE capa el retículo con esto.
     pub alcance: Option<i32>,
     /// Punto central de caída sin dispersión de un proyectil de mecha
-    /// fija (`al_expirar` sin `punto_llegada`), en unidades 1024. El
-    /// FE lo usa como mira de puntería; `None` si el arma no aplica.
+    /// fija (`al_expirar` sin `punto_llegada`), en unidades 1024. Con
+    /// `colision: "todo"` y `detona_al_impactar: true` usa el punto de
+    /// choque contra muro o cuerpo visible; un cuerpo oculto tras
+    /// niebla/velo no recorta la mira, aunque el proyectil real sí pueda
+    /// interceptarlo en vuelo. Si no, el punto final por tiempo. El FE lo
+    /// usa como mira de puntería; `None` si el arma no aplica.
     pub previsualizacion: Option<PrevisualizacionVista>,
 }
 

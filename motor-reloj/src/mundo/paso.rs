@@ -115,7 +115,7 @@ fn velocidad_rebotada(vel: (i32, i32), prev: Pos, celda: (i32, i32)) -> (i32, i3
 
 /// Punto de la trayectoria `prev -> fin` en la fracción `t` (0..=1024),
 /// donde `t` es la entrada del choque calculada sobre el segmento.
-fn punto_en_trayecto(prev: (i32, i32), fin: Pos, t: i64) -> Pos {
+pub(super) fn punto_en_trayecto(prev: (i32, i32), fin: Pos, t: i64) -> Pos {
     let t = t.clamp(0, 1024);
     Pos::new(
         sat_i32(prev.0 as i64 + (fin.x as i64 - prev.0 as i64) * t / 1024),
@@ -127,7 +127,7 @@ fn punto_en_trayecto(prev: (i32, i32), fin: Pos, t: i64) -> Pos {
 /// antes de la celda sólida, retrocediendo desde la fracción de choque
 /// `t` hacia la posición previa si hace falta (con radio 0 la muestra
 /// puede caer ya dentro de la celda sólida).
-fn centro_impacto_muro(mapa: &Mapa, prev: (i32, i32), fin: Pos, t: i64) -> Pos {
+pub(super) fn centro_impacto_muro(mapa: &Mapa, prev: (i32, i32), fin: Pos, t: i64) -> Pos {
     let t = t.clamp(0, 1024);
     for paso in (0..=t).rev() {
         let punto = punto_en_trayecto(prev, fin, paso);
@@ -887,6 +887,14 @@ impl Mundo {
                                     self.entidades.iter_mut().find(|e| &e.id == id)
                                 {
                                     cobrar_ataque(tirador, &ataque);
+                                    // Reserva la cadencia ya mismo para que
+                                    // una segunda orden manual o la torreta
+                                    // automática no resuelvan otro golpe en
+                                    // este mismo tick. El cierre del paso la
+                                    // normaliza a `cadencia - 1`.
+                                    if let Some(punto) = tirador.torretas.get_mut(*torreta) {
+                                        punto.cooldown = ataque.cadencia.max(1);
+                                    }
                                 }
                                 disparos_tick.push(*id);
                                 cargas_disparadas.push((*id, *torreta));
@@ -2784,6 +2792,9 @@ impl Mundo {
                                     && lock_final_valido
                                     && deseo_dentro
                                     && cooldown_tiro == 0
+                                    && !pendientes
+                                        .iter()
+                                        .any(|(d, _, i, ..)| *d == cuerpo_id && *i == idx)
                                     && guarda_ok
                                     && carga_tiro >= ataque.carga_minima()
                                     && puede_pagar_ataque(&self.entidades[i], ataque)
