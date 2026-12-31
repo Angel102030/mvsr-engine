@@ -24,11 +24,12 @@ pub mod vocabulario;
 
 pub use mapa::Mapa;
 pub use marco::{Celda, Marco};
-pub use efectos::{Effect, FinEstado};
+pub use efectos::{EFECTOS_TOPE, Effect, FinEstado};
 pub use agencia::{Audiencia, Oferta, TargetRef, digest as digest_foto};
 pub use mundo::{
-    AplicaGlobal, AtaqueDef, Banda, BandasConfig, CapaDef, CasillaRuntime, Colision,
-    CondicionReaccion, ContenedorDef, EfectoDef, EfectoOp, FalloffArea, ImpactoArea,
+    AplicaGlobal, AtaqueDef, Banda, BandasConfig, BlindajeDireccional, CapaDef, CaraImpacto,
+    CasillaRuntime, Colision, CondicionReaccion, ContenedorDef, EfectoDef, EfectoOp,
+    FalloffArea, ImpactoArea,
     LineaVista, ModificadorGlobal, RadioSinLos,
     Cuerpo, Entidad, Estadisticas, HpAlTransformar, Id,
     Intencion, Memoria,

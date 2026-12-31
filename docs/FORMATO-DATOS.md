@@ -434,8 +434,8 @@ y solo los saves v≤23 lo migran al cargar:
   Con `exposicion_pasajeros: N` (0..=100, default 0), **todo daño
   entrante al vehículo** —proyectil, instantáneo, área, efectos/DoT,
   cron `Dano` y `Mundo::daniar`— replica a cada pasajero
-  `floor(daño_entrante * N / 100)` usando el daño entrante antes de las
-  resistencias/capas del vehículo; cada pasajero aplica después sus
+  `floor(daño_entrante * N / 100)` usando el daño entrante antes del
+  blindaje direccional/resistencias/capas del vehículo; cada pasajero aplica después sus
   propias resistencias/capas con el mismo agresor y canal. La única
   excepción es `Orden::Danar`, que no replica exposición; el cron
   directo sobre el pasajero tampoco usa esta vía. Un vehículo con
@@ -495,6 +495,35 @@ y solo los saves v≤23 lo migran al cargar:
   en contenedores de equipo (orden determinista: contenedores
   ordenados, ítems ordenados; una vez por tipo presente). La forma
   vieja `absorcion_var: "<var>"` se migra a `capas: [{ "var": "<var>" }]`.
+
+- **Blindaje direccional (`blindaje_direccional`):** un spawn o
+  plantilla puede declarar `{"frente": N, "costado": N, "espalda": N}`
+  con porcentajes enteros `0..=500` (default `100` en las tres caras; las
+  caras omitidas usan `100` y el faro rechaza `> 500`). Solo aplica a
+  cuerpos con rumbo (`giro`); sin `giro`, el golpe conserva `100%` y la
+  cara es `None`. La cara se clasifica con producto punto entero (cero
+  floats) contra el `rumbo` del defensor en tres zonas fijas de 120°:
+  `Frente` si la procedencia cae a ±60° del rumbo, `Espalda` a ±60° de
+  la popa, `Costado` el resto. La procedencia es la dirección contraria
+  a la velocidad del proyectil en el momento del impacto (`-vel`,
+  efectiva también tras rebotes), el vector del **blanco hacia el
+  origen** en instantáneos (`desde_pos - hasta`) y el vector del
+  **blanco hacia el centro del área** en áreas (`centro - pos_victima`).
+  Un golpe sin dirección —`Orden::Danar`, cron `Dano`, `Mundo::daniar`,
+  efectos/DoT, cuerpo sin `giro` o área centrada exactamente en el
+  blanco— no aplica modificador (`100%`) y reporta cara `None`. El
+  multiplicador se aplica una sola vez al daño entrante antes de
+  resistencias y capas; `exposicion_pasajeros` sigue calculándose sobre
+  el daño entrante crudo, antes del blindaje direccional, resistencias y
+  capas. El hecho interno `Hecho::Dano` incluye `cara:
+  Option<CaraImpacto>` (`Frente | Costado | Espalda`), y su proyección
+  pública para los drivers es `Effect::Dano { victima, agresor,
+  cantidad, canal, cara }`, que se drena con `Mundo::drenar_efectos()`;
+  la cola de efectos está acotada a `EFECTOS_TOPE` (1024) y, si un driver
+  no la drena, descarta los más viejos en vez de crecer sin límite.
+  Es contenido por def: no viaja en el save, se rehidrata al cargar sobre
+  manifiesto y el morph en sitio copia `blindaje_direccional` de la def
+  destino.
 
 **`empuje_blanco` del ataque instantáneo**: `ataque.empuje_blanco`
 (unidades 1024, ±8192, default 0) aplica el impulso físico del golpe
@@ -1651,7 +1680,8 @@ Cada entidad del `spawn` y de `plantillas` puede declarar además:
 | `campo` | object | — | campo de efecto móvil `{radio, cada_ticks, efectos}`; aplica a cuerpos sin `sin_efectos` dentro del radio |
 | `hp_al_transformar` | `conservar` \| `lleno` | `conservar` | HP que toma el cuerpo al transformarse en el sitio a esta def: `conservar` clampa el HP actual al nuevo tope; `lleno` restaura el 100 % del `hp_max` destino. Ausente = conservar; sin `hp` (inmortal) sigue inmortal |
 | `transporte_al_morir` | `eyectar` \| `matar` | `eyectar` | suerte de los pasajeros al morir el vehículo: salen vivos junto al casco o mueren adentro |
-| `exposicion_pasajeros` | int 0..=100 | 0 | fracción entera del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron `Dano` y `Mundo::daniar`, antes de resistencias/capas del vehículo; **excepto** `Orden::Danar`) que se replica a cada pasajero con sus propias resistencias/capas y el mismo canal; un vehículo con `hp: None` sí replica; 0 = protegidos; el faro rechaza `> 100` |
+| `exposicion_pasajeros` | int 0..=100 | 0 | fracción entera del daño entrante al vehículo (proyectil, instantáneo, área, efectos/DoT, cron `Dano` y `Mundo::daniar`, antes del blindaje direccional, resistencias y capas del vehículo; **excepto** `Orden::Danar`) que se replica a cada pasajero con sus propias resistencias/capas y el mismo canal; un vehículo con `hp: None` sí replica; 0 = protegidos; el faro rechaza `> 100` |
+| `blindaje_direccional` | object `{frente, costado, espalda}` 0..=500 | 100/100/100 | multiplicadores enteros (%) por cara respecto al `rumbo` del defensor; `frente`/`espalda` cubren ±60° y `costado` el resto; sin `rumbo` o sin dirección = 100%; se aplica antes de resistencias/capas; el faro rechaza `> 500` |
 | `fric` | int 0..1024 | 0 | fricción por tick, fracción 1024 |
 | `perseguir` | string o `objetivo` | — | objetivo del steering (ver sección abajo); Fijo por nombre de spawn o dinámico por whitelist |
 | `enfocar` | object | — | modo de puntería: `{ "vel_max": 0..1024 }`, multiplicador en 1/1024 mientras el cliente mantiene `Enfocar`; 1024 = neutro (rechazo) y exige `vel_max` base > 0 |

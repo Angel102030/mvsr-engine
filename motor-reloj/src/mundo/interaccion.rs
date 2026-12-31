@@ -2111,6 +2111,7 @@ impl Mundo {
             vista: cuerpo.vista,
             vista_presupuesto: cuerpo.vista_presupuesto,
             resistencias: cuerpo.resistencias,
+            blindaje_direccional: cuerpo.blindaje_direccional.acotado(),
             ruta_indice: 0,
             camino: Vec::new(),
             camino_indice: 0,

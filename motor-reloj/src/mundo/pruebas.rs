@@ -25913,3 +25913,517 @@ fn invalidar_celda_paridad_con_anclados_y_radio_grande() {
     let huella_full = huella_rutas_d1(&mut full);
     assert_eq!(huella_inc, huella_full, "rutas y líneas con anclas");
 }
+
+fn blindaje_de_entidad(mundo: &Mundo, id: Id) -> BlindajeDireccional {
+    mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == id)
+        .expect("entidad viva")
+        .blindaje_direccional
+}
+
+#[test]
+fn blindaje_direccional_clasifica_frente_costado_y_espalda() {
+    for (def, blindaje, esperados) in [
+        (
+            "tanque_blindaje",
+            BlindajeDireccional {
+                frente: 40,
+                costado: 100,
+                espalda: 200,
+            },
+            (40, 100, 200),
+        ),
+        (
+            "avion_blindaje",
+            BlindajeDireccional {
+                frente: 250,
+                costado: 100,
+                espalda: 60,
+            },
+            (250, 100, 60),
+        ),
+    ] {
+        let mut mundo = Mundo::nuevo(7);
+        let objetivo = mundo.engendrar_def(
+            Pos::centro_celda(10, 10),
+            (0, 0),
+            def,
+            Cuerpo {
+                giro: Some(1024),
+                hp: Some(1000),
+                hp_max: Some(1000),
+                blindaje_direccional: blindaje,
+                ..Cuerpo::nuevo()
+            },
+        );
+        // rumbo 0 = +x.
+        let frente = mundo.engendrar_def(
+            Pos::centro_celda(12, 10),
+            (0, 0),
+            "atacante_frente",
+            Cuerpo::nuevo(),
+        );
+        let costado = mundo.engendrar_def(
+            Pos::centro_celda(10, 12),
+            (0, 0),
+            "atacante_costado",
+            Cuerpo::nuevo(),
+        );
+        let espalda = mundo.engendrar_def(
+            Pos::centro_celda(8, 10),
+            (0, 0),
+            "atacante_espalda",
+            Cuerpo::nuevo(),
+        );
+        let mut hp_restante = 1000;
+        for (atacante, cantidad_esperada, cara_esperada) in [
+            (frente, esperados.0, CaraImpacto::Frente),
+            (costado, esperados.1, CaraImpacto::Costado),
+            (espalda, esperados.2, CaraImpacto::Espalda),
+        ] {
+            mundo.golpe_instantaneo_con_area(atacante, objetivo, 100, None, None, &[], 0);
+            hp_restante -= cantidad_esperada;
+            assert_eq!(
+                hp_de_entidad_exposicion(&mundo, objetivo),
+                Some(hp_restante),
+                "{def}: la cara {cara_esperada:?} debe aplicar {cantidad_esperada}% de 100"
+            );
+            let hechos = std::mem::take(&mut mundo.hechos);
+            assert!(
+                hechos.iter().any(|hecho| matches!(
+                    hecho,
+                    Hecho::Dano {
+                        victima,
+                        cantidad,
+                        cara,
+                        ..
+                    } if *victima == objetivo
+                        && *cantidad == cantidad_esperada
+                        && *cara == Some(cara_esperada)
+                )),
+                "{def}: el hecho Declara la cara {cara_esperada:?}: {hechos:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn blindaje_direccional_sin_direccion_o_sin_rumbo_es_neutro() {
+    let blindaje = BlindajeDireccional {
+        frente: 0,
+        costado: 50,
+        espalda: 200,
+    };
+    let mut mundo = Mundo::nuevo(7);
+    let atacante_frente = mundo.engendrar_def(
+        Pos::centro_celda(12, 10),
+        (0, 0),
+        "atacante_frente_sin_direccion",
+        Cuerpo::nuevo(),
+    );
+    let objetivo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "objetivo_sin_direccion",
+        Cuerpo {
+            giro: Some(1024),
+            hp: Some(100),
+            hp_max: Some(100),
+            blindaje_direccional: blindaje,
+            ..Cuerpo::nuevo()
+        },
+    );
+
+    // Orden::Danar: misma puerta interna que ejecuta la orden.
+    mundo.daniar_por_orden(objetivo, 10);
+    assert_eq!(hp_de_entidad_exposicion(&mundo, objetivo), Some(90));
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert!(
+        hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad: 10,
+                cara: None,
+                ..
+            } if *victima == objetivo
+        )),
+        "Orden::Danar no tiene dirección: {hechos:?}"
+    );
+
+    // Cron `Dano`: mismo camino `daniar_por` sin procedencia.
+    mundo.daniar_por(objetivo, 10, None, None);
+    assert_eq!(hp_de_entidad_exposicion(&mundo, objetivo), Some(80));
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert!(
+        hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad: 10,
+                cara: None,
+                ..
+            } if *victima == objetivo
+        )),
+        "cron Dano no tiene dirección: {hechos:?}"
+    );
+
+    // Área centrada exactamente en el cuerpo: vector nulo.
+    let centro = mundo
+        .entidades()
+        .iter()
+        .find(|e| e.id == objetivo)
+        .expect("objetivo")
+        .pos;
+    mundo.aplicar_area(
+        centro,
+        2048,
+        10,
+        None,
+        None,
+        None,
+        None,
+        None,
+        &[],
+        false,
+    );
+    assert_eq!(hp_de_entidad_exposicion(&mundo, objetivo), Some(70));
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert!(
+        hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad: 10,
+                cara: None,
+                ..
+            } if *victima == objetivo
+        )),
+        "área en el mismo centro no tiene dirección: {hechos:?}"
+    );
+
+    // Cuerpo sin rumbo (`giro: None`): aunque llegue de frente, 100%.
+    let sin_rumbo = mundo.engendrar_def(
+        Pos::centro_celda(10, 14),
+        (0, 0),
+        "objetivo_sin_rumbo",
+        Cuerpo {
+            hp: Some(50),
+            hp_max: Some(50),
+            blindaje_direccional: blindaje,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let atacante_sin_rumbo = mundo.engendrar_def(
+        Pos::centro_celda(12, 14),
+        (0, 0),
+        "atacante_sin_rumbo",
+        Cuerpo::nuevo(),
+    );
+    mundo.golpe_instantaneo_con_area(
+        atacante_sin_rumbo,
+        sin_rumbo,
+        10,
+        None,
+        None,
+        &[],
+        0,
+    );
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, sin_rumbo),
+        Some(40),
+        "sin rumbo no se aplica blindaje direccional"
+    );
+    let hechos = std::mem::take(&mut mundo.hechos);
+    assert!(
+        hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad: 10,
+                cara: None,
+                ..
+            } if *victima == sin_rumbo
+        )),
+        "sin rumbo la cara es None: {hechos:?}"
+    );
+
+    // Y todo lo anterior no aplicó el 0% frontal al objetivo con rumbo.
+    assert_eq!(hp_de_entidad_exposicion(&mundo, objetivo), Some(70));
+    let _ = atacante_frente;
+}
+
+#[test]
+fn blindaje_direccional_cron_dano_es_neutro() {
+    let mut mundo = Mundo::nuevo(1);
+    let objetivo = mundo.engendrar_def(
+        Pos::centro_celda(5, 5),
+        (0, 0),
+        "objetivo_cron_blindaje",
+        Cuerpo {
+            giro: Some(1024),
+            hp: Some(100),
+            hp_max: Some(100),
+            blindaje_direccional: BlindajeDireccional {
+                frente: 0,
+                costado: 50,
+                espalda: 200,
+            },
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo = mundo.con_asiento(Some(objetivo)).con_cron(vec![CronEntry {
+        cadencia: CadenciaCron::Tick(0),
+        cuando: None,
+        acciones: vec![CronAccion::Dano {
+            cantidad: 10,
+            canal: None,
+        }],
+        destinatario: DestinatarioCron::Asiento,
+    }]);
+    mundo.paso(&[]);
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, objetivo),
+        Some(90),
+        "cron Dano no tiene dirección y no aplica blindaje (100%)"
+    );
+}
+
+#[test]
+fn blindaje_direccional_proyectil_rebotado_usa_velocidad_de_impacto() {
+    use crate::mapa::Mapa;
+    let mapa = Mapa::desde_texto(
+        "............\n............\n............\n.......#....\n............\n............\n............\n............\n",
+        "#",
+    )
+    .unwrap();
+    let mut mundo = Mundo::nuevo(7)
+        .con_mapa(mapa)
+        .con_proyectiles(vec![ProyectilDef {
+            hereda_velocidad: 0,
+            id: "bala_rebote_blindaje".into(),
+            vel: 2048,
+            vel_inicial: None,
+            acel: 0,
+            ttl: 20,
+            danio: 100,
+            canal: None,
+            radio: 128,
+            guiado: None,
+            fric: 0,
+            colision: Colision::Todo,
+            al_expirar: None,
+            al_impactar: None,
+            punto_llegada: false,
+            dispersion: 0,
+            dispersion_vel: 0,
+            dispersion_angulo: 0,
+            dispersion_escala_var: None,
+            efectos: Vec::new(),
+            rebotes: 2,
+            empuje_blanco: 0,
+        }]);
+    let objetivo = mundo.engendrar_def(
+        Pos::centro_celda(4, 3),
+        (0, 0),
+        "tanque_rebote",
+        Cuerpo {
+            giro: Some(1024),
+            hp: Some(1000),
+            hp_max: Some(1000),
+            blindaje_direccional: BlindajeDireccional {
+                frente: 40,
+                costado: 100,
+                espalda: 200,
+            },
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo.proyectiles.push(Proyectil {
+        def_id: "bala_rebote_blindaje".into(),
+        pos: Pos::centro_celda(5, 3),
+        origen: None,
+        vel: (2048, 0),
+        danio: 100,
+        canal: None,
+        ttl: 20,
+        radio: 128,
+        dueño: None,
+        bando_dueño: None,
+        target: None,
+        dominios_ataque: None,
+        politica_blanco: PoliticaBlanco::Hostiles,
+        efectos: Vec::new(),
+        destino: None,
+        rebotes_restantes: 2,
+        empuje_blanco: 0,
+        detona_al_impactar: false,
+    });
+    mundo.paso(&[]);
+    assert_eq!(
+        mundo.proyectiles()[0].rebotes_restantes,
+        1,
+        "la bala rebotó en el muro y vuelve hacia el tanque"
+    );
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, objetivo),
+        Some(1000),
+        "el rebote aún no toca al tanque"
+    );
+    mundo.paso(&[]);
+    assert!(
+        mundo.proyectiles().is_empty(),
+        "el proyectil impacta en el segundo tick"
+    );
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, objetivo),
+        Some(970),
+        "rebotado impacta por el frente (rumbo +x): 100 × 3/4 del rebote × 40% = 30"
+    );
+}
+
+#[test]
+fn transformar_en_sitio_copia_blindaje_direccional() {
+    let mut mundo = Mundo::nuevo(7);
+    let atacante = mundo.engendrar_def(
+        Pos::centro_celda(12, 10),
+        (0, 0),
+        "atacante_morph_blindaje",
+        Cuerpo::nuevo(),
+    );
+    let vehiculo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "vehiculo_morph_blindaje",
+        Cuerpo {
+            giro: Some(1024),
+            hp: Some(1000),
+            hp_max: Some(1000),
+            ..Cuerpo::nuevo()
+        },
+    );
+    for (def, frente) in [
+        ("vehiculo_morph_blindaje_40", 40u16),
+        ("vehiculo_morph_blindaje_200", 200u16),
+    ] {
+        mundo.spawn_defs.insert(
+            def.into(),
+            Cuerpo {
+                giro: Some(1024),
+                hp: Some(1000),
+                hp_max: Some(1000),
+                blindaje_direccional: BlindajeDireccional {
+                    frente,
+                    costado: 100,
+                    espalda: 200,
+                },
+                ..Cuerpo::nuevo()
+            },
+        );
+    }
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 100, None, None, &[], 0);
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, vehiculo),
+        Some(900),
+        "sin morph el blindaje es neutro (100%)"
+    );
+    assert!(mundo.transformar_en_sitio(vehiculo, "vehiculo_morph_blindaje_40"));
+    assert_eq!(
+        blindaje_de_entidad(&mundo, vehiculo),
+        BlindajeDireccional {
+            frente: 40,
+            costado: 100,
+            espalda: 200,
+        }
+    );
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 100, None, None, &[], 0);
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, vehiculo),
+        Some(860),
+        "tras el morph a frente 40 el golpe frontal hace 40"
+    );
+    assert!(mundo.transformar_en_sitio(vehiculo, "vehiculo_morph_blindaje_200"));
+    assert_eq!(
+        blindaje_de_entidad(&mundo, vehiculo),
+        BlindajeDireccional {
+            frente: 200,
+            costado: 100,
+            espalda: 200,
+        }
+    );
+    mundo.golpe_instantaneo_con_area(atacante, vehiculo, 100, None, None, &[], 0);
+    assert_eq!(
+        hp_de_entidad_exposicion(&mundo, vehiculo),
+        Some(660),
+        "el segundo morph actualiza el blindaje a frente 200"
+    );
+}
+
+#[test]
+fn blindaje_direccional_bordes_de_angulo_a_sesenta_grados() {
+    use crate::rumbo;
+    let blindaje = BlindajeDireccional {
+        frente: 100,
+        costado: 50,
+        espalda: 200,
+    };
+    let mut mundo = Mundo::nuevo(7);
+    let objetivo = mundo.engendrar_def(
+        Pos::centro_celda(10, 10),
+        (0, 0),
+        "objetivo_bordes_angulo",
+        Cuerpo {
+            giro: Some(1024),
+            hp: Some(10000),
+            hp_max: Some(10000),
+            blindaje_direccional: blindaje,
+            ..Cuerpo::nuevo()
+        },
+    );
+    let centro = mundo.entidades[0].pos;
+    let casos = [
+        (170, CaraImpacto::Frente, 100),
+        (171, CaraImpacto::Costado, 50),
+        (853, CaraImpacto::Costado, 50),
+        (854, CaraImpacto::Frente, 100),
+        (341, CaraImpacto::Costado, 50),
+        (342, CaraImpacto::Espalda, 200),
+        (682, CaraImpacto::Espalda, 200),
+        (683, CaraImpacto::Costado, 50),
+    ];
+    let mut hp_restante = 10000;
+    for (i, (angulo, cara_esperada, dano_esperado)) in casos.into_iter().enumerate() {
+        let (dx, dy) = rumbo::vector(angulo);
+        let pos = Pos::new(
+            centro.x + dx * 2,
+            centro.y + dy * 2,
+        );
+        let atacante = mundo.engendrar_def(
+            pos,
+            (0, 0),
+            &format!("atacante_borde_{i}"),
+            Cuerpo::nuevo(),
+        );
+        mundo.golpe_instantaneo_con_area(atacante, objetivo, 100, None, None, &[], 0);
+        hp_restante -= dano_esperado;
+        assert_eq!(
+            hp_de_entidad_exposicion(&mundo, objetivo),
+            Some(hp_restante),
+            "ángulo {angulo}: debe golpear {cara_esperada:?} con {dano_esperado}%"
+        );
+        let hechos = std::mem::take(&mut mundo.hechos);
+        assert!(hechos.iter().any(|hecho| matches!(
+            hecho,
+            Hecho::Dano {
+                victima,
+                cantidad,
+                cara,
+                ..
+            } if *victima == objetivo
+                && *cantidad == dano_esperado
+                && *cara == Some(cara_esperada)
+        )));
+    }
+}

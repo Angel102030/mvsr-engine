@@ -602,6 +602,87 @@ pub enum TransporteAlMorir {
 /// que un vehículo replica a sus pasajeros).
 pub const EXPOSICION_PASAJEROS_MAX: u8 = 100;
 
+/// Tope entero de cada cara de `blindaje_direccional` (porcentaje del
+/// daño entrante que se conserva al golpear esa cara).
+pub const BLINDAJE_DIRECCIONAL_MAX: u16 = 500;
+
+/// Cara del cuerpo golpeada, derivada del rumbo del defensor y de la
+/// dirección de procedencia del daño.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaraImpacto {
+    Frente,
+    Costado,
+    Espalda,
+}
+
+fn es_cien_por_defecto(valor: &u16) -> bool {
+    *valor == 100
+}
+
+/// Multiplicadores enteros (en porcentaje, 100 = neutro) de las tres
+/// zonas fijas de blindaje respecto al rumbo del cuerpo. Cada cara se
+/// valida en 0..=500 en el manifiesto; un golpe sin dirección o contra
+/// un cuerpo sin rumbo no aplica modificador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BlindajeDireccional {
+    #[serde(skip_serializing_if = "es_cien_por_defecto")]
+    pub frente: u16,
+    #[serde(skip_serializing_if = "es_cien_por_defecto")]
+    pub costado: u16,
+    #[serde(skip_serializing_if = "es_cien_por_defecto")]
+    pub espalda: u16,
+}
+
+impl Default for BlindajeDireccional {
+    fn default() -> Self {
+        Self {
+            frente: 100,
+            costado: 100,
+            espalda: 100,
+        }
+    }
+}
+
+impl BlindajeDireccional {
+    /// `true` cuando las tres caras son neutras (100%).
+    pub const fn es_por_defecto(&self) -> bool {
+        self.frente == 100 && self.costado == 100 && self.espalda == 100
+    }
+
+    /// Recorta cada cara al rango válido del motor.
+    pub const fn acotado(self) -> Self {
+        Self {
+            frente: if self.frente > BLINDAJE_DIRECCIONAL_MAX {
+                BLINDAJE_DIRECCIONAL_MAX
+            } else {
+                self.frente
+            },
+            costado: if self.costado > BLINDAJE_DIRECCIONAL_MAX {
+                BLINDAJE_DIRECCIONAL_MAX
+            } else {
+                self.costado
+            },
+            espalda: if self.espalda > BLINDAJE_DIRECCIONAL_MAX {
+                BLINDAJE_DIRECCIONAL_MAX
+            } else {
+                self.espalda
+            },
+        }
+    }
+
+    /// Porcentaje del daño que sobrevive al golpear `cara` (un golpe sin
+    /// dirección conserva el 100%).
+    pub const fn multiplicador(self, cara: Option<CaraImpacto>) -> u16 {
+        match cara {
+            Some(CaraImpacto::Frente) => self.frente,
+            Some(CaraImpacto::Costado) => self.costado,
+            Some(CaraImpacto::Espalda) => self.espalda,
+            None => 100,
+        }
+    }
+}
+
 impl Banda {
     pub fn token(self) -> &'static str {
         match self {
@@ -800,6 +881,9 @@ pub struct Entidad {
     /// Resistencias por tipo, de la def del cuerpo. Contenido
     /// por def: se rehidrata al cargar, no viaja en el save.
     pub resistencias: HashMap<String, i32>,
+    /// Multiplicadores por cara respecto al `rumbo` (contenido por def:
+    /// se rehidrata al cargar, no viaja en el save).
+    pub blindaje_direccional: BlindajeDireccional,
     /// Radio físico en unidades 1024; por defecto 409 (≈0.4 celda).
     pub radio: i32,
     /// Masa para el reparto del empuje por solape (contenido por def,
@@ -1881,6 +1965,9 @@ pub struct Cuerpo {
     /// Resistencias por tipo de daño: porcentaje entero,
     /// 100 = neutro, 0 = inmune; tipo ausente = neutro.
     pub resistencias: HashMap<String, i32>,
+    /// Multiplicadores por cara (frente/costado/espalda) respecto al
+    /// rumbo; cada cara es un porcentaje entero 0..=500, default 100.
+    pub blindaje_direccional: BlindajeDireccional,
     /// Vars declaradas por def con su recorte; el
     /// estado viaja en la entidad.
     pub vars: HashMap<String, VarDef>,
@@ -2002,6 +2089,7 @@ impl Cuerpo {
             hp_max: None,
             capas: Vec::new(),
             resistencias: HashMap::new(),
+            blindaje_direccional: BlindajeDireccional::default(),
             radio: 409,
             tags: Vec::new(),
             bando: None,
@@ -3259,6 +3347,9 @@ pub(crate) enum Hecho {
         agresor: Option<Id>,
         cantidad: i32,
         canal: Option<String>,
+        /// Cara golpeada derivada del rumbo y la procedencia del daño;
+        /// `None` si el golpe no tenía dirección o el cuerpo no gira.
+        cara: Option<CaraImpacto>,
     },
     Cura {
         victima: Id,
@@ -3632,7 +3723,7 @@ pub struct Mundo {
     hechos: Vec<Hecho>,
     /// Efectos transitorios para los drivers: no viajan en
     /// el save, como `Noticia`; se drenan después de cada tick.
-    pub(crate) efectos: Vec<crate::efectos::Effect>,
+    pub(crate) efectos: VecDeque<crate::efectos::Effect>,
     /// Último fin observado: evita repetir el efecto en cada tick.
     pub(crate) ultimo_fin: Option<crate::efectos::FinEstado>,
     /// Revisión monótona de la sesión: sube con
@@ -4616,7 +4707,7 @@ impl Mundo {
             noticias: VecDeque::new(),
             seq_noticias: 0,
             hechos: Vec::new(),
-            efectos: Vec::new(),
+            efectos: VecDeque::new(),
             ultimo_fin: None,
             revision: 0,
             foto: crate::agencia::Foto::vacía(),
@@ -4967,8 +5058,19 @@ impl Mundo {
         for hecho in hechos {
             match hecho {
                 Hecho::Dano {
-                    victima, agresor, ..
+                    victima,
+                    agresor,
+                    cantidad,
+                    canal,
+                    cara,
                 } => {
+                    self.emitir_efecto(crate::efectos::Effect::Dano {
+                        victima,
+                        agresor,
+                        cantidad,
+                        canal,
+                        cara,
+                    });
                     if let Some(entidad) = self.entidad_mut(victima)
                         && agresor.is_some()
                     {
@@ -5537,7 +5639,7 @@ impl Mundo {
             noticias: VecDeque::new(),
             seq_noticias: 0,
             hechos: Vec::new(),
-            efectos: Vec::new(),
+            efectos: VecDeque::new(),
             ultimo_fin: None,
             revision: 0,
             foto: crate::agencia::Foto::vacía(),
