@@ -1104,13 +1104,37 @@
                       "properties": {
                         "intencion": {
                           "type": "string",
-                          "enum": ["quieto", "perseguir", "huir", "volver"]
+                          "enum": ["quieto", "perseguir", "huir", "volver", "mantener"]
                         },
                         "de": {
                           "type": "string",
                           "enum": ["objetivo", "amenaza"]
+                        },
+                        "min": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Distancia mínima de la banda de `mantener` (unidades 1024); por debajo retrocede solo si `retrocede` es true."
+                        },
+                        "max": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Distancia máxima de la banda de `mantener` (unidades 1024); por encima se acerca con la navegación normal. Debe cumplir `min <= max`."
+                        },
+                        "retrocede": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "Opt-in de retroceso de `mantener` por debajo de `min`; ausente = false (se planta en la banda y también por debajo de `min`)."
                         }
-                      }
+                      },
+                      "allOf": [
+                        {
+                          "if": {
+                            "properties": { "intencion": { "const": "mantener" } },
+                            "required": ["intencion"]
+                          },
+                          "then": { "required": ["min", "max"] }
+                        }
+                      ]
                     }
                   }
                 }

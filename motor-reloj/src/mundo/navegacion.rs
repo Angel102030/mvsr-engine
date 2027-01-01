@@ -4336,15 +4336,112 @@ pub(super) fn destino_perseguir(
     }
 }
 
-/// Destino que pide la intención vigente.
-pub(super) fn destino_intencion(entidad: &Entidad, pos_de: &TablaIds) -> Option<(i32, i32)> {
+/// Punto de la banda al que retroceder en `Mantener`: sobre la recta
+/// blanco→cuerpo, a `min` unidades del blanco, desplazado por la
+/// velocidad del blanco para alcanzar la banda también con blancos en
+/// movimiento. El steering frena solo al llegar (la distancia al
+/// destino es exactamente lo que falta), así que no sobrepasa ni oscila.
+/// Mismo fallback que `destino_huida` si cuerpo y blanco coinciden.
+fn destino_retroceso(
+    pos: (i32, i32),
+    objetivo: (i32, i32),
+    vel_objetivo: (i32, i32),
+    min: i32,
+) -> (i32, i32) {
+    let dx = pos.0 as i64 - objetivo.0 as i64;
+    let dy = pos.1 as i64 - objetivo.1 as i64;
+    let mag = isqrt(dx * dx + dy * dy);
+    let min = i64::from(min.max(0));
+    let centro = (
+        (objetivo.0 as i64).saturating_add(vel_objetivo.0 as i64),
+        (objetivo.1 as i64).saturating_add(vel_objetivo.1 as i64),
+    );
+    if mag == 0 {
+        return (sat_i32(centro.0 + min.max(1)), sat_i32(centro.1));
+    }
+    // Redondeo hacia afuera: con truncación el punto entero puede caer
+    // a distancia `min - 1` y el cuerpo perseguiría el borde sin
+    // alcanzarlo (micro-ticks de retroceso cada paso).
+    let escala = |d: i64| -> i64 {
+        let n = d * min;
+        let s = n.signum();
+        let abs = (n.abs().saturating_add(mag - 1)) / mag;
+        s * abs
+    };
+    (
+        sat_i32(centro.0 + escala(dx)),
+        sat_i32(centro.1 + escala(dy)),
+    )
+}
+
+/// Destino que pide la intención vigente y si conviene resolverlo con
+/// la navegación A* (`navega`) o con steering directo (`Huir`, retroceso).
+pub(super) struct DestinoIntencion {
+    pub(super) destino: (i32, i32),
+    pub(super) navega: bool,
+}
+
+/// Destino que pide la intención vigente. `Mantener` aplica la banda
+/// entera de histéresis: acerca solo por encima de `max`, retrocede
+/// solo por debajo de `min` con `retrocede`, y se planta dentro.
+pub(super) fn destino_intencion(
+    entidad: &Entidad,
+    pos_de: &TablaIds,
+    entidades: &[Entidad],
+) -> Option<DestinoIntencion> {
     let pos = (entidad.pos.x, entidad.pos.y);
+    let directo = |destino| Some(DestinoIntencion {
+        destino,
+        navega: false,
+    });
+    let con_ruta = |destino| Some(DestinoIntencion {
+        destino,
+        navega: true,
+    });
     match entidad.memoria.intencion {
         Intencion::Quieto => None,
-        Intencion::Perseguir { de } => posicion_de_ranura(de, entidad, pos_de),
-        Intencion::Huir { de } => {
-            posicion_de_ranura(de, entidad, pos_de).map(|objetivo| destino_huida(pos, objetivo))
+        Intencion::Perseguir { de } => {
+            posicion_de_ranura(de, entidad, pos_de).and_then(con_ruta)
         }
-        Intencion::Volver => entidad.memoria.casa.map(|casa| (casa.x, casa.y)),
+        Intencion::Huir { de } => {
+            posicion_de_ranura(de, entidad, pos_de)
+                .and_then(|objetivo| directo(destino_huida(pos, objetivo)))
+        }
+        Intencion::Volver => entidad
+            .memoria
+            .casa
+            .map(|casa| (casa.x, casa.y))
+            .and_then(con_ruta),
+        Intencion::Mantener {
+            de,
+            min,
+            max,
+            retrocede,
+        } => {
+            let id = id_de_ranura(de, entidad)?;
+            let objetivo = *pos_de.get(&id)?;
+            let vel_objetivo = entidades
+                .iter()
+                .find(|e| e.id == id)
+                .map_or((0, 0), |e| e.vel);
+            // Distancia evaluada contra la posición que tendrá el blanco
+            // al cerrar el tick (posición + velocidad entera): así un
+            // blanco que se mueve a ritmo constante no hace saltar la
+            // banda por un tick de retraso ni fuerza pulsos.
+            let pred = (
+                (objetivo.0 as i64).saturating_add(vel_objetivo.0 as i64),
+                (objetivo.1 as i64).saturating_add(vel_objetivo.1 as i64),
+            );
+            let dx = pred.0 - pos.0 as i64;
+            let dy = pred.1 - pos.1 as i64;
+            let dist = isqrt(dx * dx + dy * dy);
+            if dist > max as i64 {
+                con_ruta(objetivo)
+            } else if dist < min as i64 && retrocede {
+                directo(destino_retroceso(pos, objetivo, vel_objetivo, min))
+            } else {
+                None
+            }
+        }
     }
 }

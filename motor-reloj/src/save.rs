@@ -18,7 +18,7 @@ use crate::mundo::{
 use crate::pos::Pos;
 
 /// Versión vigente del sobre; una sola fuente para guardar y tests.
-pub const VERSION: u32 = 76; // v76 (2026-12-30): `predecir` (booleano opt-in de apuntado de intercepto cuadrático) por torreta guardada (aditivo; ausente en v≤75 = false, conserva la predicción lineal histórica); v75 (2026-12-30): `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
+pub const VERSION: u32 = 77; // v77 (2026-12-31): `intencion: mantener` en la memoria del agente (`de`, `min`, `max`, `retrocede`; aditivo, ausente en v≤76 = sin intención mantener); v76 (2026-12-30): `predecir` (booleano opt-in de apuntado de intercepto cuadrático) por torreta guardada (aditivo; ausente en v≤75 = false, conserva la predicción lineal histórica); v75 (2026-12-30): `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v74 (2026-12-30): `empuje_blanco` (impulso físico opt-in) viaja en proyectiles en vuelo, ataques y áreas guardadas (aditivo; ausente en v≤73 = 0, sin empuje); v73 (2026-12-30): `rebotes_restantes` en proyectiles en vuelo (aditivo; ausente en v≤72 = 0, sin rebotes); v72 (2026-12-30): `concentrar_fuego` por entidad (aditivo; ausente en v≤71 = false, las torretas hermanas siguen repartiéndose); v71 (2026-12-29): `engendra` y `sin_los` en el ataque guardado por torreta (aditivos; ausentes en v≤70 = no engendra / sin bypass de LOS; al cargar sobre manifiesto se rehidratan de la def), y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v70 (2026-12-29): política única de blanco `politica_blanco` (`hostiles`/`aliados`/`todos`) en ataques, áreas y proyectiles en vuelo, y `efectos` de impacto directo por proyectil; los saves v≤69 con `admite_mismo_bando`/`solo_mismo_bando` migran al cargar; v69 (2026-12-29): sin estratos simultáneos — salen los campos de planta/altura de entidad, camino, drops, proyectiles y plantillas; los saves viejos cargan aplanados a 2D (se ignoran esos campos y se conserva `casillas.entrada` de la pila); v68 (2026-12-28): sale el orden HUD del escritor (solo presentación; ausente = sin HUD); v67 (2026-12-28): `bando_dueño` por proyectil en vuelo (aditivo; ausente en v≤66 = se resuelve por el dueño vivo al colisionar); v66 (2026-12-28): `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0); aditivo, ausente en v≤65 = 0; v65 (2026-12-23): ejes separados por entidad `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` (default false); aditivo, ausentes = cuerpo normal; v64 (2026-12-23): `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivo, ausentes = cuerpo normal sin campo); v63 (2026-12-23): `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivo, ausentes = sin costo en ítem); v62 (2026-12-23): `efectos` y `solo_mismo_bando` en el ataque guardado por torreta (aditivo, ausente = sin efectos / política histórica); v61 (2026-12-22): `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v60 (2026-12-22): `descanso` (velocidad/pausa_ticks), `descanso_dir` y `descanso_pausa` por torreta (reposo con giro/barrido; defaults = sin descanso); v59 (2026-12-22): `origen` de nacimiento por proyectil en vuelo (boca del cañón/centro para el fogonazo); v58: `designacion` por entidad (blanco manual del actor); v57 `lock_origen` sale del escritor y solo se lee para migrar el manual a `designacion`; v57: `lock_origen` (Manual|Auto) en torretas (defaults en saves viejos); v56: filtro de bando `admite_mismo_bando` en proyectiles, ataques y areas guardadas (defaults en saves viejos); v55: ubicacion/pasajeros/embarque del transporte viajan (defaults en saves viejos); v54: rumbo_manual por entidad y manual/retorno por torreta viajan (defaults en saves viejos); v53: manifiesto_hash viaja y se verifica en cargar_sobre; plantillas_proy sale del escritor (defs nunca dentro del save, solo lectura en saves viejos)
 
 
 /// Sobre de un save. `version` lleva la versión vigente:
@@ -2620,6 +2620,19 @@ mod pruebas {
             schema["$defs"]["objetivo"]["anyOf"][1]["properties"]["radio_sin_los"].is_object(),
             "el schema declara `radio_sin_los` en el selector guardado (v71)"
         );
+        let intencion = &schema["properties"]["entidades"]["items"]["properties"]["memoria"]
+            ["properties"]["intencion"];
+        assert_eq!(
+            intencion["properties"]["intencion"]["enum"],
+            serde_json::json!(["quieto", "perseguir", "huir", "volver", "mantener"]),
+            "el schema declara la intención mantener (v77)"
+        );
+        assert!(
+            intencion["properties"]["min"].is_object()
+                && intencion["properties"]["max"].is_object()
+                && intencion["properties"]["retrocede"].is_object(),
+            "el schema declara min/max/retrocede de mantener (v77)"
+        );
     }
 
     #[test]
@@ -4475,4 +4488,78 @@ mod pruebas {
             );
         }
     }
+}
+
+#[test]
+fn save_v77_conserva_intencion_mantener_y_lee_v76_legado() {
+    let mut mundo = Mundo::nuevo(7);
+    mundo.engendrar(Pos::new(0, 0), (0, 0));
+    mundo.entidades[0].memoria.intencion = crate::mundo::Intencion::Mantener {
+        de: crate::mundo::Ranura::Amenaza,
+        min: 1024,
+        max: 3072,
+        retrocede: true,
+    };
+    let save = SaveMvsr::guardar(&mundo);
+    assert_eq!(save.version, VERSION);
+    let texto = save.to_string().unwrap();
+    assert!(texto.contains("\"intencion\":\"mantener\""), "{texto}");
+    assert!(texto.contains("\"retrocede\":true"), "{texto}");
+    let cargado = SaveMvsr::from_str(&texto).unwrap().cargar().unwrap();
+    assert_eq!(
+        cargado.entidades()[0].memoria.intencion,
+        crate::mundo::Intencion::Mantener {
+            de: crate::mundo::Ranura::Amenaza,
+            min: 1024,
+            max: 3072,
+            retrocede: true,
+        }
+    );
+    assert_eq!(
+        SaveMvsr::guardar(&cargado).to_string().unwrap(),
+        texto,
+        "roundtrip determinista de Mantener"
+    );
+    assert_eq!(
+        serde_json::from_str::<crate::mundo::Intencion>(
+            r#"{"intencion":"mantener","min":1,"max":2}"#
+        )
+        .unwrap(),
+        crate::mundo::Intencion::Mantener {
+            de: crate::mundo::Ranura::Objetivo,
+            min: 1,
+            max: 2,
+            retrocede: false,
+        },
+        "de y retrocede usan sus defaults"
+    );
+
+    // Un save v76 (anterior a mantener) con una intención histórica carga igual.
+    let mut legado: serde_json::Value = serde_json::from_str(&texto).unwrap();
+    legado["version"] = serde_json::json!(76);
+    legado["entidades"][0]["memoria"]["intencion"] =
+        serde_json::json!({"intencion": "perseguir", "de": "objetivo"});
+    let leido = SaveMvsr::from_str(&legado.to_string())
+        .unwrap()
+        .cargar()
+        .unwrap();
+    assert_eq!(
+        leido.entidades()[0].memoria.intencion,
+        crate::mundo::Intencion::Perseguir {
+            de: crate::mundo::Ranura::Objetivo,
+        }
+    );
+    legado["entidades"][0]["memoria"]
+        .as_object_mut()
+        .unwrap()
+        .remove("intencion");
+    let sin_intencion = SaveMvsr::from_str(&legado.to_string())
+        .unwrap()
+        .cargar()
+        .unwrap();
+    assert_eq!(
+        sin_intencion.entidades()[0].memoria.intencion,
+        crate::mundo::Intencion::Quieto,
+        "v76 sin intencion ausente sigue siendo Quieto"
+    );
 }

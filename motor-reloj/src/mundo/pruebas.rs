@@ -26427,3 +26427,397 @@ fn blindaje_direccional_bordes_de_angulo_a_sesenta_grados() {
         )));
     }
 }
+
+fn distancia_entre_cuerpos(mundo: &Mundo, a: Id, b: Id) -> i64 {
+    let a = mundo.entidades.iter().find(|e| e.id == a).expect("a vivo");
+    let b = mundo.entidades.iter().find(|e| e.id == b).expect("b vivo");
+    let dx = a.pos.x as i64 - b.pos.x as i64;
+    let dy = a.pos.y as i64 - b.pos.y as i64;
+    isqrt(dx * dx + dy * dy)
+}
+
+#[test]
+fn mantener_se_acerca_desde_lejos_y_se_planta_en_banda_sin_oscilar() {
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::new(0, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let agente = mundo.engendrar_def(
+        Pos::new(-10240, 0),
+        (0, 0),
+        "agente",
+        Cuerpo {
+            vel_max: 1024,
+            reacciones: vec![Reaccion {
+                cuando: CondicionReaccion::Siempre,
+                hacer: Intencion::Mantener {
+                    de: Ranura::Objetivo,
+                    min: 2048,
+                    max: 3072,
+                    retrocede: true,
+                },
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo
+        .entidades
+        .iter_mut()
+        .find(|e| e.id == agente)
+        .expect("agente")
+        .memoria
+        .objetivo = Some(blanco);
+
+    for _ in 0..40 {
+        mundo.paso(&[]);
+    }
+    let agente_vivo = mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+    let dist = distancia_entre_cuerpos(&mundo, agente, blanco);
+    assert!(
+        (2048..=3072).contains(&dist),
+        "se planta dentro de la banda: dist={dist} pos={:?}",
+        agente_vivo.pos
+    );
+    assert!(agente_vivo.pos.x > -10240, "se acercó desde lejos");
+    assert_eq!(
+        agente_vivo.memoria.intencion,
+        Intencion::Mantener {
+            de: Ranura::Objetivo,
+            min: 2048,
+            max: 3072,
+            retrocede: true,
+        }
+    );
+    let pos_banda = agente_vivo.pos;
+    for _ in 0..20 {
+        mundo.paso(&[]);
+        let agente_vivo = mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+        assert_eq!(
+            agente_vivo.pos, pos_banda,
+            "dentro de la banda no oscila ni se desplaza solo"
+        );
+        let dist = distancia_entre_cuerpos(&mundo, agente, blanco);
+        assert!((2048..=3072).contains(&dist), "sigue en banda: dist={dist}");
+    }
+}
+
+#[test]
+fn mantener_cerca_se_queda_quieto_o_retrocede_con_opt_in() {
+    for (retrocede, debe_retroceder) in [(false, false), (true, true)] {
+        let mut mundo = Mundo::nuevo(7);
+        let blanco = mundo.engendrar_def(
+            Pos::new(2048, 0),
+            (0, 0),
+            "blanco",
+            Cuerpo {
+                hp: Some(100),
+                ..Cuerpo::nuevo()
+            },
+        );
+        let agente = mundo.engendrar_def(
+            Pos::new(0, 0),
+            (0, 0),
+            "agente",
+            Cuerpo {
+                vel_max: 1024,
+                reacciones: vec![Reaccion {
+                    cuando: CondicionReaccion::Siempre,
+                    hacer: Intencion::Mantener {
+                        de: Ranura::Objetivo,
+                        min: 3072,
+                        max: 5120,
+                        retrocede,
+                    },
+                }],
+                ..Cuerpo::nuevo()
+            },
+        );
+        mundo
+            .entidades
+            .iter_mut()
+            .find(|e| e.id == agente)
+            .expect("agente")
+            .memoria
+            .objetivo = Some(blanco);
+
+        for _ in 0..20 {
+            mundo.paso(&[]);
+        }
+        let agente_vivo = mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+        let dist = distancia_entre_cuerpos(&mundo, agente, blanco);
+        assert_eq!(
+            agente_vivo.memoria.intencion,
+            Intencion::Mantener {
+                de: Ranura::Objetivo,
+                min: 3072,
+                max: 5120,
+                retrocede,
+            }
+        );
+        if debe_retroceder {
+            assert!(agente_vivo.pos.x < 0, "retrocede alejándose del blanco");
+            assert!(
+                (3072..=5120).contains(&dist),
+                "llega a la banda por el borde bajo: dist={dist} pos={:?}",
+                agente_vivo.pos
+            );
+            let pos_retrocedida = agente_vivo.pos;
+            for _ in 0..10 {
+                mundo.paso(&[]);
+                let agente_vivo =
+                    mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+                assert_eq!(
+                    agente_vivo.pos, pos_retrocedida,
+                    "al entrar en banda se planta sin rebotar"
+                );
+            }
+        } else {
+            assert_eq!(
+                agente_vivo.pos,
+                Pos::new(0, 0),
+                "sin retroceso se queda quieto por debajo de min"
+            );
+            assert_eq!(agente_vivo.vel, (0, 0));
+            assert!((0..3072).contains(&dist));
+        }
+    }
+}
+
+#[test]
+fn mantener_retroceso_no_entra_en_solidos() {
+    let texto = "########\n#......#\n########\n";
+    let mapa = crate::mapa::Mapa::desde_texto(texto, "#").unwrap();
+    let mut mundo = Mundo::nuevo(7).con_mapa(mapa);
+    let blanco = mundo.engendrar_def(
+        Pos::centro_celda(5, 1),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let agente = mundo.engendrar_def(
+        Pos::centro_celda(4, 1),
+        (0, 0),
+        "agente",
+        Cuerpo {
+            vel_max: 1024,
+            reacciones: vec![Reaccion {
+                cuando: CondicionReaccion::Siempre,
+                hacer: Intencion::Mantener {
+                    de: Ranura::Objetivo,
+                    min: 6144,
+                    max: 8192,
+                    retrocede: true,
+                },
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo
+        .entidades
+        .iter_mut()
+        .find(|e| e.id == agente)
+        .expect("agente")
+        .memoria
+        .objetivo = Some(blanco);
+
+    let x_inicial = mundo.entidades.iter().find(|e| e.id == agente).unwrap().pos.x;
+    for _ in 0..30 {
+        mundo.paso(&[]);
+        let agente_vivo = mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+        let celda_x = agente_vivo.pos.x.div_euclid(1024);
+        let celda_y = agente_vivo.pos.y.div_euclid(1024);
+        assert_eq!(celda_y, 1, "no sale del corredor");
+        assert!(
+            (1..=6).contains(&celda_x),
+            "el retroceso no entra en el muro: pos={:?}",
+            agente_vivo.pos
+        );
+    }
+    let agente_vivo = mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+    assert!(agente_vivo.pos.x < x_inicial, "intenta alejarse del blanco");
+}
+
+#[test]
+fn mantener_sigue_blanco_en_movimiento_sin_oscilar() {
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::new(2560, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(100),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let agente = mundo.engendrar_def(
+        Pos::new(0, 0),
+        (0, 0),
+        "agente",
+        Cuerpo {
+            vel_max: 512,
+            reacciones: vec![Reaccion {
+                cuando: CondicionReaccion::Siempre,
+                hacer: Intencion::Mantener {
+                    de: Ranura::Objetivo,
+                    min: 2048,
+                    max: 3072,
+                    retrocede: true,
+                },
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo
+        .entidades
+        .iter_mut()
+        .find(|e| e.id == agente)
+        .expect("agente")
+        .memoria
+        .objetivo = Some(blanco);
+
+    let mut x_agente_anterior = 0;
+    for tick in 0..80 {
+        mundo.paso(&[Orden::Velocidad {
+            id: blanco,
+            vel: (-64, 0),
+        }]);
+        let agente_vivo = mundo.entidades.iter().find(|e| e.id == agente).expect("vivo");
+        if tick >= 25 {
+            let dist = distancia_entre_cuerpos(&mundo, agente, blanco);
+            assert!(
+                (2048..=3072).contains(&dist),
+                "mantiene la banda con blanco en movimiento: tick={tick} dist={dist} pos={:?}",
+                agente_vivo.pos
+            );
+            assert!(
+                agente_vivo.pos.x <= x_agente_anterior,
+                "retrocede de forma monótona sin invertir el sentido: tick={tick} pos={:?}",
+                agente_vivo.pos
+            );
+        }
+        x_agente_anterior = agente_vivo.pos.x;
+    }
+    assert!(x_agente_anterior < 0, "acompañó al blanco que avanzaba");
+}
+
+#[test]
+fn mantener_limpia_intencion_si_el_blanco_muere_desaparece_o_esta_dentro_de() {
+    // Desaparición/despawn: la intención se limpia sin pánico ni referencia colgada.
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::new(4096, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let agente = mundo.engendrar_def(
+        Pos::new(0, 0),
+        (0, 0),
+        "agente",
+        Cuerpo {
+            vel_max: 512,
+            reacciones: vec![Reaccion {
+                cuando: CondicionReaccion::Siempre,
+                hacer: Intencion::Mantener {
+                    de: Ranura::Objetivo,
+                    min: 1024,
+                    max: 2048,
+                    retrocede: true,
+                },
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo
+        .entidades
+        .iter_mut()
+        .find(|e| e.id == agente)
+        .expect("agente")
+        .memoria
+        .objetivo = Some(blanco);
+    mundo.paso(&[]);
+    assert!(matches!(
+        mundo.entidades.iter().find(|e| e.id == agente).unwrap().memoria.intencion,
+        Intencion::Mantener { .. }
+    ));
+    mundo.paso(&[Orden::Despawn { id: blanco }]);
+    assert_eq!(
+        mundo.entidades.iter().find(|e| e.id == agente).unwrap().memoria.intencion,
+        Intencion::Quieto,
+        "el blanco despawnado limpia Mantener a Quieto"
+    );
+    for _ in 0..5 {
+        mundo.paso(&[]);
+        assert_eq!(
+            mundo.entidades.iter().find(|e| e.id == agente).unwrap().memoria.intencion,
+            Intencion::Quieto,
+            "sigue limpio en ticks posteriores"
+        );
+    }
+
+    // DentroDe: el blanco sale del snapshot visible y se limpia igual.
+    let mut mundo = Mundo::nuevo(7);
+    let blanco = mundo.engendrar_def(
+        Pos::new(4096, 0),
+        (0, 0),
+        "blanco",
+        Cuerpo {
+            hp: Some(10),
+            ..Cuerpo::nuevo()
+        },
+    );
+    let agente = mundo.engendrar_def(
+        Pos::new(0, 0),
+        (0, 0),
+        "agente",
+        Cuerpo {
+            vel_max: 512,
+            reacciones: vec![Reaccion {
+                cuando: CondicionReaccion::Siempre,
+                hacer: Intencion::Mantener {
+                    de: Ranura::Objetivo,
+                    min: 1024,
+                    max: 2048,
+                    retrocede: false,
+                },
+            }],
+            ..Cuerpo::nuevo()
+        },
+    );
+    mundo
+        .entidades
+        .iter_mut()
+        .find(|e| e.id == agente)
+        .expect("agente")
+        .memoria
+        .objetivo = Some(blanco);
+    mundo.paso(&[]);
+    assert!(matches!(
+        mundo.entidades.iter().find(|e| e.id == agente).unwrap().memoria.intencion,
+        Intencion::Mantener { .. }
+    ));
+    mundo
+        .entidades
+        .iter_mut()
+        .find(|e| e.id == blanco)
+        .expect("blanco")
+        .ubicacion = Ubicacion::DentroDe(Id(999));
+    mundo.paso(&[]);
+    assert_eq!(
+        mundo.entidades.iter().find(|e| e.id == agente).unwrap().memoria.intencion,
+        Intencion::Quieto,
+        "el blanco DentroDe se invalida y limpia Mantener"
+    );
+}

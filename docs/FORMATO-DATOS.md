@@ -607,14 +607,35 @@ Condiciones: `{"cond":"amenaza"}` (hay un agresor vivo en memoria),
 `{"cond":"objetivo"}`, `{"cond":"lejos","radio":N}` (distancia a la
 casa), `{"cond":"hp_bajo","lte":N}` y `{"cond":"siempre"}`. Intenciones:
 `{"intencion":"quieto"}`, `{"intencion":"perseguir","de":"objetivo" |
-"amenaza"}`, `{"intencion":"huir","de":...}` y `{"intencion":"volver"}`
-(a la casa). `Dano` es un **hecho** que escribe `memoria.amenaza`; la
-reacción lee la memoria (`amenaza`), así la intención persiste. `Huir`
-es el signo del steering, no un `withdraw`. Si la recta al destino de
+"amenaza"}`, `{"intencion":"huir","de":...}`, `{"intencion":"volver"}`
+(a la casa) y
+`{"intencion":"mantener","de":"objetivo"|"amenaza","min":M,"max":X,"retrocede"?:true|false}`
+(`de` ausente = `objetivo`; `retrocede` ausente = `false`). `Dano` es
+un **hecho** que escribe `memoria.amenaza`; la reacción lee la memoria
+(`amenaza`), así la intención persiste. `Huir` es el signo del
+steering, no un `withdraw`. Si la recta al destino de
 `perseguir`/`volver` está cerrada para los dominios del cuerpo, el
 steering sigue el primer paso del A* interno del motor (navegación sin
 campo nuevo; los cuerpos `anclado` con radio > 0 bloquean su celda y
-su burbuja inflada igual que en `camino_hacia`; `huir` no navega). Una
+su burbuja inflada igual que en `camino_hacia`; `huir` no navega).
+
+`mantener` impone una banda entera de distancia al blanco de la ranura
+(unidades 1024, sin flotantes ni histéresis de estado oculta):
+
+- `dist > max`: se acerca al blanco con la navegación y el steering
+  existentes (misma ruta/A* que `perseguir`).
+- `min <= dist <= max`: se planta y frena; no oscila entre acercarse y
+  alejarse.
+- `dist < min` con `retrocede: true`: retrocede en dirección opuesta al
+  blanco con steering directo (sin campo A*), respetando la colisión
+  del mapa: no atraviesa sólidos.
+- `dist < min` con `retrocede: false` (default): también se planta.
+
+El cargador exige `min >= 0` y `min <= max` (ambos enteros). Si el
+blanco de `mantener` muere, se despawna o queda dentro de un transporte
+(`DentroDe`, fuera del snapshot visible `pos_de`), la intención se
+limpia a `quieto` sin referencias colgadas; la banda y el retroceso
+viajan en el save v77 junto a `memoria.intencion`. Una
 def con `reacciones` no
 declara `perseguir` (el loader lo rechaza); sin reacciones, el
 `perseguir` estático sigue igual.
@@ -1148,7 +1169,7 @@ capacidad/equipo. Un campo desconocido es error de carga.
 - `items` y la config de contenedores son contenido, no estado: viven
   en el manifiesto y se rehidratan por `def` al cargar. Los ítems de
   los contenedores (la `principal` se etiqueta «Bolsa» en el panel) son
-  estado y viajan en el save (desde v12; hoy v76).
+  estado y viajan en el save (desde v12; hoy v77).
 - El spawn def puede cargarse tanto en `spawn.entities[]` como en
   `plantillas[]` (cron/`Engendrar`) — jamás ambos con el mismo `item`.
 
@@ -1298,6 +1319,14 @@ literales externos deben actualizarse (o usar `..Cuerpo::nuevo()`). El
 doble instantáneo en el mismo tick y el doble disparo manual+auto de
 proyectil quedan bloqueados, y la selección determinista de portal de
 navegación puede cambiar rutas respecto al orden de caché anterior.
+
+**Migración v0.5.0:** el save sube a **v77** de forma aditiva (v1–v76
+siguen cargando; el `memoria.intencion` viejo no cambia). `Intencion`
+suma la variante `Mantener { de, min, max, retrocede }`, por lo que los
+`match` exhaustivos externos sobre `Intencion` deben actualizarse. El
+manifiesto gana `reacciones[].hacer.intencion = "mantener"` con
+`min`/`max` enteros (`min >= 0`, `min <= max`) y `retrocede` opcional
+(default false); no cambia el digest de manifiestos que no la usan.
 
 ### Proyectiles
 
@@ -1785,7 +1814,7 @@ que atacan parados.
   vacíos. Los tests del motor sujetan que el schema y el faro no
   divergan.
 
-### Save MVS-R (v1–v76)
+### Save MVS-R (v1–v77)
 
 Documento JSON `mvsr-save` (schema: `docs/schemas/mvsr-save.schema.json`)
 con posiciones fixed point enteras, `semilla`, `tick`, `siguiente_id` y el
@@ -1796,7 +1825,7 @@ en las áreas guardadas, lote 1; aditivo; v38 = `dominios_ataque`
 (máscara) en ataques y áreas; aditivo; v39 = la máscara viaja en
 los proyectiles en vuelo; aditivo; v40 = `fsm_ticks` por entidad
 (FSM v1); aditivo; v41 = `gen_acum` por entidad
-(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema; v71 (2026-12-29) = `engendra`/`sin_los` en el ataque guardado por torreta (aditivos; ausentes = no engendra / sin bypass de LOS; se rehidratan de la def al cargar sobre manifiesto) y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v72 (2026-12-30) = `concentrar_fuego` por entidad (aditivo; ausente = false); v73 (2026-12-30) = `rebotes_restantes` por proyectil en vuelo (aditivo; ausente = 0, sin rebotes); v74 (2026-12-30) = `empuje_blanco` (impulso físico opt-in) en proyectiles en vuelo, ataques y áreas guardadas, y en plantillas legacy de lectura (aditivo; ausente en v≤73 = 0, sin empuje); v75 (2026-12-30) = `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v76 (2026-12-30) = `predecir` en torretas guardadas (aditivo; ausente en v≤75 = false, conserva la predicción lineal histórica). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
+(acumulador de generación pasiva); aditivo; v42 = `spawn_al_morir` en las plantillas de proyectil; aditivo; v43 = `al_morir_proyectiles` (split al morir con rotación en grados); aditivo; v44 = `escudo`/`escudo_acum` por entidad (pool regenerante); aditivo; v45 = `regen_hp_acum` por entidad (resto de la autorregen de HP); aditivo; v46 = `destino` por proyectil en vuelo y `punto_llegada`/`dispersion`/`dispersion_vel` en plantillas de proyectil (tiro a punto); aditivo; v47–v49 = campos verticales (retirados en v69; los saves viejos con esos campos cargan aplanados a 2D); v50: `regen_hp_acum` sale del escritor (solo lectura en saves viejos); v56 (2026-12-20) = política de bando en ataques, áreas y proyectiles en vuelo (hoy unificada en `politica_blanco`); aditivo, ausente = solo hostiles; v57 (2026-12-20) = `lock_origen` por torreta (`manual`/`auto`), aditivo, ausente = auto/legado; v58 (2026-12-20) = `designacion` por entidad (blanco manual del actor); aditivo; `lock_origen` sale del escritor y se lee de v57 para migrar el manual a `designacion`; v59 (2026-12-22) = `origen` por proyectil en vuelo `[x,y]` (punto de nacimiento real —boca del cañón o centro— para anclar el fogonazo); aditivo, ausente en saves v≤58 = sin origen guardado; v60 (2026-12-22) = `descanso` (`velocidad`/`pausa_ticks`), `descanso_dir` y `descanso_pausa` por torreta (giro/barrido sin blanco); aditivo, ausente en v≤59 = sin descanso o sin iniciar; v61 (2026-12-22) = `descanso.apertura` (ancho propio del barrido de descanso, ≤ arco de fuego; aditivo, ausente en v≤60 = hereda el arco de fuego); v62 (2026-12-23) = `efectos` y política de apoyo aliado en el ataque guardado por torreta (aditivos, ausentes = sin efectos / política histórica; hoy política unificada); v63 (2026-12-23) = `cuesta_item`/`cuesta_item_cantidad` en el ataque guardado por torreta (aditivos, ausentes = sin costo en ítem); v64 (2026-12-23) = `traspasable` y `campo` (radio/cada_ticks/efectos) por entidad (aditivos, ausentes = cuerpo normal sin campo); v65 (2026-12-23) = `colision_proyectiles` (default true), `sin_blanco` y `sin_efectos` por entidad (aditivos, ausentes = cuerpo normal); v66 (2026-12-28) = `bloqueo_ejes` por entidad (bits 1=x, 2=y del integrador bloqueado; default 0; aditivo, ausente en saves v≤65 = 0); v67 (2026-12-28) = `bando_dueño` por proyectil en vuelo (bando del tirador al nacer; aditivo, ausente en v≤66 = se resuelve por el dueño vivo); v68 (2026-12-28) = el orden HUD sale del save (solo presentación; ausente en saves viejos = sin HUD); v69 (2026-12-29) = se retiran los campos verticales de entidad, camino, drops, proyectiles y plantillas; los saves viejos con esos campos cargan aplanados a 2D y conservan `casillas.entrada` de la pila; v70 (2026-12-29) = `politica_blanco` (`hostiles`/`aliados`/`todos`) sustituye los flags sueltos de bando en ataques, áreas y proyectiles en vuelo (migración explícita al cargar saves ≤69), y los proyectiles en vuelo llevan `efectos` de impacto directo y `efecto.inmediato` en el esquema; v71 (2026-12-29) = `engendra`/`sin_los` en el ataque guardado por torreta (aditivos; ausentes = no engendra / sin bypass de LOS; se rehidratan de la def al cargar sobre manifiesto) y `radio_sin_los` en los selectores `perseguir`/`objetivo` guardados (aditivo; ausente = sin detección sin LOS); v72 (2026-12-30) = `concentrar_fuego` por entidad (aditivo; ausente = false); v73 (2026-12-30) = `rebotes_restantes` por proyectil en vuelo (aditivo; ausente = 0, sin rebotes); v74 (2026-12-30) = `empuje_blanco` (impulso físico opt-in) en proyectiles en vuelo, ataques y áreas guardadas, y en plantillas legacy de lectura (aditivo; ausente en v≤73 = 0, sin empuje); v75 (2026-12-30) = `detona_al_impactar` en proyectiles en vuelo y `al_expirar` de plantillas legacy (aditivo; ausente en v≤74 = false, sin detonación al impacto); v76 (2026-12-30) = `predecir` en torretas guardadas (aditivo; ausente en v≤75 = false, conserva la predicción lineal histórica); v77 (2026-12-31) = `intencion: mantener` en la memoria del agente con `de`/`min`/`max`/`retrocede` (aditivo; ausente en v≤76 = sin intención mantener). El sobre serializa/deserializa el mundo completo (`SaveMvsr`), y al cargar
 sobre un manifiesto fresco **el manifiesto manda en mapa/camino/defs/cron;
 los ticks anteriores al save no se repiten y el save manda en estado**.
 
@@ -1914,8 +1943,13 @@ detonación al impacto).
 (`TorretaGuardada.predecir`, opt-in de apuntado predictivo exacto;
 aditivo; ausente en v≤75 = false, conserva la predicción lineal
 histórica; al cargar sobre manifiesto se rehidrata de la def).
-`cargar()` acepta 1–76 (con defaults; lo no declarado es inmortal/
+**v77** (2026-12-31): `intencion: mantener` en `memoria.intencion`
+(`de`, `min`, `max`, `retrocede`; aditivo; ausente en v≤76 = sin
+intención mantener, el agente sigue con `quieto`/`perseguir`/`huir`/
+`volver` como antes; el campo opcional `retrocede` ausente = false).
+`cargar()` acepta 1–77 (con defaults; lo no declarado es inmortal/
 radio 409/no anclado/sin camino/`colision: todo`/sin empuje/sin
-detonación al impacto/sin apuntado predictivo exacto); cualquier otra
-versión es error duro — nada migra en silencio.
+detonación al impacto/sin apuntado predictivo exacto/sin intención
+mantener); cualquier otra versión es error duro — nada migra en
+silencio.
 

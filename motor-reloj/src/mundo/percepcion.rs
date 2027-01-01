@@ -962,16 +962,21 @@ pub(super) fn cumple_reaccion(
     }
 }
 
+/// Id de la ranura de memoria que usa una intención.
+pub(super) fn id_de_ranura(ranura: Ranura, entidad: &Entidad) -> Option<Id> {
+    match ranura {
+        Ranura::Objetivo => entidad.memoria.objetivo,
+        Ranura::Amenaza => entidad.memoria.amenaza,
+    }
+}
+
 /// Posición de la ranura de memoria que usa una intención.
 pub(super) fn posicion_de_ranura(
     ranura: Ranura,
     entidad: &Entidad,
     pos_de: &TablaIds,
 ) -> Option<(i32, i32)> {
-    let id = match ranura {
-        Ranura::Objetivo => entidad.memoria.objetivo,
-        Ranura::Amenaza => entidad.memoria.amenaza,
-    }?;
+    let id = id_de_ranura(ranura, entidad)?;
     pos_de.get(&id).copied()
 }
 

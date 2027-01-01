@@ -1838,6 +1838,18 @@ fn armar_cuerpo(
                 ),
                 _ => {}
             }
+            if let crate::mundo::Intencion::Mantener { min, max, .. } = reaccion.hacer {
+                ensure!(
+                    min >= 0,
+                    "{id_juego}: spawn '{}' reacciones[{i}] `mantener.min` negativo",
+                    entrada.id
+                );
+                ensure!(
+                    min <= max,
+                    "{id_juego}: spawn '{}' reacciones[{i}] `mantener.max` ({max}) menor que `min` ({min})",
+                    entrada.id
+                );
+            }
         }
     }
     if let Some(drops) = &entrada.drops {
@@ -9842,5 +9854,84 @@ mod pruebas_empuje_y_cron_def {
         let error = cargar(&ruta, "x").err().expect("proyectil con empuje en ataque");
         assert!(error.to_string().contains("empuje_blanco"), "{error}");
         let _ = std::fs::remove_dir_all(&ruta);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_mantener {
+    use super::*;
+
+    fn manifiesto_con_reaccion(hacer: &str) -> String {
+        format!(
+            r#"{{"id":"x","engine":"mvsr","version":"0","name":"x","description":"x","spawn":{{"entities":[{{"id":"x","pos":[0,0],"reacciones":[{{"cuando":{{"cond":"siempre"}},"hacer":{hacer}}}]}}]}}}}"#
+        )
+    }
+
+    #[test]
+    fn mantener_valida_min_max_y_defaults_en_el_faro() {
+        let valido = manifiesto_con_reaccion(
+            r#"{"intencion":"mantener","de":"objetivo","min":1024,"max":3072}"#,
+        );
+        let cargado = cargar_desde_memoria("x", &valido, None).expect("mantener válido carga");
+        let reacciones = &cargado.mundo.spawn_defs()["x"].reacciones;
+        assert_eq!(
+            reacciones[0].hacer,
+            crate::mundo::Intencion::Mantener {
+                de: crate::mundo::Ranura::Objetivo,
+                min: 1024,
+                max: 3072,
+                retrocede: false,
+            },
+            "retrocede ausente = false"
+        );
+
+        let con_retroceso = manifiesto_con_reaccion(
+            r#"{"intencion":"mantener","de":"amenaza","min":0,"max":0,"retrocede":true}"#,
+        );
+        cargar_desde_memoria("x", &con_retroceso, None)
+            .expect("mantener con min=max=0 y retroceso carga");
+
+        let min_negativo = manifiesto_con_reaccion(
+            r#"{"intencion":"mantener","min":-1,"max":10}"#,
+        );
+        let error = cargar_desde_memoria("x", &min_negativo, None)
+            .err()
+            .expect("min negativo es error duro");
+        let texto = error.to_string();
+        assert!(
+            texto.contains("mantener.min") && texto.contains("negativo"),
+            "{texto}"
+        );
+
+        let max_menor = manifiesto_con_reaccion(
+            r#"{"intencion":"mantener","min":2048,"max":1024}"#,
+        );
+        let error = cargar_desde_memoria("x", &max_menor, None)
+            .err()
+            .expect("max < min es error duro");
+        let texto = error.to_string();
+        assert!(
+            texto.contains("mantener.max") && texto.contains("min"),
+            "{texto}"
+        );
+
+        let schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../docs/schemas/mvsr-manifest.schema.json"),
+            )
+            .expect("schema"),
+        )
+        .expect("json");
+        let hacer = &schema["properties"]["spawn"]["properties"]["entities"]["items"]
+            ["properties"]["reacciones"]["items"]["properties"]["hacer"];
+        let enum_intenciones = hacer["properties"]["intencion"]["enum"].as_array().unwrap();
+        assert!(
+            enum_intenciones.contains(&serde_json::json!("mantener")),
+            "el schema declara mantener: {enum_intenciones:?}"
+        );
+        assert!(hacer["properties"]["min"].is_object());
+        assert!(hacer["properties"]["max"].is_object());
+        assert_eq!(hacer["properties"]["retrocede"]["default"], false);
     }
 }
