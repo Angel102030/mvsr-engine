@@ -1488,6 +1488,17 @@ impl Mundo {
         // quieto donde lo dejó — el juego decide qué es eso (en el TD,
         // la derrota la observa el driver).
         let n_entidades = self.entidades.len();
+        // Un `Mantener` cuyo blanco desapareció, murió o quedó dentro de
+        // un transporte (fuera del snapshot `pos_de`) no puede quedar
+        // colgado: se limpia a `Quieto` sin esperar al próximo think.
+        for i in 0..n_entidades {
+            let intencion = self.entidades[i].memoria.intencion;
+            if let Intencion::Mantener { de, .. } = intencion
+                && posicion_de_ranura(de, &self.entidades[i], pos_de).is_none()
+            {
+                self.entidades[i].memoria.intencion = Intencion::Quieto;
+            }
+        }
         scratch.destino_ruta.clear();
         scratch.destino_ruta.resize(n_entidades, None);
         let mut hechos_ruta: Vec<Id> = Vec::new();
@@ -1654,10 +1665,10 @@ impl Mundo {
                 {
                     continue;
                 }
-                let destino = if !entidad.reacciones.is_empty() {
-                    destino_intencion(entidad, pos_de)
+                let plan = if !entidad.reacciones.is_empty() {
+                    destino_intencion(entidad, pos_de, &self.entidades)
                 } else {
-                    match &entidad.perseguir {
+                    let destino = match &entidad.perseguir {
                         Some(Objetivo::Fijo(nombre)) => {
                             let clave = nombre.as_str();
                             if let Some((_, resuelto)) =
@@ -1682,24 +1693,20 @@ impl Mundo {
                             }
                         }
                         _ => destino_perseguir(entidad, pos_de, &self.nombres, &self.entidades),
-                    }
+                    };
+                    destino.map(|destino| DestinoIntencion {
+                        destino,
+                        navega: entidad.perseguir.is_some(),
+                    })
                 };
-                let Some(destino) = destino else {
+                let Some(DestinoIntencion { destino, navega }) = plan else {
                     continue;
                 };
                 scratch.destino_ia_map[i] = Some(destino);
                 if scratch.destino_camino[i].is_some() {
                     continue;
                 }
-                let navegar = if entidad.reacciones.is_empty() {
-                    entidad.perseguir.is_some()
-                } else {
-                    matches!(
-                        entidad.memoria.intencion,
-                        Intencion::Perseguir { .. } | Intencion::Volver
-                    )
-                };
-                if navegar {
+                if navega {
                     scratch.trabajos_campo.push((
                         i,
                         entidad.pos,

@@ -1307,7 +1307,7 @@ pub enum Ranura {
 }
 
 /// Intención vigente del agente. El motor solo sabe ejecutar
-/// estas cuatro; la ficción y la prioridad las pone la tabla de
+/// estas cinco; la ficción y la prioridad las pone la tabla de
 /// reacciones del contenido. No hay verbos de juego: `Huir` es el signo
 /// opuesto del mismo steering, no un `withdraw`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1324,6 +1324,20 @@ pub enum Intencion {
         de: Ranura,
     },
     Volver,
+    /// Mantiene la distancia al blanco de la ranura dentro de la banda
+    /// entera `[min, max]` (unidades 1024): si `dist > max` se acerca
+    /// con la navegación normal; si `dist < min` solo retrocede cuando
+    /// `retrocede` es verdadero, y dentro de la banda (o cerca sin
+    /// retroceso) se planta. La banda es la histéresis: no oscila en
+    /// los bordes.
+    Mantener {
+        #[serde(default)]
+        de: Ranura,
+        min: i32,
+        max: i32,
+        #[serde(default)]
+        retrocede: bool,
+    },
 }
 
 /// Condición de una reacción: se evalúa en el tick de think,
